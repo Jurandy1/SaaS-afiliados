@@ -29,7 +29,7 @@ const configuredHmacInstances = new Set();
 function baseUrl() {
   const value = String(process.env.WUZAPI_BASE_URL || "").trim().replace(/\/+$/, "");
   if (!value) {
-    const err = new Error("Configure WUZAPI_BASE_URL no Railway");
+    const err = new Error("Serviço do WhatsApp não configurado no servidor");
     err.code = "WUZAPI_NOT_CONFIGURED";
     throw err;
   }
@@ -39,7 +39,7 @@ function baseUrl() {
 function adminToken() {
   const value = String(process.env.WUZAPI_ADMIN_TOKEN || "").trim();
   if (!value) {
-    const err = new Error("Configure WUZAPI_ADMIN_TOKEN no Railway");
+    const err = new Error("Serviço do WhatsApp não configurado no servidor");
     err.code = "WUZAPI_NOT_CONFIGURED";
     throw err;
   }
@@ -103,7 +103,8 @@ async function wuzapiRequest(pathname, { method = "GET", token = null, body = nu
       body: body == null ? undefined : JSON.stringify(body),
     }, 30_000);
   } catch (err) {
-    const wrapped = new Error(err?.name === "AbortError" ? "WuzAPI não respondeu a tempo" : `WuzAPI indisponível: ${err.message}`);
+    console.warn("[whatsapp serviço]", err?.message || err);
+    const wrapped = new Error(err?.name === "AbortError" ? "O serviço do WhatsApp não respondeu a tempo" : "Serviço do WhatsApp indisponível no momento");
     wrapped.code = "WUZAPI_UNAVAILABLE";
     throw wrapped;
   }
@@ -111,7 +112,7 @@ async function wuzapiRequest(pathname, { method = "GET", token = null, body = nu
   let parsed = null;
   try { parsed = raw ? JSON.parse(raw) : {}; } catch (_) { parsed = { raw }; }
   if (!response.ok || parsed?.success === false) {
-    const err = new Error(parsed?.error || parsed?.message || `WuzAPI HTTP ${response.status}`);
+    const err = new Error(parsed?.error || parsed?.message || `Serviço do WhatsApp respondeu com erro (${response.status})`);
     err.code = response.status === 401 ? "WUZAPI_AUTH_ERROR" : "WUZAPI_ERROR";
     err.status = response.status;
     throw err;
@@ -162,7 +163,7 @@ async function createRemoteInstance(userId) {
   if (webhookHmacKey()) payload.hmacKey = webhookHmacKey();
   const remote = await wuzapiRequest("/admin/users", { method: "POST", admin: true, body: payload });
   const remoteId = remote?.id ?? remote?.data?.id;
-  if (remoteId == null) throw new Error("WuzAPI não retornou o ID da instância");
+  if (remoteId == null) throw new Error("O serviço do WhatsApp não criou a conexão. Tente de novo.");
   const { data, error } = await getSupabase()
     .from("whatsapp_instances")
     .insert({

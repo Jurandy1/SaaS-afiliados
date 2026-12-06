@@ -6497,7 +6497,7 @@
       row("Número", connected && i?.phone ? `+${escapeHtml(i.phone)}` : "—"),
       row("Última conexão", escapeHtml(waFmtDate(i?.lastConnectedAt))),
       row("Grupos", `${fmtNum(groups.filter((g) => g.active !== false).length)} ativos${lastSync ? ` · sincronizados em ${escapeHtml(waFmtDate(lastSync))}` : ""}`),
-      row("Último webhook", escapeHtml(waFmtDate(lastEvent))),
+      row("Último aviso recebido", escapeHtml(waFmtDate(lastEvent))),
     ].join("");
   }
 

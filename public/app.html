@@ -18,7 +18,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="/tailwind.css" />
-  <link rel="stylesheet" href="/gemini-app.css?v=wa-7" />
+  <link rel="stylesheet" href="/gemini-app.css?v=wa-8" />
   <link rel="stylesheet" href="/fiscal.css?v=3" />
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen antialiased selection:bg-brand-500 selection:text-white font-sans transition-colors duration-200">
@@ -895,14 +895,14 @@
                     <h3><i class="fa-solid fa-shield-halved"></i> Envio e segurança</h3>
                     <ul class="wa-settings-notes">
                       <li>Os grupos de cada campanha são processados em fila, com intervalo entre os envios.</li>
-                      <li>Entregas e leituras só contam quando o WhatsApp confirma pelo webhook.</li>
+                      <li>Entregas e leituras só contam quando o WhatsApp confirma o recebimento.</li>
                       <li>Respostas automáticas só em conversas individuais, no máximo uma por contato no intervalo de cada automação.</li>
                       <li>Ações de grupo (renomear, descrição, link de convite) dependem de você ser administrador.</li>
                     </ul>
                   </section>
                 </div>
                 <div class="wa-toolbar wa-toolbar--section">
-                  <h3 class="wa-section-title"><i class="fa-solid fa-satellite-dish"></i> Webhooks recebidos</h3>
+                  <h3 class="wa-section-title"><i class="fa-solid fa-satellite-dish"></i> Atividade do WhatsApp</h3>
                   <span class="wa-toolbar-spacer"></span>
                   <button type="button" class="wa-btn" id="btn-wa-events-refresh"><i class="fa-solid fa-rotate-right"></i> Atualizar</button>
                 </div>
@@ -1883,6 +1883,6 @@
   </div>
 
   <script src="/fiscal.js?v=4"></script>
-  <script src="/app.js?v=wa-7"></script>
+  <script src="/app.js?v=wa-8"></script>
 </body>
 </html>
