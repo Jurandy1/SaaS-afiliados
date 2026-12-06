@@ -5780,6 +5780,13 @@
     state.whatsapp.tab = tab;
     waShowPage("main");
     $$(".wa-tab[data-wa-tab]").forEach((b) => b.classList.toggle("is-active", b.dataset.waTab === tab));
+    // no celular a barra de abas rola na horizontal: mantém a aba ativa à vista
+    const activeTab = $(`.wa-tab.is-active[data-wa-tab="${tab}"]`);
+    const tabsBox = activeTab?.parentElement;
+    if (activeTab && tabsBox && tabsBox.scrollWidth > tabsBox.clientWidth) {
+      const left = activeTab.getBoundingClientRect().left - tabsBox.getBoundingClientRect().left + tabsBox.scrollLeft;
+      tabsBox.scrollTo({ left: Math.max(0, left - (tabsBox.clientWidth - activeTab.offsetWidth) / 2), behavior: "smooth" });
+    }
     ["campanhas", "modelos", "relatorios", "webhooks"].forEach((p) => $(`#wa-panel-${p}`)?.classList.toggle("hidden", p !== tab));
     if (tab === "campanhas") renderWhatsAppHistory();
     if (tab === "modelos") loadWhatsAppTemplates();
@@ -5914,17 +5921,17 @@
       const expanded = state.whatsapp.expandedCampaign === c.id;
       const dash = '<span class="muted">-</span>';
       return `<tr class="${expanded ? "is-open" : ""}">
-        <td class="muted">${idx}</td>
-        <td><div class="wa-camp-cell">${waCampaignThumb(c)}<div><strong>${escapeHtml(c.title || "Disparo")}</strong><small>${escapeHtml(firstLine.slice(0, 70))}</small></div></div></td>
-        <td class="ctr"><span class="wa-media-ico" title="${m.label}"><i class="${m.icon}"></i></span></td>
-        <td>${fmtNum(total)} ${total === 1 ? "grupo" : "grupos"}</td>
-        <td>${escapeHtml(c.status === "draft" ? "—" : waFmtDate(c.scheduled_at || c.created_at))}</td>
-        <td class="num">${waiting ? dash : fmtNum(sent)}</td>
-        <td class="num">${waiting ? dash : fmtNum(c.delivered_count || 0)}</td>
-        <td class="num">${waiting ? dash : fmtNum(c.read_count || 0)}</td>
-        <td class="num ${failed ? "is-err" : ""}">${waiting ? dash : fmtNum(failed)}</td>
-        <td><span class="wa-badge is-${escapeHtml(c.status)}">${escapeHtml(waCampaignStatus(c.status))}</span></td>
-        <td class="act"><button type="button" class="wa-icon-btn" data-wa-camp-menu="${escapeHtml(c.id)}" aria-label="Ações da campanha"><i class="fa-solid fa-ellipsis"></i></button></td>
+        <td class="muted" data-label="#">${idx}</td>
+        <td data-label="Campanha"><div class="wa-camp-cell">${waCampaignThumb(c)}<div><strong>${escapeHtml(c.title || "Disparo")}</strong><small>${escapeHtml(firstLine.slice(0, 70))}</small></div></div></td>
+        <td class="ctr" data-label="Mídia"><span class="wa-media-ico" title="${m.label}"><i class="${m.icon}"></i></span></td>
+        <td data-label="Destinatários">${fmtNum(total)} ${total === 1 ? "grupo" : "grupos"}</td>
+        <td data-label="Agendamento">${escapeHtml(c.status === "draft" ? "—" : waFmtDate(c.scheduled_at || c.created_at))}</td>
+        <td class="num" data-label="Enviadas">${waiting ? dash : fmtNum(sent)}</td>
+        <td class="num" data-label="Entregues">${waiting ? dash : fmtNum(c.delivered_count || 0)}</td>
+        <td class="num" data-label="Lidas">${waiting ? dash : fmtNum(c.read_count || 0)}</td>
+        <td class="num ${failed ? "is-err" : ""}" data-label="Erros">${waiting ? dash : fmtNum(failed)}</td>
+        <td data-label="Status"><span class="wa-badge is-${escapeHtml(c.status)}">${escapeHtml(waCampaignStatus(c.status))}</span></td>
+        <td class="act" data-label="Ações"><button type="button" class="wa-icon-btn" data-wa-camp-menu="${escapeHtml(c.id)}" aria-label="Ações da campanha"><i class="fa-solid fa-ellipsis"></i></button></td>
       </tr>${expanded ? `<tr class="wa-detail-row"><td></td><td colspan="10"><div class="wa-detail-msg">${waPreviewHtml(c.message || "") || '<span class="muted">Sem texto.</span>'}</div><div class="wa-detail-meta">Criada em ${escapeHtml(waFmtDate(c.created_at))}${c.completed_at ? ` · Finalizada em ${escapeHtml(waFmtDate(c.completed_at))}` : ""}${c.media_name ? ` · Arquivo: ${escapeHtml(c.media_name)}` : ""} · ${sent + failed}/${total} grupos processados</div></td></tr>` : ""}`;
     }).join("");
     root.querySelectorAll("[data-wa-camp-menu]").forEach((b) => b.addEventListener("click", (e) => {
@@ -6209,13 +6216,13 @@
         const id = String(g.id);
         const st = WA_GROUP_STATUS[waGroupStatus(g)];
         return `<tr data-wa-gm-row="${escapeHtml(id)}" class="is-clickable${state.whatsapp.activeGroup === id ? " is-active" : ""}">
-          <td class="chk"><input type="checkbox" data-wa-gm-check="${escapeHtml(id)}" ${sel.has(id) ? "checked" : ""} aria-label="Selecionar ${escapeHtml(g.name || "grupo")}" /></td>
-          <td><div class="wa-gname"><span class="wa-gicon"><i class="fa-solid fa-users"></i></span><strong>${escapeHtml(g.name || "Grupo")}</strong></div></td>
-          <td class="num">${fmtNum(g.participants_count)}</td>
-          <td class="ctr"><span class="wa-pill ${g.is_admin ? "is-yes" : "is-no"}">${g.is_admin ? "Sim" : "Não"}</span></td>
-          <td class="ctr"><span class="wa-pill ${st.cls}">${st.label}</span></td>
-          <td class="muted">${escapeHtml(waFmtWhen(g.last_message_at))}</td>
-          <td class="act"><button type="button" class="wa-icon-btn" data-wa-gm-menu="${escapeHtml(id)}" aria-label="Ações do grupo"><i class="fa-solid fa-ellipsis"></i></button></td>
+          <td class="chk" data-label="Selecionar"><input type="checkbox" data-wa-gm-check="${escapeHtml(id)}" ${sel.has(id) ? "checked" : ""} aria-label="Selecionar ${escapeHtml(g.name || "grupo")}" /></td>
+          <td data-label="Grupo"><div class="wa-gname"><span class="wa-gicon"><i class="fa-solid fa-users"></i></span><strong>${escapeHtml(g.name || "Grupo")}</strong></div></td>
+          <td class="num" data-label="Participantes">${fmtNum(g.participants_count)}</td>
+          <td class="ctr" data-label="Administrador"><span class="wa-pill ${g.is_admin ? "is-yes" : "is-no"}">${g.is_admin ? "Sim" : "Não"}</span></td>
+          <td class="ctr" data-label="Status"><span class="wa-pill ${st.cls}">${st.label}</span></td>
+          <td class="muted" data-label="Última mensagem">${escapeHtml(waFmtWhen(g.last_message_at))}</td>
+          <td class="act" data-label="Ações"><button type="button" class="wa-icon-btn" data-wa-gm-menu="${escapeHtml(id)}" aria-label="Ações do grupo"><i class="fa-solid fa-ellipsis"></i></button></td>
         </tr>`;
       }).join("");
       tbody.querySelectorAll("[data-wa-gm-check]").forEach((input) => {
@@ -6235,6 +6242,10 @@
       tbody.querySelectorAll("[data-wa-gm-row]").forEach((tr) => tr.addEventListener("click", () => {
         state.whatsapp.activeGroup = tr.dataset.waGmRow;
         renderWhatsAppGroupManager();
+        // Em telas estreitas o painel de detalhes fica acima da lista: leva o usuário até ele.
+        if (window.matchMedia("(max-width: 1100px)").matches) {
+          $("#wa-group-detail")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
       }));
     }
     renderWhatsAppGroupDetail();

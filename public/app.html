@@ -18,7 +18,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="/tailwind.css" />
-  <link rel="stylesheet" href="/gemini-app.css?v=wa-3" />
+  <link rel="stylesheet" href="/gemini-app.css?v=wa-4" />
   <link rel="stylesheet" href="/fiscal.css?v=3" />
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen antialiased selection:bg-brand-500 selection:text-white font-sans transition-colors duration-200">
@@ -622,7 +622,8 @@
 
           <!-- ===== Página principal: campanhas ===== -->
           <div class="wa-page" id="wa-page-main">
-            <div class="wa-head">
+            <div class="wa-head wa-head--brand">
+              <span class="wa-head-icon" aria-hidden="true"><i class="fa-brands fa-whatsapp"></i></span>
               <div>
                 <h1>Disparos WhatsApp</h1>
                 <p>Gerencie campanhas, grupos e acompanhe o desempenho dos envios.</p>
@@ -713,7 +714,7 @@
                   <button type="button" class="wa-btn" id="btn-wa-clear-filters">Limpar</button>
                 </div>
                 <div class="wa-table-wrap">
-                  <table class="wa-table">
+                  <table class="wa-table wa-table--cards wa-table--campaigns">
                     <thead>
                       <tr>
                         <th>#</th>
@@ -846,7 +847,7 @@
                   <button type="button" class="wa-btn" id="btn-wa-gm-clear">Limpar</button>
                 </div>
                 <div class="wa-table-wrap">
-                  <table class="wa-table">
+                  <table class="wa-table wa-table--cards wa-table--groups">
                     <thead>
                       <tr>
                         <th class="chk"><input type="checkbox" id="wa-gm-select-all" aria-label="Selecionar todos os grupos" /></th>
@@ -1821,6 +1822,6 @@
   </div>
 
   <script src="/fiscal.js?v=4"></script>
-  <script src="/app.js?v=wa-3"></script>
+  <script src="/app.js?v=wa-4"></script>
 </body>
 </html>
