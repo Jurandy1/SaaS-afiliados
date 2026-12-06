@@ -6621,7 +6621,7 @@
     const tbody = $("#wa-gm-tbody");
     if (!tbody) return;
     const rows = waFilteredGroups();
-    const size = Number($("#wa-gm-size")?.value || 50);
+    const size = Number($("#wa-gm-size")?.value || 10);
     const pages = Math.max(1, Math.ceil(rows.length / size));
     const page = Math.min(Math.max(1, state.whatsapp.groupsPage || 1), pages);
     state.whatsapp.groupsPage = page;
