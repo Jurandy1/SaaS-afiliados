@@ -24,6 +24,7 @@ const SUBSCRIBED_EVENTS = [
   "KeepAliveRestored",
 ];
 const LOGGED_OUT_MESSAGE = "O WhatsApp encerrou esta conexão. Leia um novo QR Code para reconectar.";
+const configuredHmacInstances = new Set();
 
 function baseUrl() {
   const value = String(process.env.WUZAPI_BASE_URL || "").trim().replace(/\/+$/, "");
@@ -43,6 +44,10 @@ function adminToken() {
     throw err;
   }
   return value;
+}
+
+function webhookHmacKey() {
+  return String(process.env.WUZAPI_WEBHOOK_HMAC_KEY || "").trim();
 }
 
 function encryptionKey() {
@@ -153,6 +158,7 @@ async function createRemoteInstance(userId) {
     events: SUBSCRIBED_EVENTS.join(","),
   };
   if (webhook) payload.webhook = webhook;
+  if (webhookHmacKey()) payload.hmacKey = webhookHmacKey();
   const remote = await wuzapiRequest("/admin/users", { method: "POST", admin: true, body: payload });
   const remoteId = remote?.id ?? remote?.data?.id;
   if (remoteId == null) throw new Error("WuzAPI não retornou o ID da instância");
@@ -178,6 +184,17 @@ async function createRemoteInstance(userId) {
 
 async function ensureInstance(userId = requireUserId()) {
   return (await getInstanceRow(userId)) || createRemoteInstance(userId);
+}
+
+async function ensureInstanceHmac(row) {
+  const key = webhookHmacKey();
+  if (!key || configuredHmacInstances.has(row.id)) return;
+  await wuzapiRequest("/session/hmac/config", {
+    method: "POST",
+    token: decryptToken(row.token_encrypted),
+    body: { hmac_key: key },
+  });
+  configuredHmacInstances.add(row.id);
 }
 
 async function connectInstance() {
@@ -217,6 +234,7 @@ function statusFields(payload) {
 
 // Consulta o WuzAPI e grava o status real no Supabase. Usado pela tela e pelo worker.
 async function refreshInstanceStatus(row) {
+  await ensureInstanceHmac(row);
   const remote = await wuzapiRequest("/session/status", { token: decryptToken(row.token_encrypted) });
   const fields = statusFields(remote);
   let status;

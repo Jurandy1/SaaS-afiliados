@@ -145,6 +145,10 @@ const server = http.createServer(async (req, res) => {
   if (!auth) return json(res, 401, { success: false, error: "no token" });
   const u = userFor(auth);
 
+  if (p === "/session/hmac/config" && req.method === "POST") {
+    await readBody(req);
+    return json(res, 200, { success: true, data: { details: "HMAC configured" } });
+  }
   if (p === "/session/connect" && req.method === "POST") {
     const body = await readBody(req);
     u.events = (body.Subscribe || []).join(",");
