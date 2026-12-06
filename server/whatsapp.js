@@ -1046,15 +1046,23 @@ async function processNextJob() {
   let activeJob = null;
   try {
     const supabase = getSupabase();
-    const { data: job, error } = await supabase
+    const { data: queue, error } = await supabase
       .from("whatsapp_send_jobs")
       .select("*")
       .eq("status", "pending")
       .lte("next_attempt_at", new Date().toISOString())
       .order("next_attempt_at", { ascending: true })
-      .limit(1)
-      .maybeSingle();
-    if (error || !job) return;
+      .limit(20);
+    if (error || !queue?.length) return;
+    // Só pega envios de instâncias cujo token este serviço consegue abrir. Outro serviço ligado ao
+    // mesmo banco com outra chave (ex.: ambiente local) não pode consumir as tentativas do envio real.
+    const ids = [...new Set(queue.map((j) => j.instance_id))];
+    const { data: owners } = await supabase.from("whatsapp_instances").select("id,token_encrypted").in("id", ids);
+    const usable = new Set((owners || []).filter((row) => {
+      try { decryptToken(row.token_encrypted); return true; } catch (_) { return false; }
+    }).map((row) => row.id));
+    const job = queue.find((j) => usable.has(j.instance_id));
+    if (!job) return;
     const { data: claimed } = await supabase.from("whatsapp_send_jobs").update({
       status: "processing",
       attempt_count: Number(job.attempt_count || 0) + 1,
@@ -1295,5 +1303,5 @@ module.exports = {
   listEvents,
   startWhatsAppWorker,
   handleWebhook,
-  _test: { connectionUpdate, runAutomations },
+  _test: { connectionUpdate, runAutomations, processNextJob, encryptToken },
 };
