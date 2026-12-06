@@ -94,6 +94,7 @@ const {
   getInstanceStatus: getWhatsAppStatus,
   getQrCode: getWhatsAppQr,
   disconnectInstance: disconnectWhatsApp,
+  resetInstance: resetWhatsApp,
   syncGroups: syncWhatsAppGroups,
   listGroups: listWhatsAppGroups,
   createCampaign: createWhatsAppCampaign,
@@ -650,6 +651,10 @@ async function requestHandler(req, res) {
             }
             if (pathname === "/api/whatsapp/disconnect" && req.method === "POST") {
               sendJson(res, 200, { success: true, ...(await disconnectWhatsApp()) });
+              return;
+            }
+            if (pathname === "/api/whatsapp/reset" && req.method === "POST") {
+              sendJson(res, 200, { success: true, ...(await resetWhatsApp()) });
               return;
             }
             if (pathname === "/api/whatsapp/groups" && req.method === "GET") {

@@ -354,6 +354,42 @@ async function disconnectInstance() {
   return { instance: publicInstance({ ...row, ...updates }) };
 }
 
+// Apaga a conexão por completo: a conta no serviço do WhatsApp (sessão, número e histórico),
+// o cadastro da instância e tudo que o usuário tem nas tabelas do WhatsApp.
+const WA_USER_TABLES = ["whatsapp_send_jobs", "whatsapp_campaigns", "whatsapp_groups", "whatsapp_webhook_events", "whatsapp_templates", "whatsapp_automations"];
+async function resetInstance() {
+  const userId = requireUserId();
+  const supabase = getSupabase();
+  const row = await getInstanceRow(userId);
+  if (row) {
+    let token = "";
+    try { token = decryptToken(row.token_encrypted); } catch (_) { /* token de outra chave: segue para apagar a conta */ }
+    if (token) await logoutSession(token).catch(() => {});
+    try {
+      await wuzapiRequest(`/admin/users/${encodeURIComponent(row.wuzapi_user_id)}/full`, { method: "DELETE", admin: true });
+    } catch (err) {
+      // Já não existe lá: segue. Qualquer outro erro para tudo, para não apagar o cadastro e perder a referência.
+      const gone = err.status === 404 || /not found|no user|não encontrad/i.test(String(err.message || ""));
+      if (!gone) {
+        const wrapped = new Error("Não foi possível apagar a conta no serviço do WhatsApp. Nada foi apagado; tente de novo.");
+        wrapped.code = err.code || "WUZAPI_ERROR";
+        throw wrapped;
+      }
+    }
+  }
+  for (const table of WA_USER_TABLES) {
+    const { error } = await supabase.from(table).delete().eq("user_id", userId);
+    if (error) throw new Error(error.message);
+  }
+  if (row) {
+    const { error: evErr } = await supabase.from("whatsapp_webhook_events").delete().eq("instance_id", row.id);
+    if (evErr) throw new Error(evErr.message);
+    const { error } = await supabase.from("whatsapp_instances").delete().eq("id", row.id).eq("user_id", userId);
+    if (error) throw new Error(error.message);
+  }
+  return { instance: null, reset: true };
+}
+
 async function syncGroups() {
   const userId = requireUserId();
   const row = await getInstanceRow(userId);
@@ -1285,6 +1321,7 @@ module.exports = {
   getInstanceStatus,
   getQrCode,
   disconnectInstance,
+  resetInstance,
   syncGroups,
   listGroups,
   createCampaign,

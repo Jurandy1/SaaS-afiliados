@@ -5868,6 +5868,7 @@
     }
     if (instance?.needsQr) waSetStatus("#wa-connect-status", instance.lastError || "Leia um novo QR Code para reconectar.", "err");
     $("#btn-wa-disconnect")?.classList.toggle("hidden", !instance);
+    $("#btn-wa-reset")?.classList.toggle("hidden", !instance);
     $("#btn-wa-refresh-qr")?.classList.toggle("hidden", !pairing);
     $("#btn-wa-sync-groups")?.classList.toggle("hidden", !connected);
     if (connected) {
@@ -7391,6 +7392,34 @@
     });
   }
 
+  function resetWhatsAppUi() {
+    waOpenModal({
+      title: "Apagar conexão e dados",
+      body: `<p class="wa-modal-text">Isto apaga <b>definitivamente</b> a conexão deste número (sessão, número e histórico guardados no serviço do WhatsApp) e tudo do menu WhatsApp: campanhas, grupos sincronizados, conversas, atividade, modelos e automações.</p>
+        <p class="wa-modal-text">Não dá para desfazer. Nada muda no seu celular.</p>
+        <label class="wa-input"><span>Digite <b>APAGAR</b> para confirmar</span><input type="text" id="wa-reset-confirm" autocomplete="off"></label>`,
+      okLabel: "Apagar tudo",
+      danger: true,
+      onOk: async (root) => {
+        if (String(root.querySelector("#wa-reset-confirm")?.value || "").trim().toUpperCase() !== "APAGAR") {
+          throw new Error("Digite APAGAR para confirmar.");
+        }
+        stopWhatsAppStatusPoll();
+        hideWhatsAppQr();
+        await api("/api/whatsapp/reset", { method: "POST", body: "{}" });
+        Object.assign(state.whatsapp, { instance: null, groups: [], campaigns: [], templates: [], events: [], chats: [], chat: null, activeChat: null, automations: [], historyPage: 1, groupsPage: 1, eventsPage: 1, activeGroup: null });
+        state.whatsapp.selectedGroups.clear();
+        state.whatsapp.gmSelected.clear();
+        state.whatsapp.campSelected?.clear?.();
+        renderWhatsAppConnection({ instance: null });
+        renderWhatsAppAllGroups();
+        setWhatsAppTab(state.whatsapp.tab || "campanhas");
+        waSetStatus("#wa-connect-status", "Conexão e dados apagados. Clique em Conectar WhatsApp para começar do zero.", "ok");
+        waNotice("Conexão e todo o histórico do WhatsApp foram apagados.", "ok");
+      },
+    });
+  }
+
   function wireWhatsAppUi() {
     $("#btn-wa-connect")?.addEventListener("click", connectWhatsAppUi);
     $("#btn-wa-refresh-qr")?.addEventListener("click", async () => {
@@ -7411,6 +7440,7 @@
       }
     });
     $("#btn-wa-disconnect")?.addEventListener("click", disconnectWhatsAppUi);
+    $("#btn-wa-reset")?.addEventListener("click", resetWhatsAppUi);
     $("#btn-wa-sync-groups")?.addEventListener("click", syncWhatsAppGroups);
     $$(".wa-tab[data-wa-tab]").forEach((b) => b.addEventListener("click", () => setWhatsAppTab(b.dataset.waTab)));
     $$("[data-wa-new]").forEach((b) => b.addEventListener("click", () => openWhatsAppEditor()));

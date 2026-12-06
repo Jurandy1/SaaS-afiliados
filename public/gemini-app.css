@@ -6229,6 +6229,8 @@ html.dark .op-validado-select.v-sim { color: #fb923c; }
 .wa-link-btn{border:0;background:none;padding:0;font:inherit;font-size:.7rem;font-weight:700;color:#64748b;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .wa-link-btn:hover{color:#0f172a}
 .wa-link-btn.hidden{display:none}
+.wa-link-btn--danger{color:#dc2626}
+.wa-link-btn--danger:hover{color:#991b1b}
 .wa-qr-wrap:not(.hidden){display:flex;align-items:center;gap:1rem;padding:.9rem;border-radius:.75rem;background:#f8fafc;border:1px dashed #cbd5e1}
 .wa-qr-wrap img{width:150px;height:150px;border-radius:.5rem;background:#fff;border:7px solid #fff;object-fit:contain}
 .wa-qr-wrap strong{display:block;font-size:.85rem}
@@ -6808,3 +6810,5 @@ html.dark .wa-bubble{background:#1f2c34;color:#e9edef}
 html.dark .wa-link{color:#60a5fa}
 html.dark .wa-link-btn{color:#94a3b8}
 html.dark .wa-link-btn:hover{color:#f1f5f9}
+html.dark .wa-link-btn--danger{color:#f87171}
+html.dark .wa-link-btn--danger:hover{color:#fecaca}

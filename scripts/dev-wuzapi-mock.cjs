@@ -141,7 +141,14 @@ const server = http.createServer(async (req, res) => {
       note(`instância criada: ${u.name} (eventos: ${u.events})`);
       return json(res, 200, { code: 200, success: true, data: { id: u.id } });
     }
-    if (req.method === "DELETE") return json(res, 200, { success: true });
+    const del = p.match(/^\/admin\/users\/([^/]+)/);
+    if (req.method === "DELETE" && del) {
+      const found = [...users.values()].find((x) => x.id === decodeURIComponent(del[1]));
+      if (!found) return json(res, 404, { success: false, error: "user not found" });
+      users.delete(found.token);
+      note(`instância apagada por completo: ${found.name}`);
+      return json(res, 200, { success: true });
+    }
   }
   if (!auth) return json(res, 401, { success: false, error: "no token" });
   const u = userFor(auth);
