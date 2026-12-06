@@ -87,6 +87,111 @@ alter table if exists user_profiles add column if not exists subscription_curren
 create index if not exists idx_user_profiles_stripe_customer on user_profiles (stripe_customer_id);
 create index if not exists idx_user_profiles_stripe_subscription on user_profiles (stripe_subscription_id);
 
+-- WhatsApp / WuzAPI
+create table if not exists whatsapp_instances (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  wuzapi_user_id text not null unique,
+  name text not null,
+  token_encrypted text not null,
+  token_hash text not null unique,
+  phone text,
+  jid text,
+  status text not null default 'pending'
+    check (status in ('pending','pairing','connected','disconnected','logged_out','error')),
+  last_error text,
+  last_connected_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists idx_whatsapp_instances_user on whatsapp_instances(user_id, created_at desc);
+alter table whatsapp_instances drop constraint if exists whatsapp_instances_status_check;
+alter table whatsapp_instances add constraint whatsapp_instances_status_check
+  check (status in ('pending','pairing','connected','disconnected','logged_out','error'));
+alter table whatsapp_instances add column if not exists last_event_at timestamptz;
+
+create table if not exists whatsapp_groups (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  instance_id uuid not null references whatsapp_instances(id) on delete cascade,
+  jid text not null,
+  name text not null default '',
+  participants_count integer not null default 0,
+  is_admin boolean not null default false,
+  active boolean not null default true,
+  metadata jsonb not null default '{}'::jsonb,
+  synced_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique(instance_id, jid)
+);
+create index if not exists idx_whatsapp_groups_user on whatsapp_groups(user_id, active, name);
+
+create table if not exists whatsapp_campaigns (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  instance_id uuid not null references whatsapp_instances(id) on delete cascade,
+  title text not null,
+  message text not null,
+  status text not null default 'queued'
+    check (status in ('queued','running','completed','partial','failed','cancelled')),
+  scheduled_at timestamptz not null default now(),
+  total_targets integer not null default 0,
+  sent_count integer not null default 0,
+  failed_count integer not null default 0,
+  completed_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists idx_whatsapp_campaigns_user on whatsapp_campaigns(user_id, created_at desc);
+
+create table if not exists whatsapp_campaign_targets (
+  id uuid primary key default gen_random_uuid(),
+  campaign_id uuid not null references whatsapp_campaigns(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  group_id uuid references whatsapp_groups(id) on delete set null,
+  group_jid text not null,
+  group_name text not null default '',
+  created_at timestamptz not null default now(),
+  unique(campaign_id, group_jid)
+);
+
+create table if not exists whatsapp_send_jobs (
+  id uuid primary key default gen_random_uuid(),
+  campaign_id uuid not null references whatsapp_campaigns(id) on delete cascade,
+  target_id uuid not null references whatsapp_campaign_targets(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  instance_id uuid not null references whatsapp_instances(id) on delete cascade,
+  status text not null default 'pending'
+    check (status in ('pending','processing','sent','failed','cancelled')),
+  attempt_count integer not null default 0,
+  next_attempt_at timestamptz not null default now(),
+  message_id text,
+  last_error text,
+  sent_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique(target_id)
+);
+create index if not exists idx_whatsapp_jobs_due on whatsapp_send_jobs(status, next_attempt_at);
+create index if not exists idx_whatsapp_jobs_campaign on whatsapp_send_jobs(campaign_id, status);
+
+create table if not exists whatsapp_webhook_events (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users(id) on delete cascade,
+  instance_id uuid references whatsapp_instances(id) on delete cascade,
+  event_type text not null default 'unknown',
+  payload jsonb not null default '{}'::jsonb,
+  received_at timestamptz not null default now()
+);
+create index if not exists idx_whatsapp_events_instance on whatsapp_webhook_events(instance_id, received_at desc);
+alter table whatsapp_instances enable row level security;
+alter table whatsapp_groups enable row level security;
+alter table whatsapp_campaigns enable row level security;
+alter table whatsapp_campaign_targets enable row level security;
+alter table whatsapp_send_jobs enable row level security;
+alter table whatsapp_webhook_events enable row level security;
+
 -- Emissão fiscal NFS-e por usuário. O backend usa a service role; RLS bloqueia
 -- acesso direto pelo navegador e todas as consultas também filtram user_id.
 create table if not exists fiscal_profiles (

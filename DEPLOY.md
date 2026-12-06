@@ -87,3 +87,48 @@ npm start
 ```
 
 http://localhost:3790
+# WhatsApp em grupos (WuzAPI)
+
+O módulo de disparos usa um segundo serviço no mesmo projeto Railway. Faça fork de
+`https://github.com/asternic/wuzapi`, crie um serviço Railway a partir desse fork e
+adicione um PostgreSQL exclusivo para ele. O serviço principal `SaaS AFILIADOS`
+continua usando Supabase.
+
+No serviço WuzAPI, configure pelo menos:
+
+```env
+WUZAPI_ADMIN_TOKEN=<token longo e aleatório>
+WUZAPI_GLOBAL_ENCRYPTION_KEY=<chave de 32 bytes>
+WUZAPI_GLOBAL_HMAC_KEY=<chave com 32 ou mais caracteres>
+WEBHOOK_FORMAT=json
+TZ=America/Sao_Paulo
+```
+
+Conecte `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` e `DB_NAME` ao PostgreSQL
+desse serviço. Gere um domínio privado Railway para o WuzAPI; não exponha o
+dashboard administrativo publicamente.
+
+No serviço `SaaS AFILIADOS`, configure:
+
+```env
+WUZAPI_BASE_URL=http://NOME-DO-SERVICO.railway.internal:8080
+WUZAPI_ADMIN_TOKEN=<o mesmo token administrativo do WuzAPI>
+WHATSAPP_TOKEN_ENCRYPTION_KEY=<chave exclusiva para criptografar tokens no Supabase>
+WUZAPI_WEBHOOK_HMAC_KEY=<o mesmo WUZAPI_GLOBAL_HMAC_KEY do WuzAPI>
+WUZAPI_WEBHOOK_URL=https://SEU-DOMINIO/api/webhooks/wuzapi
+WHATSAPP_SEND_INTERVAL_MS=15000
+```
+
+O deploy do SaaS executa a criação idempotente das tabelas no Supabase. O afiliado
+então abre **Disparos WhatsApp**, conecta o número por QR Code e sincroniza os grupos.
+O worker do serviço Node processa a fila persistente; mantenha ao menos uma réplica
+sempre ativa e não rode o módulo em Vercel serverless.
+
+**Persistência da sessão:** depois do QR, as chaves do "aparelho conectado" ficam no
+PostgreSQL do WuzAPI, e ele reconecta sozinho após restart/deploy. Se esse banco for
+apagado, todos os afiliados precisam ler o QR de novo. Os eventos `Connected`,
+`Disconnected`, `LoggedOut` etc. chegam em `/api/webhooks/wuzapi` e atualizam o
+status no Supabase; `LoggedOut` marca a instância como "Precisa de novo QR".
+
+> WuzAPI/whatsmeow é uma integração não oficial. Use somente com consentimento,
+> evite spam e informe o risco de bloqueio ou desconexão do número.

@@ -156,6 +156,10 @@
                 <span class="nav-left"><img class="nav-logo is-square" src="/assets/shopee.png" alt="Shopee" /><span class="nav-label">Campanhas Orgânicas</span></span>
                 <span class="nav-badge" id="nav-count-org"></span>
               </button>
+              <button type="button" class="nav-item" data-view="whatsapp">
+                <span class="nav-left"><span class="nav-logo is-square wa-nav-icon"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i></span><span class="nav-label">Disparos WhatsApp</span></span>
+                <span class="nav-badge" id="nav-count-whatsapp"></span>
+              </button>
               <button type="button" class="nav-item" data-view="produtos">
                 <span class="nav-left"><img class="nav-logo is-square" src="/assets/produtos.png" alt="" /><span class="nav-label">Backup</span></span>
               </button>
@@ -611,6 +615,106 @@
             </div>
             <div class="pager" id="ops-pager"></div>
           </section>
+        </section>
+
+        <!-- WHATSAPP -->
+        <section id="view-whatsapp" class="view hidden space-y-6">
+          <div class="wa-page-head">
+            <div>
+              <div class="text-[10px] font-extrabold tracking-wider text-emerald-600 uppercase mb-1">Automação</div>
+              <h1 class="text-2xl font-extrabold text-slate-900">Disparos WhatsApp</h1>
+              <p class="text-xs text-slate-500 mt-1">Conecte seu número, escolha seus grupos e acompanhe cada envio.</p>
+            </div>
+            <span class="wa-status-chip" id="wa-page-status">Não conectado</span>
+          </div>
+
+          <div class="wa-layout">
+            <article class="wa-card wa-connect-card">
+              <header class="wa-card-head">
+                <div class="wa-card-title-wrap">
+                  <span class="wa-card-icon"><i class="fa-brands fa-whatsapp"></i></span>
+                  <div>
+                    <h2>Conexão</h2>
+                    <p id="wa-connection-detail">Nenhum número conectado.</p>
+                  </div>
+                </div>
+                <span class="state-chip" id="wa-connection-state">Pendente</span>
+              </header>
+              <div class="wa-qr-wrap hidden" id="wa-qr-wrap">
+                <img id="wa-qr-image" alt="QR Code para conectar o WhatsApp" />
+                <div>
+                  <strong>Escaneie pelo celular</strong>
+                  <p>WhatsApp → Configurações → Aparelhos conectados → Conectar aparelho.</p>
+                </div>
+              </div>
+              <div class="wa-actions">
+                <button type="button" class="btn primary sm" id="btn-wa-connect"><i class="fa-solid fa-qrcode"></i> Conectar WhatsApp</button>
+                <button type="button" class="btn ghost sm hidden" id="btn-wa-refresh-qr">Atualizar QR</button>
+                <button type="button" class="btn ghost sm hidden" id="btn-wa-disconnect">Desconectar</button>
+              </div>
+              <div class="form-status" id="wa-connect-status"></div>
+            </article>
+
+            <article class="wa-card">
+              <header class="wa-card-head">
+                <div>
+                  <h2>Grupos disponíveis</h2>
+                  <p>Selecione os destinos deste disparo.</p>
+                </div>
+                <button type="button" class="btn ghost sm" id="btn-wa-sync-groups"><i class="fa-solid fa-rotate"></i> Sincronizar</button>
+              </header>
+              <div class="wa-groups-toolbar">
+                <label class="wa-check-all"><input type="checkbox" id="wa-select-all" /> Selecionar todos</label>
+                <span id="wa-groups-count">0 grupos</span>
+              </div>
+              <div class="wa-groups-list" id="wa-groups-list">
+                <div class="wa-empty">Conecte o WhatsApp para carregar seus grupos.</div>
+              </div>
+            </article>
+          </div>
+
+          <article class="wa-card">
+            <header class="wa-card-head">
+              <div>
+                <h2>Novo disparo</h2>
+                <p>Os grupos são processados em fila, com intervalo entre os envios.</p>
+              </div>
+            </header>
+            <form id="wa-campaign-form" class="wa-campaign-form">
+              <div class="wa-form-grid">
+                <label>Título da campanha
+                  <input type="text" id="wa-campaign-title" maxlength="120" placeholder="Ex.: Ofertas da manhã" required />
+                </label>
+                <label>Agendar para <span class="wa-optional">opcional</span>
+                  <input type="datetime-local" id="wa-campaign-schedule" />
+                </label>
+              </div>
+              <label>Mensagem
+                <textarea id="wa-campaign-message" rows="6" maxlength="4000" placeholder="Escreva a mensagem que será enviada aos grupos…" required></textarea>
+              </label>
+              <label>Link <span class="wa-optional">opcional</span>
+                <input type="url" id="wa-campaign-link" placeholder="https://…" />
+              </label>
+              <div class="wa-compose-foot">
+                <span id="wa-selected-summary">Nenhum grupo selecionado</span>
+                <button type="submit" class="btn primary" id="btn-wa-send"><i class="fa-solid fa-paper-plane"></i> Criar disparo</button>
+              </div>
+              <div class="form-status" id="wa-campaign-status"></div>
+            </form>
+          </article>
+
+          <article class="wa-card">
+            <header class="wa-card-head">
+              <div>
+                <h2>Histórico de disparos</h2>
+                <p>A fila continua mesmo se você fechar o painel.</p>
+              </div>
+              <button type="button" class="btn ghost sm" id="btn-wa-refresh-history">Atualizar</button>
+            </header>
+            <div class="wa-history" id="wa-history">
+              <div class="wa-empty">Nenhum disparo criado.</div>
+            </div>
+          </article>
         </section>
 
         <!-- CONFIG -->

@@ -89,6 +89,18 @@ const {
 } = require("./profiles");
 const { clampDashRange, shopeeEndDate } = require("./brtDates");
 const { handleFiscalRoute } = require("./fiscal");
+const {
+  connectInstance: connectWhatsApp,
+  getInstanceStatus: getWhatsAppStatus,
+  getQrCode: getWhatsAppQr,
+  disconnectInstance: disconnectWhatsApp,
+  syncGroups: syncWhatsAppGroups,
+  listGroups: listWhatsAppGroups,
+  createCampaign: createWhatsAppCampaign,
+  listCampaigns: listWhatsAppCampaigns,
+  startWhatsAppWorker,
+  handleWebhook: handleWhatsAppWebhook,
+} = require("./whatsapp");
 
 const PORT = Number(process.env.PORT || 3790);
 const PUBLIC_DIR = path.join(__dirname, "..", "public");
@@ -246,6 +258,7 @@ const PUBLIC_API = new Set([
   "/api/billing/plans",
   "/api/billing/checkout",
   "/api/billing/webhook",
+  "/api/webhooks/wuzapi",
 ]);
 
 async function requestHandler(req, res) {
@@ -464,6 +477,18 @@ async function requestHandler(req, res) {
       return;
     }
 
+    if (pathname === "/api/webhooks/wuzapi" && req.method === "POST") {
+      try {
+        const raw = await readRawBody(req);
+        const result = await handleWhatsAppWebhook(raw, req.headers);
+        sendJson(res, 200, { success: true, ...result });
+      } catch (err) {
+        const status = err.code === "INVALID_SIGNATURE" ? 401 : 400;
+        sendJson(res, status, { success: false, error: err.message, code: err.code || "WEBHOOK_ERROR" });
+      }
+      return;
+    }
+
     if (pathname.startsWith("/api/") && !PUBLIC_API.has(pathname)) {
       const token = bearer(req);
       const user = await verifyAccessToken(token);
@@ -587,6 +612,51 @@ async function requestHandler(req, res) {
             code: err.code || "ACCOUNT_BLOCKED",
             profile: err.profile || null,
           });
+          return;
+        }
+
+        if (pathname.startsWith("/api/whatsapp")) {
+          try {
+            if (pathname === "/api/whatsapp/status" && req.method === "GET") {
+              sendJson(res, 200, { success: true, ...(await getWhatsAppStatus()) });
+              return;
+            }
+            if (pathname === "/api/whatsapp/connect" && req.method === "POST") {
+              sendJson(res, 200, { success: true, ...(await connectWhatsApp()) });
+              return;
+            }
+            if (pathname === "/api/whatsapp/qr" && req.method === "GET") {
+              sendJson(res, 200, { success: true, ...(await getWhatsAppQr()) });
+              return;
+            }
+            if (pathname === "/api/whatsapp/disconnect" && req.method === "POST") {
+              sendJson(res, 200, { success: true, ...(await disconnectWhatsApp()) });
+              return;
+            }
+            if (pathname === "/api/whatsapp/groups" && req.method === "GET") {
+              sendJson(res, 200, { success: true, groups: await listWhatsAppGroups() });
+              return;
+            }
+            if (pathname === "/api/whatsapp/groups/sync" && req.method === "POST") {
+              sendJson(res, 200, { success: true, ...(await syncWhatsAppGroups()) });
+              return;
+            }
+            if (pathname === "/api/whatsapp/campaigns" && req.method === "GET") {
+              sendJson(res, 200, { success: true, campaigns: await listWhatsAppCampaigns() });
+              return;
+            }
+            if (pathname === "/api/whatsapp/campaigns" && req.method === "POST") {
+              const body = await readBody(req);
+              sendJson(res, 200, { success: true, ...(await createWhatsAppCampaign(body)) });
+              return;
+            }
+            sendJson(res, 404, { success: false, error: "Rota WhatsApp não encontrada" });
+          } catch (err) {
+            const status = err.code === "WUZAPI_NOT_CONFIGURED" ? 503
+              : err.code === "WUZAPI_AUTH_ERROR" ? 502
+                : 400;
+            sendJson(res, status, { success: false, error: err.message, code: err.code || "WHATSAPP_ERROR" });
+          }
           return;
         }
 
@@ -1317,6 +1387,7 @@ if (!process.env.VERCEL) {
     console.log(`  Auth: login/registro por conta`);
     console.log(`  Cada usuário: Shopee + Meta + dados isolados\n`);
     startLocalAutoSync();
+    startWhatsAppWorker();
     // ── FIM TESTE TEMPORÁRIO ──
 
   });

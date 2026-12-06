@@ -799,6 +799,7 @@
     "campanhas-meta": "Campanhas Meta",
     "campanhas-pinterest": "Campanhas Pinterest",
     "campanhas-organicas": "Campanhas orgânicas",
+    whatsapp: "Disparos WhatsApp",
     "analise-ia": "Análise IA",
     canais: "Canais e status",
     config: "Configurações",
@@ -883,6 +884,15 @@
     chartMode: "profit",
     chartInstance: null,
     chartDaily: [],
+    whatsapp: {
+      loaded: false,
+      loading: false,
+      instance: null,
+      groups: [],
+      campaigns: [],
+      selectedGroups: new Set(),
+      statusPoll: null,
+    },
   };
 
   function fmt(v) {
@@ -1333,6 +1343,7 @@
     $("#view-dashboard").classList.toggle("hidden", view !== "dashboard");
     $("#view-analise-ia")?.classList.toggle("hidden", view !== "analise-ia");
     $("#view-canais")?.classList.toggle("hidden", view !== "canais");
+    $("#view-whatsapp")?.classList.toggle("hidden", view !== "whatsapp");
     $("#view-config").classList.toggle("hidden", view !== "config");
     $("#view-fiscal")?.classList.toggle("hidden", view !== "fiscal");
     $("#view-data").classList.toggle("hidden", !isData);
@@ -1358,6 +1369,7 @@
       }
       renderOpsTable();
     }
+    if (view === "whatsapp") loadWhatsAppView();
     if (view === "config") {
       setCfgTab(navKey === "integracoes" ? "conexoes" : state.cfgTab || "conexoes");
       if (state.cfgTab === "indefinidos") renderIndefinidos();
@@ -5602,6 +5614,286 @@
     }
   }
 
+  function waSetStatus(selector, message = "", kind = "") {
+    const el = $(selector);
+    if (!el) return;
+    el.className = `form-status${kind ? ` ${kind}` : ""}`;
+    el.textContent = message;
+  }
+
+  function waStatusLabel(status) {
+    return ({
+      connected: "Conectado",
+      pairing: "Aguardando leitura",
+      pending: "Pendente",
+      disconnected: "Desconectado",
+      logged_out: "Precisa de novo QR",
+      error: "Com erro",
+    })[status] || "Não conectado";
+  }
+
+  function renderWhatsAppConnection(payload = {}) {
+    const instance = payload.instance || null;
+    state.whatsapp.instance = instance;
+    const connected = Boolean(instance?.connected || instance?.status === "connected");
+    const pairing = instance?.status === "pairing" || instance?.status === "pending";
+    const label = waStatusLabel(instance?.status);
+    const pageStatus = $("#wa-page-status");
+    if (pageStatus) {
+      pageStatus.textContent = label;
+      pageStatus.className = `wa-status-chip${connected ? " is-connected" : pairing ? " is-pairing" : ""}`;
+    }
+    setStateChip("#wa-connection-state", connected, "Conectado", label);
+    const detail = $("#wa-connection-detail");
+    if (detail) {
+      detail.textContent = connected
+        ? `Número ${instance.phone || "vinculado"} · sessão ativa`
+        : instance?.lastError || "Nenhum número conectado.";
+    }
+    const connectButton = $("#btn-wa-connect");
+    if (connectButton) {
+      connectButton.classList.toggle("hidden", connected);
+      const reconnect = ["disconnected", "logged_out", "error"].includes(instance?.status);
+      const text = reconnect ? (instance.status === "logged_out" ? "Ler novo QR Code" : "Reconectar") : "Conectar WhatsApp";
+      const icon = connectButton.querySelector("i");
+      connectButton.textContent = ` ${text}`;
+      if (icon) connectButton.prepend(icon);
+    }
+    if (instance?.needsQr) waSetStatus("#wa-connect-status", instance.lastError || "Leia um novo QR Code para reconectar.", "err");
+    $("#btn-wa-disconnect")?.classList.toggle("hidden", !instance);
+    $("#btn-wa-refresh-qr")?.classList.toggle("hidden", !pairing);
+    if (connected) {
+      $("#wa-qr-wrap")?.classList.add("hidden");
+      stopWhatsAppStatusPoll();
+    }
+    const badge = $("#nav-count-whatsapp");
+    if (badge) badge.textContent = connected ? "On" : "";
+  }
+
+  function renderWhatsAppGroups() {
+    const list = $("#wa-groups-list");
+    const groups = state.whatsapp.groups || [];
+    if (!list) return;
+    $("#wa-groups-count").textContent = `${groups.length} ${groups.length === 1 ? "grupo" : "grupos"}`;
+    if (!groups.length) {
+      list.innerHTML = '<div class="wa-empty">Nenhum grupo sincronizado.</div>';
+      updateWhatsAppSelection();
+      return;
+    }
+    list.innerHTML = groups.map((group) => {
+      const checked = state.whatsapp.selectedGroups.has(String(group.id));
+      return `<label class="wa-group-item">
+        <input type="checkbox" data-wa-group="${escapeHtml(String(group.id))}" ${checked ? "checked" : ""} />
+        <span class="wa-group-avatar"><i class="fa-solid fa-users"></i></span>
+        <span class="wa-group-info"><strong>${escapeHtml(group.name || "Grupo")}</strong><small>${fmtNum(group.participants_count)} participantes${group.is_admin ? " · admin" : ""}</small></span>
+      </label>`;
+    }).join("");
+    list.querySelectorAll("[data-wa-group]").forEach((input) => input.addEventListener("change", () => {
+      const id = String(input.dataset.waGroup);
+      if (input.checked) state.whatsapp.selectedGroups.add(id);
+      else state.whatsapp.selectedGroups.delete(id);
+      updateWhatsAppSelection();
+    }));
+    updateWhatsAppSelection();
+  }
+
+  function updateWhatsAppSelection() {
+    const count = state.whatsapp.selectedGroups.size;
+    const summary = $("#wa-selected-summary");
+    if (summary) summary.textContent = count ? `${count} ${count === 1 ? "grupo selecionado" : "grupos selecionados"}` : "Nenhum grupo selecionado";
+    const all = $("#wa-select-all");
+    if (all) {
+      const total = state.whatsapp.groups.length;
+      all.checked = total > 0 && count === total;
+      all.indeterminate = count > 0 && count < total;
+    }
+  }
+
+  function waCampaignStatus(status) {
+    return ({
+      queued: "Na fila",
+      running: "Enviando",
+      completed: "Concluído",
+      partial: "Parcial",
+      failed: "Falhou",
+      cancelled: "Cancelado",
+    })[status] || status;
+  }
+
+  function renderWhatsAppHistory() {
+    const root = $("#wa-history");
+    const campaigns = state.whatsapp.campaigns || [];
+    if (!root) return;
+    if (!campaigns.length) {
+      root.innerHTML = '<div class="wa-empty">Nenhum disparo criado.</div>';
+      return;
+    }
+    root.innerHTML = campaigns.map((campaign) => {
+      const sent = Number(campaign.sent_count || 0);
+      const failed = Number(campaign.failed_count || 0);
+      const total = Number(campaign.total_targets || 0);
+      const progress = total ? Math.min(100, Math.round(((sent + failed) / total) * 100)) : 0;
+      const date = new Date(campaign.scheduled_at || campaign.created_at).toLocaleString("pt-BR");
+      return `<div class="wa-history-item">
+        <div class="wa-history-main"><strong>${escapeHtml(campaign.title || "Disparo")}</strong><span>${escapeHtml(date)}</span></div>
+        <div class="wa-history-progress"><span style="width:${progress}%"></span></div>
+        <div class="wa-history-meta"><span class="wa-history-status is-${escapeHtml(campaign.status)}">${escapeHtml(waCampaignStatus(campaign.status))}</span><span>${sent}/${total} enviados${failed ? ` · ${failed} falhas` : ""}</span></div>
+      </div>`;
+    }).join("");
+  }
+
+  async function loadWhatsAppStatus() {
+    try {
+      const result = await api("/api/whatsapp/status", { dedupeKey: "wa-status" });
+      renderWhatsAppConnection(result);
+      return result;
+    } catch (err) {
+      renderWhatsAppConnection({ instance: null });
+      waSetStatus("#wa-connect-status", err.message, "err");
+      return null;
+    }
+  }
+
+  async function loadWhatsAppGroups() {
+    try {
+      const result = await api("/api/whatsapp/groups", { dedupeKey: "wa-groups" });
+      state.whatsapp.groups = result.groups || [];
+      const available = new Set(state.whatsapp.groups.map((g) => String(g.id)));
+      state.whatsapp.selectedGroups = new Set([...state.whatsapp.selectedGroups].filter((id) => available.has(id)));
+      renderWhatsAppGroups();
+    } catch (err) {
+      console.warn("[whatsapp groups]", err);
+    }
+  }
+
+  async function loadWhatsAppCampaigns() {
+    try {
+      const result = await api("/api/whatsapp/campaigns", { dedupeKey: "wa-campaigns" });
+      state.whatsapp.campaigns = result.campaigns || [];
+      renderWhatsAppHistory();
+    } catch (err) {
+      console.warn("[whatsapp campaigns]", err);
+    }
+  }
+
+  async function loadWhatsAppView(force = false) {
+    if (state.whatsapp.loading) return;
+    if (state.whatsapp.loaded && !force) return;
+    state.whatsapp.loading = true;
+    try {
+      const result = await loadWhatsAppStatus();
+      await Promise.all([loadWhatsAppGroups(), loadWhatsAppCampaigns()]);
+      state.whatsapp.loaded = true;
+      if (result?.instance?.status === "pairing") startWhatsAppStatusPoll();
+    } finally {
+      state.whatsapp.loading = false;
+    }
+  }
+
+  async function showWhatsAppQr() {
+    const result = await api("/api/whatsapp/qr");
+    const image = $("#wa-qr-image");
+    if (image) image.src = result.qrCode;
+    $("#wa-qr-wrap")?.classList.remove("hidden");
+  }
+
+  function stopWhatsAppStatusPoll() {
+    if (state.whatsapp.statusPoll) clearInterval(state.whatsapp.statusPoll);
+    state.whatsapp.statusPoll = null;
+  }
+
+  function startWhatsAppStatusPoll() {
+    stopWhatsAppStatusPoll();
+    state.whatsapp.statusPoll = setInterval(async () => {
+      if (state.view !== "whatsapp") return;
+      const result = await loadWhatsAppStatus();
+      if (result?.instance?.connected) {
+        waSetStatus("#wa-connect-status", "WhatsApp conectado com sucesso.", "ok");
+        await syncWhatsAppGroups();
+      }
+    }, 4_000);
+  }
+
+  async function connectWhatsAppUi() {
+    const button = $("#btn-wa-connect");
+    if (button) button.disabled = true;
+    waSetStatus("#wa-connect-status", "Criando conexão e gerando QR Code…");
+    try {
+      const result = await api("/api/whatsapp/connect", { method: "POST", body: "{}" });
+      renderWhatsAppConnection(result);
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      // Se a sessão ainda existe no WuzAPI, ele reconecta sem QR.
+      const status = await loadWhatsAppStatus();
+      if (status?.instance?.connected) {
+        waSetStatus("#wa-connect-status", "WhatsApp reconectado sem precisar de QR Code.", "ok");
+        return;
+      }
+      await showWhatsAppQr();
+      waSetStatus("#wa-connect-status", "Leia o QR Code com o WhatsApp do afiliado.");
+      startWhatsAppStatusPoll();
+    } catch (err) {
+      waSetStatus("#wa-connect-status", err.message, "err");
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  async function syncWhatsAppGroups() {
+    const button = $("#btn-wa-sync-groups");
+    if (button) button.disabled = true;
+    try {
+      const result = await api("/api/whatsapp/groups/sync", { method: "POST", body: "{}" });
+      state.whatsapp.groups = result.groups || [];
+      renderWhatsAppGroups();
+      waSetStatus("#wa-connect-status", `${result.count || 0} grupos sincronizados.`, "ok");
+    } catch (err) {
+      waSetStatus("#wa-connect-status", err.message, "err");
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  async function disconnectWhatsAppUi() {
+    if (!window.confirm("Desconectar este número do WhatsApp? Será necessário ler um novo QR Code para reconectar.")) return;
+    try {
+      const result = await api("/api/whatsapp/disconnect", { method: "POST", body: "{}" });
+      renderWhatsAppConnection(result);
+      state.whatsapp.groups = [];
+      state.whatsapp.selectedGroups.clear();
+      renderWhatsAppGroups();
+      waSetStatus("#wa-connect-status", "WhatsApp desconectado.", "ok");
+    } catch (err) {
+      waSetStatus("#wa-connect-status", err.message, "err");
+    }
+  }
+
+  async function submitWhatsAppCampaign(event) {
+    event.preventDefault();
+    const button = $("#btn-wa-send");
+    if (button) button.disabled = true;
+    waSetStatus("#wa-campaign-status", "Criando fila de disparo…");
+    try {
+      const schedule = $("#wa-campaign-schedule")?.value;
+      const payload = {
+        title: $("#wa-campaign-title")?.value,
+        message: $("#wa-campaign-message")?.value,
+        link: $("#wa-campaign-link")?.value,
+        scheduledAt: schedule ? new Date(schedule).toISOString() : null,
+        groupIds: [...state.whatsapp.selectedGroups],
+      };
+      const result = await api("/api/whatsapp/campaigns", { method: "POST", body: JSON.stringify(payload) });
+      waSetStatus("#wa-campaign-status", `Disparo criado para ${result.totalTargets} grupos.`, "ok");
+      $("#wa-campaign-form")?.reset();
+      state.whatsapp.selectedGroups.clear();
+      renderWhatsAppGroups();
+      await loadWhatsAppCampaigns();
+    } catch (err) {
+      waSetStatus("#wa-campaign-status", err.message, "err");
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
   function cacheMetaProjSettings(s) {
     try {
       localStorage.setItem("afilia:metaProj", JSON.stringify({
@@ -6037,6 +6329,24 @@
     else if (mqMobile.addListener) mqMobile.addListener(onMobileChange);
 
     $$(".nav-item").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
+    $("#btn-wa-connect")?.addEventListener("click", connectWhatsAppUi);
+    $("#btn-wa-refresh-qr")?.addEventListener("click", async () => {
+      try {
+        await showWhatsAppQr();
+        waSetStatus("#wa-connect-status", "QR Code atualizado.", "ok");
+      } catch (err) {
+        waSetStatus("#wa-connect-status", err.message, "err");
+      }
+    });
+    $("#btn-wa-disconnect")?.addEventListener("click", disconnectWhatsAppUi);
+    $("#btn-wa-sync-groups")?.addEventListener("click", syncWhatsAppGroups);
+    $("#btn-wa-refresh-history")?.addEventListener("click", loadWhatsAppCampaigns);
+    $("#wa-campaign-form")?.addEventListener("submit", submitWhatsAppCampaign);
+    $("#wa-select-all")?.addEventListener("change", (event) => {
+      state.whatsapp.selectedGroups.clear();
+      if (event.target.checked) state.whatsapp.groups.forEach((group) => state.whatsapp.selectedGroups.add(String(group.id)));
+      renderWhatsAppGroups();
+    });
     document.body.addEventListener("click", (e) => {
       const t = e.target.closest("[data-goto]");
       if (t) setView(t.dataset.goto);
