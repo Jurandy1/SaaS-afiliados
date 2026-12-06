@@ -309,6 +309,8 @@ async function syncGroups() {
       const jid = String(p.JID || p.jid || "");
       return row.jid && jid.split(":")[0] === String(row.jid).split(":")[0] && Boolean(p.IsAdmin || p.isAdmin || p.IsSuperAdmin);
     })),
+    description: String(group.Topic || group.topic || "").slice(0, 2000),
+    group_created_at: validDate(group.GroupCreated || group.groupCreated),
     active: true,
     synced_at: now,
     metadata: group,
@@ -317,32 +319,105 @@ async function syncGroups() {
   if (rows.length) {
     const { error } = await getSupabase().from("whatsapp_groups").upsert(rows, { onConflict: "instance_id,jid" });
     if (error) throw new Error(error.message);
+    // Grupos que não voltaram na lista: o número saiu ou foi removido.
+    const quoted = rows.map((r) => `"${r.jid.replace(/"/g, "")}"`).join(",");
+    await getSupabase().from("whatsapp_groups")
+      .update({ active: false, updated_at: now })
+      .eq("instance_id", row.id)
+      .not("jid", "in", `(${quoted})`);
   }
   return { groups: await listGroups(userId), count: rows.length };
+}
+
+function validDate(value) {
+  if (!value) return null;
+  const d = new Date(value);
+  // whatsmeow manda "0001-01-01T00:00:00Z" quando não sabe a data.
+  return Number.isNaN(d.getTime()) || d.getUTCFullYear() < 2000 ? null : d.toISOString();
 }
 
 async function listGroups(userId = requireUserId()) {
   const { data, error } = await getSupabase()
     .from("whatsapp_groups")
-    .select("id,instance_id,jid,name,participants_count,is_admin,active,synced_at")
+    .select("id,instance_id,jid,name,participants_count,is_admin,active,archived,description,group_created_at,last_message_at,synced_at")
     .eq("user_id", userId)
-    .eq("active", true)
     .order("name", { ascending: true });
   if (error) throw new Error(error.message);
   return data || [];
 }
 
+const MEDIA_TYPES = new Set(["text", "image", "video", "audio", "document"]);
+const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
+
+function cleanMedia(input = {}) {
+  const mediaType = MEDIA_TYPES.has(String(input.mediaType)) ? String(input.mediaType) : "text";
+  if (mediaType === "text") return { media_type: "text", media_url: null, media_name: null };
+  const url = String(input.mediaData || input.mediaUrl || "").trim();
+  if (!url) throw new Error("Envie o arquivo de mídia ou escolha um produto com imagem");
+  if (url.startsWith("data:")) {
+    if (!/^data:[\w.+-]+\/[\w.+-]+;base64,/.test(url)) throw new Error("Arquivo de mídia inválido");
+    if (url.length * 0.75 > MAX_MEDIA_BYTES) throw new Error("A mídia deve ter no máximo 16 MB");
+  } else if (!/^https:\/\//i.test(url)) {
+    throw new Error("Link da mídia inválido");
+  }
+  return { media_type: mediaType, media_url: url, media_name: String(input.mediaName || "").slice(0, 200) || null };
+}
+
+function cleanProduct(product) {
+  if (!product || typeof product !== "object") return null;
+  return {
+    itemId: String(product.itemId || ""),
+    nome: String(product.nome || "").slice(0, 300),
+    preco: Number(product.preco || 0),
+    precoOriginal: Number(product.precoOriginal || 0),
+    desconto_pct: Number(product.desconto_pct || 0),
+    imagem: String(product.imagem || "").slice(0, 1000),
+    loja: String(product.loja || "").slice(0, 200),
+  };
+}
+
 async function createCampaign(input = {}) {
   const userId = requireUserId();
   const row = await getInstanceRow(userId);
-  if (!row || row.status !== "connected") throw new Error("Conecte o WhatsApp antes de criar o disparo");
+  const isDraft = Boolean(input.draft);
+  if (!isDraft && (!row || row.status !== "connected")) throw new Error("Conecte o WhatsApp antes de criar o disparo");
+  if (!row) throw new Error("Conecte o WhatsApp antes de salvar campanhas");
   const title = String(input.title || "Disparo WhatsApp").trim().slice(0, 120);
   let message = String(input.message || "").trim();
   const link = String(input.link || "").trim();
   if (link && !message.includes(link)) message = `${message}\n\n${link}`.trim();
-  if (!message) throw new Error("Digite a mensagem do disparo");
+  const media = isDraft && !input.mediaData && !input.mediaUrl ? { media_type: String(input.mediaType || "text"), media_url: null, media_name: null } : cleanMedia(input);
+  if (!MEDIA_TYPES.has(media.media_type)) media.media_type = "text";
+  if (!message && !isDraft && media.media_type === "text") throw new Error("Digite a mensagem do disparo");
   if (message.length > 4000) throw new Error("A mensagem deve ter no máximo 4.000 caracteres");
   const groupIds = [...new Set((Array.isArray(input.groupIds) ? input.groupIds : []).map(String))];
+  const draftId = input.draftId ? String(input.draftId) : null;
+  const extra = { ...media, link: link || null, product: cleanProduct(input.product) };
+  if (isDraft) {
+    const now = new Date().toISOString();
+    const scheduled = input.scheduledAt ? new Date(input.scheduledAt) : new Date();
+    const record = {
+      user_id: userId,
+      instance_id: row.id,
+      title,
+      message,
+      status: "draft",
+      scheduled_at: Number.isNaN(scheduled.getTime()) ? now : scheduled.toISOString(),
+      total_targets: groupIds.length,
+      draft_group_ids: groupIds,
+      ...extra,
+      updated_at: now,
+    };
+    if (draftId) {
+      const { error } = await getSupabase().from("whatsapp_campaigns").update(record).eq("id", draftId).eq("user_id", userId).eq("status", "draft");
+      if (error) throw new Error(error.message);
+      return { campaignId: draftId, status: "draft", totalTargets: groupIds.length };
+    }
+    const id = crypto.randomUUID();
+    const { error } = await getSupabase().from("whatsapp_campaigns").insert({ id, ...record, created_at: now });
+    if (error) throw new Error(error.message);
+    return { campaignId: id, status: "draft", totalTargets: groupIds.length };
+  }
   if (!groupIds.length) throw new Error("Selecione ao menos um grupo");
   const { data: groups, error: groupError } = await getSupabase()
     .from("whatsapp_groups")
@@ -365,6 +440,7 @@ async function createCampaign(input = {}) {
     status: "queued",
     scheduled_at: scheduledAt.toISOString(),
     total_targets: groups.length,
+    ...extra,
     created_at: now,
     updated_at: now,
   });
@@ -392,16 +468,211 @@ async function createCampaign(input = {}) {
   if (targetError) throw new Error(targetError.message);
   const { error: jobError } = await getSupabase().from("whatsapp_send_jobs").insert(jobs);
   if (jobError) throw new Error(jobError.message);
+  if (draftId) {
+    await getSupabase().from("whatsapp_campaigns").delete().eq("id", draftId).eq("user_id", userId).eq("status", "draft");
+  }
   return { campaignId, status: "queued", totalTargets: groups.length };
+}
+
+async function getCampaign(campaignId, userId = requireUserId()) {
+  const { data, error } = await getSupabase()
+    .from("whatsapp_campaigns")
+    .select("*")
+    .eq("id", String(campaignId))
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error("Campanha não encontrada");
+  const { data: targets } = await getSupabase()
+    .from("whatsapp_campaign_targets")
+    .select("group_id,group_name")
+    .eq("campaign_id", data.id);
+  return { campaign: { ...data, targets: targets || [] } };
+}
+
+async function cancelCampaign(campaignId, userId = requireUserId()) {
+  const id = String(campaignId);
+  const { data } = await getSupabase().from("whatsapp_campaigns").select("id,status").eq("id", id).eq("user_id", userId).maybeSingle();
+  if (!data) throw new Error("Campanha não encontrada");
+  if (!["queued", "running"].includes(data.status)) throw new Error("Só é possível cancelar campanhas agendadas ou em envio");
+  const now = new Date().toISOString();
+  await getSupabase().from("whatsapp_send_jobs").update({ status: "cancelled", updated_at: now })
+    .eq("campaign_id", id).eq("user_id", userId).eq("status", "pending");
+  await getSupabase().from("whatsapp_campaigns").update({ status: "cancelled", completed_at: now, updated_at: now })
+    .eq("id", id).eq("user_id", userId);
+  return { cancelled: true };
+}
+
+async function deleteCampaign(campaignId, userId = requireUserId()) {
+  const id = String(campaignId);
+  const { data } = await getSupabase().from("whatsapp_campaigns").select("id,status").eq("id", id).eq("user_id", userId).maybeSingle();
+  if (!data) throw new Error("Campanha não encontrada");
+  if (data.status === "running") throw new Error("Cancele a campanha antes de excluir");
+  if (data.status === "queued") await cancelCampaign(id, userId);
+  const { error } = await getSupabase().from("whatsapp_campaigns").delete().eq("id", id).eq("user_id", userId);
+  if (error) throw new Error(error.message);
+  return { deleted: true };
+}
+
+// ---------- Gestão de grupos (ações reais no WhatsApp via WuzAPI) ----------
+async function groupContext(groupId, userId = requireUserId()) {
+  const row = await getInstanceRow(userId);
+  if (!row || row.status !== "connected") throw new Error("Conecte o WhatsApp primeiro");
+  const { data: group, error } = await getSupabase()
+    .from("whatsapp_groups")
+    .select("*")
+    .eq("id", String(groupId))
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!group) throw new Error("Grupo não encontrado");
+  return { row, group, token: decryptToken(row.token_encrypted) };
+}
+
+async function updateGroupRow(id, updates) {
+  const { error } = await getSupabase().from("whatsapp_groups")
+    .update({ ...updates, updated_at: new Date().toISOString() }).eq("id", id);
+  if (error) throw new Error(error.message);
+}
+
+async function renameGroup(groupId, name) {
+  const value = String(name || "").trim().slice(0, 100);
+  if (!value) throw new Error("Informe o novo nome do grupo");
+  const { group, token } = await groupContext(groupId);
+  if (!group.is_admin) throw new Error("Só administradores podem alterar o nome do grupo");
+  await wuzapiRequest("/group/name", { method: "POST", token, body: { GroupJID: group.jid, Name: value } });
+  await updateGroupRow(group.id, { name: value });
+  return { groups: await listGroups() };
+}
+
+async function setGroupDescription(groupId, description) {
+  const value = String(description || "").trim().slice(0, 2000);
+  const { group, token } = await groupContext(groupId);
+  if (!group.is_admin) throw new Error("Só administradores podem alterar a descrição do grupo");
+  await wuzapiRequest("/group/topic", { method: "POST", token, body: { GroupJID: group.jid, Topic: value } });
+  await updateGroupRow(group.id, { description: value });
+  return { groups: await listGroups() };
+}
+
+async function groupInviteLink(groupId) {
+  const { group, token } = await groupContext(groupId);
+  if (!group.is_admin) throw new Error("Só administradores podem gerar o link de convite");
+  const result = await wuzapiRequest(`/group/invitelink?GroupJID=${encodeURIComponent(group.jid)}`, { token });
+  const link = result?.data?.InviteLink || result?.data?.inviteLink || result?.InviteLink || "";
+  if (!link) throw new Error("O WhatsApp não retornou o link de convite");
+  return { link };
+}
+
+async function leaveGroup(groupId) {
+  const { group, token } = await groupContext(groupId);
+  await wuzapiRequest("/group/leave", { method: "POST", token, body: { GroupJID: group.jid } });
+  await updateGroupRow(group.id, { active: false });
+  return { groups: await listGroups() };
+}
+
+async function archiveGroup(groupId, archived = true) {
+  const userId = requireUserId();
+  const { data } = await getSupabase().from("whatsapp_groups").select("id").eq("id", String(groupId)).eq("user_id", userId).maybeSingle();
+  if (!data) throw new Error("Grupo não encontrado");
+  await updateGroupRow(data.id, { archived: Boolean(archived) });
+  return { groups: await listGroups(userId) };
+}
+
+async function createGroup(input = {}) {
+  const userId = requireUserId();
+  const row = await getInstanceRow(userId);
+  if (!row || row.status !== "connected") throw new Error("Conecte o WhatsApp primeiro");
+  const name = String(input.name || "").trim().slice(0, 100);
+  if (!name) throw new Error("Informe o nome do grupo");
+  const participants = [...new Set(String(input.participants || "")
+    .split(/[\s,;]+/)
+    .map((p) => p.replace(/\D/g, ""))
+    .filter((p) => p.length >= 10))];
+  if (!participants.length) throw new Error("Informe ao menos um número de participante (com DDI e DDD)");
+  await wuzapiRequest("/group/create", { method: "POST", token: decryptToken(row.token_encrypted), body: { Name: name, Participants: participants } });
+  return syncGroups();
+}
+
+// ---------- Modelos de mensagem ----------
+async function listTemplates(userId = requireUserId()) {
+  const { data, error } = await getSupabase()
+    .from("whatsapp_templates")
+    .select("id,name,message,link,media_type,created_at,updated_at")
+    .eq("user_id", userId)
+    .order("updated_at", { ascending: false });
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+
+async function saveTemplate(input = {}) {
+  const userId = requireUserId();
+  const name = String(input.name || "").trim().slice(0, 120);
+  const message = String(input.message || "").trim().slice(0, 4000);
+  if (!name) throw new Error("Informe o nome do modelo");
+  if (!message) throw new Error("Escreva a mensagem do modelo");
+  const now = new Date().toISOString();
+  const record = {
+    name,
+    message,
+    link: String(input.link || "").trim() || null,
+    media_type: MEDIA_TYPES.has(String(input.mediaType)) ? String(input.mediaType) : "text",
+    updated_at: now,
+  };
+  if (input.id) {
+    const { error } = await getSupabase().from("whatsapp_templates").update(record).eq("id", String(input.id)).eq("user_id", userId);
+    if (error) throw new Error(error.message);
+  } else {
+    const { error } = await getSupabase().from("whatsapp_templates").insert({ id: crypto.randomUUID(), user_id: userId, ...record, created_at: now });
+    if (error) throw new Error(error.message);
+  }
+  return { templates: await listTemplates(userId) };
+}
+
+async function deleteTemplate(id) {
+  const userId = requireUserId();
+  const { error } = await getSupabase().from("whatsapp_templates").delete().eq("id", String(id)).eq("user_id", userId);
+  if (error) throw new Error(error.message);
+  return { templates: await listTemplates(userId) };
+}
+
+// ---------- Eventos recebidos (webhooks) ----------
+function eventSummary(type, payload = {}) {
+  const ev = payload.event || {};
+  if (type === "ReadReceipt") {
+    const ids = Array.isArray(ev.MessageIDs) ? ev.MessageIDs.length : 0;
+    return `${payload.state === "Read" ? "Leitura" : "Entrega"} de ${ids} mensagem(ns)${ev.Chat ? ` em ${String(ev.Chat).split("@")[0]}` : ""}`;
+  }
+  if (type === "Message") {
+    const chat = ev.Info?.Chat || "";
+    return `Mensagem ${chat.endsWith("@g.us") ? "em grupo" : "individual"}${ev.Info?.IsFromMe ? " (enviada por você)" : ""}`;
+  }
+  const update = connectionUpdate(type, payload);
+  return update?.last_error || (update?.status === "connected" ? "Conexão ativa" : "");
+}
+
+async function listEvents(limit = 50, userId = requireUserId()) {
+  const { data, error } = await getSupabase()
+    .from("whatsapp_webhook_events")
+    .select("id,event_type,payload,received_at")
+    .eq("user_id", userId)
+    .order("received_at", { ascending: false })
+    .limit(Math.min(200, Math.max(1, Number(limit) || 50)));
+  if (error) throw new Error(error.message);
+  return (data || []).map((e) => ({
+    id: e.id,
+    type: e.event_type,
+    receivedAt: e.received_at,
+    summary: eventSummary(e.event_type, e.payload || {}),
+  }));
 }
 
 async function listCampaigns(userId = requireUserId()) {
   const { data, error } = await getSupabase()
     .from("whatsapp_campaigns")
-    .select("id,title,message,status,scheduled_at,total_targets,sent_count,failed_count,created_at,completed_at")
+    .select("id,title,message,status,scheduled_at,total_targets,sent_count,failed_count,delivered_count,read_count,media_type,media_name,link,product,draft_group_ids,created_at,completed_at")
     .eq("user_id", userId)
     .order("created_at", { ascending: false })
-    .limit(30);
+    .limit(300);
   if (error) throw new Error(error.message);
   return data || [];
 }
@@ -422,6 +693,40 @@ async function refreshCampaign(campaignId) {
     completed_at: done ? new Date().toISOString() : null,
     updated_at: new Date().toISOString(),
   }).eq("id", campaignId);
+}
+
+const MEDIA_FALLBACK_MIME = {
+  image: "image/jpeg",
+  video: "video/mp4",
+  audio: "audio/ogg",
+  document: "application/octet-stream",
+};
+
+// Produtos da Shopee chegam como URL: o WuzAPI só aceita base64.
+async function mediaAsDataUrl(url, type) {
+  if (String(url).startsWith("data:")) return url;
+  const response = await fetchWithTimeout(url, {}, 30_000);
+  if (!response.ok) throw new Error(`Não foi possível baixar a mídia (HTTP ${response.status})`);
+  const buffer = Buffer.from(await response.arrayBuffer());
+  if (buffer.length > MAX_MEDIA_BYTES) throw new Error("A mídia deve ter no máximo 16 MB");
+  const mime = String(response.headers.get("content-type") || MEDIA_FALLBACK_MIME[type] || "application/octet-stream").split(";")[0];
+  return `data:${mime};base64,${buffer.toString("base64")}`;
+}
+
+async function sendCampaignMessage(token, phone, campaign) {
+  const type = campaign.media_type || "text";
+  const caption = String(campaign.message || "");
+  const send = (path, body) => wuzapiRequest(path, { method: "POST", token, body: { Phone: phone, ...body } });
+  if (type === "text" || !campaign.media_url) return send("/chat/send/text", { Body: caption });
+  const data = await mediaAsDataUrl(campaign.media_url, type);
+  if (type === "image") return send("/chat/send/image", { Image: data, Caption: caption });
+  if (type === "video") return send("/chat/send/video", { Video: data, Caption: caption });
+  // Áudio e documento não têm legenda no WhatsApp: a mensagem vai logo depois.
+  const media = type === "audio"
+    ? await send("/chat/send/audio", { Audio: data })
+    : await send("/chat/send/document", { Document: data, FileName: campaign.media_name || "arquivo" });
+  if (caption.trim()) return send("/chat/send/text", { Body: caption });
+  return media;
 }
 
 let workerBusy = false;
@@ -451,7 +756,7 @@ async function processNextJob() {
     activeJob = { ...job, attempt_count: Number(job.attempt_count || 0) + 1 };
     const [{ data: instance }, { data: campaign }, { data: target }] = await Promise.all([
       supabase.from("whatsapp_instances").select("*").eq("id", job.instance_id).single(),
-      supabase.from("whatsapp_campaigns").select("message").eq("id", job.campaign_id).single(),
+      supabase.from("whatsapp_campaigns").select("message,media_type,media_url,media_name").eq("id", job.campaign_id).single(),
       supabase.from("whatsapp_campaign_targets").select("group_jid").eq("id", job.target_id).single(),
     ]);
     if (!instance || !campaign || !target) throw new Error("Dados do disparo incompletos");
@@ -464,12 +769,10 @@ async function processNextJob() {
         throw err;
       }
     }
-    const result = await wuzapiRequest("/chat/send/text", {
-      method: "POST",
-      token: decryptToken(instance.token_encrypted),
-      body: { Phone: target.group_jid, Body: campaign.message },
-    });
+    const result = await sendCampaignMessage(decryptToken(instance.token_encrypted), target.group_jid, campaign);
     const messageId = result?.data?.Id || result?.data?.id || result?.Id || null;
+    supabase.from("whatsapp_groups").update({ last_message_at: new Date().toISOString() })
+      .eq("instance_id", job.instance_id).eq("jid", target.group_jid).then(() => {}, () => {});
     await supabase.from("whatsapp_send_jobs").update({
       status: "sent",
       message_id: messageId,
@@ -566,6 +869,41 @@ async function applyConnectionEvent(instanceId, eventType, payload) {
   }).eq("id", instanceId);
 }
 
+// Só conta o que o WhatsApp confirmou: entrega (1 por grupo) e leituras
+// (1 por participante que abriu a mensagem).
+async function applyReceipt(instanceId, payload = {}) {
+  const ev = payload.event || {};
+  const ids = (Array.isArray(ev.MessageIDs) ? ev.MessageIDs : []).map(String).filter(Boolean);
+  if (!ids.length) return;
+  const state = String(payload.state || "");
+  const isRead = state === "Read" || ev.Type === "read";
+  const reader = String(ev.Sender || ev.Chat || "").split("@")[0].split(":")[0];
+  const supabase = getSupabase();
+  const { data: jobs } = await supabase
+    .from("whatsapp_send_jobs")
+    .select("id,campaign_id,delivered_at")
+    .eq("instance_id", instanceId)
+    .in("message_id", ids);
+  if (!jobs?.length) return;
+  const now = new Date().toISOString();
+  const campaigns = new Set();
+  for (const job of jobs) {
+    campaigns.add(job.campaign_id);
+    if (!job.delivered_at) await supabase.from("whatsapp_send_jobs").update({ delivered_at: now }).eq("id", job.id);
+    if (isRead && reader) {
+      await supabase.from("whatsapp_message_reads").upsert({ job_id: job.id, reader, read_at: now }, { onConflict: "job_id,reader", ignoreDuplicates: true });
+      const { count } = await supabase.from("whatsapp_message_reads").select("job_id", { count: "exact", head: true }).eq("job_id", job.id);
+      await supabase.from("whatsapp_send_jobs").update({ read_count: Number(count || 0) }).eq("id", job.id);
+    }
+  }
+  for (const campaignId of campaigns) {
+    const { data: rows } = await supabase.from("whatsapp_send_jobs").select("delivered_at,read_count").eq("campaign_id", campaignId);
+    const delivered = (rows || []).filter((r) => r.delivered_at).length;
+    const reads = (rows || []).reduce((sum, r) => sum + Number(r.read_count || 0), 0);
+    await supabase.from("whatsapp_campaigns").update({ delivered_count: delivered, read_count: reads, updated_at: now }).eq("id", campaignId);
+  }
+}
+
 async function handleWebhook(rawBody, headers = {}) {
   if (!verifyWebhookSignature(rawBody, headers["x-hmac-signature"])) {
     const err = new Error("Assinatura do webhook inválida");
@@ -592,6 +930,16 @@ async function handleWebhook(rawBody, headers = {}) {
   if (instance) await applyConnectionEvent(instance.id, eventType, payload).catch((err) => {
     console.warn("[whatsapp webhook status]", err.message || err);
   });
+  if (instance && eventType === "ReadReceipt") await applyReceipt(instance.id, payload).catch((err) => {
+    console.warn("[whatsapp webhook receipt]", err.message || err);
+  });
+  if (instance && eventType === "Message") {
+    const chat = String(payload.event?.Info?.Chat || "");
+    if (chat.endsWith("@g.us")) {
+      await getSupabase().from("whatsapp_groups").update({ last_message_at: new Date().toISOString() })
+        .eq("instance_id", instance.id).eq("jid", chat).then(() => {}, () => {});
+    }
+  }
   return { accepted: true };
 }
 
@@ -604,6 +952,19 @@ module.exports = {
   listGroups,
   createCampaign,
   listCampaigns,
+  getCampaign,
+  cancelCampaign,
+  deleteCampaign,
+  renameGroup,
+  setGroupDescription,
+  groupInviteLink,
+  leaveGroup,
+  archiveGroup,
+  createGroup,
+  listTemplates,
+  saveTemplate,
+  deleteTemplate,
+  listEvents,
   startWhatsAppWorker,
   handleWebhook,
   _test: { connectionUpdate },

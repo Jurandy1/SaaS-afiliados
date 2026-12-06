@@ -890,8 +890,19 @@
       instance: null,
       groups: [],
       campaigns: [],
+      templates: [],
+      events: [],
       selectedGroups: new Set(),
+      gmSelected: new Set(),
       statusPoll: null,
+      page: "main",
+      tab: "campanhas",
+      historyPage: 1,
+      groupsPage: 1,
+      activeGroup: null,
+      expandedCampaign: null,
+      modalOk: null,
+      editor: { mediaType: "text", mediaData: null, mediaUrl: null, mediaName: "", mediaSize: 0, product: null, draftId: null },
     },
   };
 
@@ -5614,10 +5625,12 @@
     }
   }
 
+  // ======================= WhatsApp (WuzAPI) =======================
   function waSetStatus(selector, message = "", kind = "") {
     const el = $(selector);
     if (!el) return;
-    el.className = `form-status${kind ? ` ${kind}` : ""}`;
+    const cls = kind === "ok" ? " is-ok" : kind === "err" ? " is-err" : "";
+    el.className = `form-status${cls}`;
     el.textContent = message;
   }
 
@@ -5632,6 +5645,149 @@
     })[status] || "Não conectado";
   }
 
+  const WA_MEDIA = {
+    text: { label: "Texto", icon: "fa-solid fa-align-left", accept: "" },
+    image: { label: "Imagem", icon: "fa-regular fa-image", accept: "image/*" },
+    video: { label: "Vídeo", icon: "fa-regular fa-circle-play", accept: "video/*" },
+    audio: { label: "Áudio", icon: "fa-solid fa-microphone", accept: "audio/*" },
+    document: { label: "Documento", icon: "fa-regular fa-file-lines", accept: "" },
+  };
+  const WA_EMOJIS = ["🔥", "⚡", "💥", "🛒", "🛍️", "💰", "🏷️", "🎁", "✅", "👉", "👇", "⏰", "🚚", "⭐", "❤️", "😍", "🤑", "📢", "🆕", "💸"];
+  const WA_MAX_MEDIA = 16 * 1024 * 1024;
+
+  function waFmtDate(value) {
+    if (!value) return "—";
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return "—";
+    return d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+
+  function waFmtWhen(value) {
+    if (!value) return "—";
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return "—";
+    const time = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    const today = new Date();
+    const yesterday = new Date(today.getTime() - 86_400_000);
+    if (d.toDateString() === today.toDateString()) return `Hoje, ${time}`;
+    if (d.toDateString() === yesterday.toDateString()) return `Ontem, ${time}`;
+    return `${d.toLocaleDateString("pt-BR")}, ${time}`;
+  }
+
+  function waPct(v) {
+    return `${v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+  }
+
+  function waMoney(v) {
+    return Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  }
+
+  function waRenderPager(rootSel, page, pages, onGo) {
+    const root = $(rootSel);
+    if (!root) return;
+    if (pages <= 1) { root.innerHTML = ""; return; }
+    const nums = [];
+    for (let p = 1; p <= pages; p += 1) {
+      if (p === 1 || p === pages || Math.abs(p - page) <= 1) nums.push(p);
+      else if (nums[nums.length - 1] !== "…") nums.push("…");
+    }
+    root.innerHTML = [
+      `<button type="button" data-p="${page - 1}" ${page <= 1 ? "disabled" : ""} aria-label="Anterior"><i class="fa-solid fa-chevron-left"></i></button>`,
+      ...nums.map((p) => (p === "…" ? '<span class="gap">…</span>' : `<button type="button" data-p="${p}" class="${p === page ? "is-active" : ""}">${p}</button>`)),
+      `<button type="button" data-p="${page + 1}" ${page >= pages ? "disabled" : ""} aria-label="Próxima"><i class="fa-solid fa-chevron-right"></i></button>`,
+    ].join("");
+    root.querySelectorAll("button[data-p]").forEach((b) => b.addEventListener("click", () => onGo(Number(b.dataset.p))));
+  }
+
+  // ---------- Menu de ações e diálogo ----------
+  function waCloseMenu() {
+    $("#wa-menu")?.classList.add("hidden");
+  }
+
+  function waOpenMenu(anchor, items) {
+    const menu = $("#wa-menu");
+    if (!menu) return;
+    menu.innerHTML = items.map((it, i) => `<button type="button" role="menuitem" data-i="${i}" class="${it.danger ? "is-danger" : ""}" ${it.disabled ? "disabled" : ""}><i class="${it.icon}"></i>${escapeHtml(it.label)}</button>`).join("");
+    menu.querySelectorAll("button[data-i]").forEach((b) => b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      waCloseMenu();
+      items[Number(b.dataset.i)].onClick();
+    }));
+    menu.classList.remove("hidden");
+    const r = anchor.getBoundingClientRect();
+    const w = menu.offsetWidth;
+    const h = menu.offsetHeight;
+    const top = r.bottom + h + 8 > window.innerHeight ? r.top - h - 4 : r.bottom + 4;
+    menu.style.top = `${Math.max(8, top)}px`;
+    menu.style.left = `${Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8))}px`;
+  }
+
+  function waCloseModal() {
+    $("#wa-modal")?.classList.add("hidden");
+    state.whatsapp.modalOk = null;
+  }
+
+  function waOpenModal({ title, body, okLabel = "Salvar", danger = false, onOk }) {
+    $("#wa-modal-title").textContent = title;
+    $("#wa-modal-body").innerHTML = body;
+    const ok = $("#wa-modal-ok");
+    ok.textContent = okLabel;
+    ok.classList.toggle("wa-btn--danger", danger);
+    ok.classList.toggle("wa-btn--primary", !danger);
+    ok.classList.toggle("hidden", !onOk);
+    waSetStatus("#wa-modal-status", "");
+    state.whatsapp.modalOk = onOk || null;
+    $("#wa-modal")?.classList.remove("hidden");
+    $("#wa-modal-body input, #wa-modal-body textarea")?.focus();
+  }
+
+  async function waRunModalOk() {
+    const fn = state.whatsapp.modalOk;
+    if (!fn) return;
+    const ok = $("#wa-modal-ok");
+    ok.disabled = true;
+    try {
+      await fn($("#wa-modal-body"));
+      waCloseModal();
+    } catch (err) {
+      waSetStatus("#wa-modal-status", err.message, "err");
+    } finally {
+      ok.disabled = false;
+    }
+  }
+
+  // ---------- Navegação ----------
+  function waShowPage(page) {
+    state.whatsapp.page = page;
+    ["main", "groups", "editor"].forEach((p) => {
+      const id = p === "main" ? "#wa-page-main" : p === "groups" ? "#wa-page-groups" : "#wa-page-editor";
+      $(id)?.classList.toggle("hidden", p !== page);
+    });
+    const crumb = $("#crumb-label");
+    if (crumb && state.view === "whatsapp") {
+      crumb.textContent = page === "groups" ? "Disparos WhatsApp › Grupos" : page === "editor" ? "Disparos WhatsApp › Nova campanha" : "Disparos WhatsApp";
+    }
+    waCloseMenu();
+    $("#view-whatsapp")?.scrollIntoView({ block: "start" });
+  }
+
+  function setWhatsAppTab(tab) {
+    if (tab === "grupos") {
+      waShowPage("groups");
+      renderWhatsAppGroupManager();
+      return;
+    }
+    state.whatsapp.tab = tab;
+    waShowPage("main");
+    $$(".wa-tab[data-wa-tab]").forEach((b) => b.classList.toggle("is-active", b.dataset.waTab === tab));
+    ["campanhas", "modelos", "relatorios", "webhooks"].forEach((p) => $(`#wa-panel-${p}`)?.classList.toggle("hidden", p !== tab));
+    if (tab === "campanhas") renderWhatsAppHistory();
+    if (tab === "modelos") loadWhatsAppTemplates();
+    if (tab === "relatorios") renderWhatsAppReport();
+    if (tab === "webhooks") loadWhatsAppEvents();
+  }
+
+  // ---------- Conexão e indicadores ----------
   function renderWhatsAppConnection(payload = {}) {
     const instance = payload.instance || null;
     state.whatsapp.instance = instance;
@@ -5643,11 +5799,11 @@
       pageStatus.textContent = label;
       pageStatus.className = `wa-status-chip${connected ? " is-connected" : pairing ? " is-pairing" : ""}`;
     }
-    setStateChip("#wa-connection-state", connected, "Conectado", label);
+    $("#wa-conn")?.classList.toggle("is-connected", connected);
     const detail = $("#wa-connection-detail");
     if (detail) {
       detail.textContent = connected
-        ? `Número ${instance.phone || "vinculado"} · sessão ativa`
+        ? `Número: ${instance.phone || "vinculado"} · Sessão ativa`
         : instance?.lastError || "Nenhum número conectado.";
     }
     const connectButton = $("#btn-wa-connect");
@@ -5655,13 +5811,12 @@
       connectButton.classList.toggle("hidden", connected);
       const reconnect = ["disconnected", "logged_out", "error"].includes(instance?.status);
       const text = reconnect ? (instance.status === "logged_out" ? "Ler novo QR Code" : "Reconectar") : "Conectar WhatsApp";
-      const icon = connectButton.querySelector("i");
-      connectButton.textContent = ` ${text}`;
-      if (icon) connectButton.prepend(icon);
+      connectButton.innerHTML = `<i class="fa-solid fa-qrcode"></i> ${escapeHtml(text)}`;
     }
     if (instance?.needsQr) waSetStatus("#wa-connect-status", instance.lastError || "Leia um novo QR Code para reconectar.", "err");
     $("#btn-wa-disconnect")?.classList.toggle("hidden", !instance);
     $("#btn-wa-refresh-qr")?.classList.toggle("hidden", !pairing);
+    $("#btn-wa-sync-groups")?.classList.toggle("hidden", !connected);
     if (connected) {
       $("#wa-qr-wrap")?.classList.add("hidden");
       stopWhatsAppStatusPoll();
@@ -5670,78 +5825,924 @@
     if (badge) badge.textContent = connected ? "On" : "";
   }
 
-  function renderWhatsAppGroups() {
-    const list = $("#wa-groups-list");
+  function renderWhatsAppKpis() {
+    const since = Date.now() - 30 * 86_400_000;
+    const t = { sent: 0, delivered: 0, read: 0, failed: 0 };
+    (state.whatsapp.campaigns || []).forEach((c) => {
+      if (c.status === "draft") return;
+      if (new Date(c.scheduled_at || c.created_at).getTime() < since) return;
+      t.sent += Number(c.sent_count || 0);
+      t.delivered += Number(c.delivered_count || 0);
+      t.read += Number(c.read_count || 0);
+      t.failed += Number(c.failed_count || 0);
+    });
+    const set = (sel, v) => { const el = $(sel); if (el) el.textContent = v; };
+    set("#wa-kpi-sent", fmtNum(t.sent));
+    set("#wa-kpi-delivered", fmtNum(t.delivered));
+    set("#wa-kpi-read", fmtNum(t.read));
+    set("#wa-kpi-errors", fmtNum(t.failed));
     const groups = state.whatsapp.groups || [];
+    const lastSync = groups.reduce((max, g) => (g.synced_at && g.synced_at > max ? g.synced_at : max), "");
+    set("#wa-last-sync", lastSync ? `Última sincronização: ${waFmtDate(lastSync)}` : "");
+  }
+
+  // ---------- Campanhas ----------
+  function waCampaignStatus(status) {
+    return ({
+      draft: "Rascunho",
+      queued: "Agendada",
+      running: "Em envio",
+      completed: "Concluída",
+      partial: "Parcial",
+      failed: "Falhou",
+      cancelled: "Cancelada",
+    })[status] || status;
+  }
+
+  function waFilteredCampaigns() {
+    const media = $("#wa-filter-media")?.value || "";
+    const status = $("#wa-filter-status")?.value || "";
+    const period = $("#wa-filter-period")?.value || "all";
+    const q = String($("#wa-filter-search")?.value || "").trim().toLowerCase();
+    let since = 0;
+    if (period === "1") { const d = new Date(); d.setHours(0, 0, 0, 0); since = d.getTime(); }
+    else if (period !== "all") since = Date.now() - Number(period) * 86_400_000;
+    return (state.whatsapp.campaigns || []).filter((c) => {
+      if (media && (c.media_type || "text") !== media) return false;
+      if (status && c.status !== status) return false;
+      const t = new Date(c.scheduled_at || c.created_at).getTime();
+      // Agendamentos e rascunhos pendentes sempre aparecem.
+      if (since && t < since && !["queued", "draft"].includes(c.status)) return false;
+      if (q && !`${c.title} ${c.message}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }
+
+  function waCampaignThumb(c) {
+    const img = c.product?.imagem;
+    if (img) return `<img class="wa-thumb" src="${escapeHtml(img)}" alt="" loading="lazy" />`;
+    return `<span class="wa-thumb wa-thumb--icon"><i class="fa-solid fa-bag-shopping"></i></span>`;
+  }
+
+  function renderWhatsAppHistory() {
+    renderWhatsAppKpis();
+    const root = $("#wa-history");
+    if (!root) return;
+    const all = state.whatsapp.campaigns || [];
+    const rows = waFilteredCampaigns();
+    const size = Number($("#wa-history-size")?.value || 50);
+    const pages = Math.max(1, Math.ceil(rows.length / size));
+    const page = Math.min(Math.max(1, state.whatsapp.historyPage || 1), pages);
+    state.whatsapp.historyPage = page;
+    const slice = rows.slice((page - 1) * size, page * size);
+    const info = $("#wa-history-info");
+    if (info) info.textContent = `Exibindo ${slice.length} de ${fmtNum(rows.length)} ${rows.length === 1 ? "campanha" : "campanhas"}`;
+    waRenderPager("#wa-history-pager", page, pages, (p) => { state.whatsapp.historyPage = p; renderWhatsAppHistory(); });
+    if (!slice.length) {
+      const msg = !all.length ? "Nenhuma campanha criada ainda. Clique em <b>Nova campanha</b> para começar." : "Nenhuma campanha encontrada com esses filtros.";
+      root.innerHTML = `<tr><td colspan="11"><div class="wa-empty">${msg}</div></td></tr>`;
+      return;
+    }
+    root.innerHTML = slice.map((c) => {
+      const sent = Number(c.sent_count || 0);
+      const failed = Number(c.failed_count || 0);
+      const total = Number(c.total_targets || 0);
+      const waiting = ["queued", "draft"].includes(c.status);
+      const idx = all.length - all.indexOf(c);
+      const firstLine = String(c.message || "").split("\n").map((l) => l.replace(/[*_~]/g, "").trim()).find(Boolean) || "";
+      const m = WA_MEDIA[c.media_type] || WA_MEDIA.text;
+      const expanded = state.whatsapp.expandedCampaign === c.id;
+      const dash = '<span class="muted">-</span>';
+      return `<tr class="${expanded ? "is-open" : ""}">
+        <td class="muted">${idx}</td>
+        <td><div class="wa-camp-cell">${waCampaignThumb(c)}<div><strong>${escapeHtml(c.title || "Disparo")}</strong><small>${escapeHtml(firstLine.slice(0, 70))}</small></div></div></td>
+        <td class="ctr"><span class="wa-media-ico" title="${m.label}"><i class="${m.icon}"></i></span></td>
+        <td>${fmtNum(total)} ${total === 1 ? "grupo" : "grupos"}</td>
+        <td>${escapeHtml(c.status === "draft" ? "—" : waFmtDate(c.scheduled_at || c.created_at))}</td>
+        <td class="num">${waiting ? dash : fmtNum(sent)}</td>
+        <td class="num">${waiting ? dash : fmtNum(c.delivered_count || 0)}</td>
+        <td class="num">${waiting ? dash : fmtNum(c.read_count || 0)}</td>
+        <td class="num ${failed ? "is-err" : ""}">${waiting ? dash : fmtNum(failed)}</td>
+        <td><span class="wa-badge is-${escapeHtml(c.status)}">${escapeHtml(waCampaignStatus(c.status))}</span></td>
+        <td class="act"><button type="button" class="wa-icon-btn" data-wa-camp-menu="${escapeHtml(c.id)}" aria-label="Ações da campanha"><i class="fa-solid fa-ellipsis"></i></button></td>
+      </tr>${expanded ? `<tr class="wa-detail-row"><td></td><td colspan="10"><div class="wa-detail-msg">${waPreviewHtml(c.message || "") || '<span class="muted">Sem texto.</span>'}</div><div class="wa-detail-meta">Criada em ${escapeHtml(waFmtDate(c.created_at))}${c.completed_at ? ` · Finalizada em ${escapeHtml(waFmtDate(c.completed_at))}` : ""}${c.media_name ? ` · Arquivo: ${escapeHtml(c.media_name)}` : ""} · ${sent + failed}/${total} grupos processados</div></td></tr>` : ""}`;
+    }).join("");
+    root.querySelectorAll("[data-wa-camp-menu]").forEach((b) => b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const c = all.find((x) => x.id === b.dataset.waCampMenu);
+      if (c) waOpenMenu(b, waCampaignMenu(c));
+    }));
+  }
+
+  function waCampaignMenu(c) {
+    const items = [{
+      label: state.whatsapp.expandedCampaign === c.id ? "Ocultar mensagem" : "Ver mensagem",
+      icon: "fa-regular fa-eye",
+      onClick: () => {
+        state.whatsapp.expandedCampaign = state.whatsapp.expandedCampaign === c.id ? null : c.id;
+        renderWhatsAppHistory();
+      },
+    }];
+    if (c.status === "draft") items.push({ label: "Editar rascunho", icon: "fa-regular fa-pen-to-square", onClick: () => waEditCampaign(c.id, true) });
+    items.push({ label: "Duplicar", icon: "fa-regular fa-copy", onClick: () => waEditCampaign(c.id, false) });
+    if (["queued", "running"].includes(c.status)) {
+      items.push({
+        label: "Cancelar envio",
+        icon: "fa-solid fa-ban",
+        onClick: () => waOpenModal({
+          title: "Cancelar envio",
+          body: `<p class="wa-modal-text">Os grupos que ainda não receberam <b>${escapeHtml(c.title)}</b> não vão mais receber. Envios já feitos continuam no WhatsApp.</p>`,
+          okLabel: "Cancelar envio",
+          danger: true,
+          onOk: async () => {
+            await api(`/api/whatsapp/campaigns/${c.id}/cancel`, { method: "POST", body: "{}" });
+            await loadWhatsAppCampaigns();
+          },
+        }),
+      });
+    }
+    if (c.status !== "running") {
+      items.push({
+        label: "Excluir",
+        icon: "fa-regular fa-trash-can",
+        danger: true,
+        onClick: () => waOpenModal({
+          title: "Excluir campanha",
+          body: `<p class="wa-modal-text">Excluir <b>${escapeHtml(c.title)}</b> do histórico? Isso não apaga mensagens já enviadas no WhatsApp.</p>`,
+          okLabel: "Excluir",
+          danger: true,
+          onOk: async () => {
+            await api(`/api/whatsapp/campaigns/${c.id}`, { method: "DELETE" });
+            await loadWhatsAppCampaigns();
+          },
+        }),
+      });
+    }
+    return items;
+  }
+
+  async function waEditCampaign(id, asDraft) {
+    try {
+      const { campaign } = await api(`/api/whatsapp/campaigns/${id}`);
+      const groupIds = campaign.status === "draft"
+        ? (campaign.draft_group_ids || [])
+        : (campaign.targets || []).map((t) => t.group_id).filter(Boolean);
+      openWhatsAppEditor({ campaign, groupIds, draftId: asDraft ? campaign.id : null });
+    } catch (err) {
+      waSetStatus("#wa-connect-status", err.message, "err");
+    }
+  }
+
+  // ---------- Relatórios ----------
+  function renderWhatsAppReport() {
+    const days = Number($("#wa-report-period")?.value || 30);
+    const since = new Date();
+    since.setHours(0, 0, 0, 0);
+    since.setDate(since.getDate() - (days - 1));
+    const byDay = new Map();
+    const tot = { campaigns: 0, sent: 0, delivered: 0, read: 0, failed: 0 };
+    (state.whatsapp.campaigns || []).forEach((c) => {
+      if (["draft", "queued"].includes(c.status)) return;
+      const d = new Date(c.scheduled_at || c.created_at);
+      if (d < since) return;
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const row = byDay.get(key) || { campaigns: 0, sent: 0, delivered: 0, read: 0, failed: 0 };
+      row.campaigns += 1;
+      row.sent += Number(c.sent_count || 0);
+      row.delivered += Number(c.delivered_count || 0);
+      row.read += Number(c.read_count || 0);
+      row.failed += Number(c.failed_count || 0);
+      byDay.set(key, row);
+    });
+    byDay.forEach((r) => Object.keys(tot).forEach((k) => { tot[k] += r[k]; }));
+    const rate = (r) => (r.sent + r.failed ? waPct((r.sent / (r.sent + r.failed)) * 100) : "—");
+    const cards = $("#wa-report-cards");
+    if (cards) {
+      cards.innerHTML = [
+        ["Campanhas", fmtNum(tot.campaigns), "fa-solid fa-bullhorn"],
+        ["Enviadas", fmtNum(tot.sent), "fa-solid fa-paper-plane"],
+        ["Entregues", fmtNum(tot.delivered), "fa-solid fa-check"],
+        ["Lidas", fmtNum(tot.read), "fa-solid fa-check-double"],
+        ["Erros", fmtNum(tot.failed), "fa-solid fa-xmark"],
+        ["Taxa de entrega", rate(tot), "fa-solid fa-chart-line"],
+      ].map(([l, v, i]) => `<div class="wa-report-card"><i class="${i}"></i><div><strong>${v}</strong><span>${l}</span></div></div>`).join("");
+    }
+    const tbody = $("#wa-report-tbody");
+    if (!tbody) return;
+    const keys = [...byDay.keys()].sort().reverse();
+    tbody.innerHTML = keys.length ? keys.map((k) => {
+      const r = byDay.get(k);
+      const [y, m, d] = k.split("-");
+      return `<tr><td>${d}/${m}/${y}</td><td class="num">${fmtNum(r.campaigns)}</td><td class="num">${fmtNum(r.sent)}</td><td class="num">${fmtNum(r.delivered)}</td><td class="num">${fmtNum(r.read)}</td><td class="num ${r.failed ? "is-err" : ""}">${fmtNum(r.failed)}</td><td class="num">${rate(r)}</td></tr>`;
+    }).join("") : '<tr><td colspan="7"><div class="wa-empty">Nenhum envio no período.</div></td></tr>';
+  }
+
+  // ---------- Webhooks ----------
+  async function loadWhatsAppEvents() {
+    const tbody = $("#wa-events-tbody");
+    if (tbody && !state.whatsapp.events.length) tbody.innerHTML = '<tr><td colspan="3"><div class="wa-empty">Carregando eventos…</div></td></tr>';
+    try {
+      const result = await api("/api/whatsapp/events?limit=100", { dedupeKey: "wa-events" });
+      state.whatsapp.events = result.events || [];
+    } catch (err) {
+      if (tbody) tbody.innerHTML = `<tr><td colspan="3"><div class="wa-empty">${escapeHtml(err.message)}</div></td></tr>`;
+      return;
+    }
+    if (!tbody) return;
+    const labels = {
+      Message: "Mensagem", ReadReceipt: "Confirmação", Connected: "Conectado", PairSuccess: "Pareado",
+      Disconnected: "Desconectado", LoggedOut: "Deslogado", ConnectFailure: "Falha de conexão",
+      StreamReplaced: "Sessão substituída", TemporaryBan: "Bloqueio temporário",
+      KeepAliveTimeout: "Sem resposta", KeepAliveRestored: "Conexão restaurada",
+    };
+    tbody.innerHTML = state.whatsapp.events.length ? state.whatsapp.events.map((e) => `<tr>
+      <td class="muted">${escapeHtml(waFmtDate(e.receivedAt))}</td>
+      <td><span class="wa-badge ${/Disconnected|LoggedOut|Failure|Ban|Timeout|Replaced/.test(e.type) ? "is-failed" : e.type === "ReadReceipt" ? "is-running" : "is-completed"}">${escapeHtml(labels[e.type] || e.type)}</span></td>
+      <td>${escapeHtml(e.summary || "—")}</td></tr>`).join("")
+      : '<tr><td colspan="3"><div class="wa-empty">Nenhum evento recebido ainda.</div></td></tr>';
+  }
+
+  // ---------- Modelos de mensagem ----------
+  async function loadWhatsAppTemplates() {
+    try {
+      const result = await api("/api/whatsapp/templates", { dedupeKey: "wa-templates" });
+      state.whatsapp.templates = result.templates || [];
+    } catch (err) {
+      console.warn("[whatsapp templates]", err);
+    }
+    renderWhatsAppTemplates();
+  }
+
+  function renderWhatsAppTemplates() {
+    const root = $("#wa-tpl-list");
+    if (!root) return;
+    const q = String($("#wa-tpl-search")?.value || "").trim().toLowerCase();
+    const list = (state.whatsapp.templates || []).filter((t) => !q || `${t.name} ${t.message}`.toLowerCase().includes(q));
+    if (!list.length) {
+      root.innerHTML = `<div class="wa-empty">${state.whatsapp.templates.length ? "Nenhum modelo encontrado." : "Nenhum modelo ainda. Salve mensagens que você usa sempre para reaproveitar nas campanhas."}</div>`;
+      return;
+    }
+    root.innerHTML = list.map((t) => `<article class="wa-tpl">
+      <header><strong>${escapeHtml(t.name)}</strong><span class="wa-media-ico" title="${WA_MEDIA[t.media_type]?.label || "Texto"}"><i class="${(WA_MEDIA[t.media_type] || WA_MEDIA.text).icon}"></i></span></header>
+      <div class="wa-tpl-text">${waPreviewHtml(t.message)}</div>
+      <footer>
+        <small>Atualizado ${escapeHtml(waFmtWhen(t.updated_at))}</small>
+        <span>
+          <button type="button" class="wa-icon-btn" data-wa-tpl-edit="${escapeHtml(t.id)}" title="Editar"><i class="fa-regular fa-pen-to-square"></i></button>
+          <button type="button" class="wa-icon-btn" data-wa-tpl-del="${escapeHtml(t.id)}" title="Excluir"><i class="fa-regular fa-trash-can"></i></button>
+          <button type="button" class="wa-btn wa-btn--sm wa-btn--primary" data-wa-tpl-use="${escapeHtml(t.id)}">Usar</button>
+        </span>
+      </footer>
+    </article>`).join("");
+    const find = (id) => state.whatsapp.templates.find((t) => t.id === id);
+    root.querySelectorAll("[data-wa-tpl-use]").forEach((b) => b.addEventListener("click", () => {
+      const t = find(b.dataset.waTplUse);
+      if (t) openWhatsAppEditor({ campaign: { title: t.name, message: t.message, link: t.link, media_type: t.media_type }, keepTitle: true });
+    }));
+    root.querySelectorAll("[data-wa-tpl-edit]").forEach((b) => b.addEventListener("click", () => waTemplateModal(find(b.dataset.waTplEdit))));
+    root.querySelectorAll("[data-wa-tpl-del]").forEach((b) => b.addEventListener("click", () => {
+      const t = find(b.dataset.waTplDel);
+      if (!t) return;
+      waOpenModal({
+        title: "Excluir modelo",
+        body: `<p class="wa-modal-text">Excluir o modelo <b>${escapeHtml(t.name)}</b>?</p>`,
+        okLabel: "Excluir",
+        danger: true,
+        onOk: async () => {
+          const r = await api(`/api/whatsapp/templates/${t.id}`, { method: "DELETE" });
+          state.whatsapp.templates = r.templates || [];
+          renderWhatsAppTemplates();
+        },
+      });
+    }));
+  }
+
+  function waTemplateModal(t = null) {
+    waOpenModal({
+      title: t ? "Editar modelo" : "Novo modelo de mensagem",
+      body: `<label class="wa-input"><span class="wa-lbl">Nome do modelo <b>*</b></span><input type="text" name="name" maxlength="120" value="${escapeHtml(t?.name || "")}" placeholder="Ex.: Oferta relâmpago" /></label>
+        <label class="wa-input"><span class="wa-lbl">Mensagem <b>*</b></span><textarea name="message" rows="7" maxlength="4000" placeholder="Use *negrito*, _itálico_ e ~riscado~">${escapeHtml(t?.message || "")}</textarea></label>
+        <label class="wa-input"><span class="wa-lbl">Link padrão <span class="wa-optional">(opcional)</span></span><input type="url" name="link" value="${escapeHtml(t?.link || "")}" placeholder="https://s.shopee.com.br/…" /></label>`,
+      onOk: async (body) => {
+        const r = await api("/api/whatsapp/templates", {
+          method: "POST",
+          body: JSON.stringify({
+            id: t?.id,
+            name: body.querySelector("[name=name]").value,
+            message: body.querySelector("[name=message]").value,
+            link: body.querySelector("[name=link]").value,
+            mediaType: t?.media_type || "text",
+          }),
+        });
+        state.whatsapp.templates = r.templates || [];
+        renderWhatsAppTemplates();
+      },
+    });
+  }
+
+  // ---------- Gerenciamento de grupos ----------
+  function waGroupStatus(g) {
+    if (!g.active) return "inactive";
+    if (g.archived) return "archived";
+    return "active";
+  }
+
+  const WA_GROUP_STATUS = {
+    active: { label: "Ativo", cls: "is-completed" },
+    archived: { label: "Arquivado", cls: "is-cancelled" },
+    inactive: { label: "Inativo", cls: "is-failed" },
+  };
+
+  function waFilteredGroups() {
+    const q = String($("#wa-gm-search")?.value || "").trim().toLowerCase();
+    const admin = $("#wa-gm-admin")?.value || "";
+    const status = $("#wa-gm-status")?.value || "";
+    return (state.whatsapp.groups || []).filter((g) => {
+      if (q && !String(g.name || "").toLowerCase().includes(q)) return false;
+      if (admin === "yes" && !g.is_admin) return false;
+      if (admin === "no" && g.is_admin) return false;
+      if (status && waGroupStatus(g) !== status) return false;
+      return true;
+    });
+  }
+
+  function renderWhatsAppGroupKpis() {
+    const groups = state.whatsapp.groups || [];
+    const count = (s) => groups.filter((g) => waGroupStatus(g) === s).length;
+    const set = (sel, v) => { const el = $(sel); if (el) el.textContent = v; };
+    set("#wa-gk-total", fmtNum(groups.length));
+    set("#wa-gk-members", fmtNum(groups.filter((g) => g.active).reduce((s, g) => s + Number(g.participants_count || 0), 0)));
+    set("#wa-gk-active", fmtNum(count("active")));
+    set("#wa-gk-archived", fmtNum(count("archived")));
+    set("#wa-gk-inactive", fmtNum(count("inactive")));
+  }
+
+  function renderWhatsAppGroupManager() {
+    renderWhatsAppGroupKpis();
+    const tbody = $("#wa-gm-tbody");
+    if (!tbody) return;
+    const rows = waFilteredGroups();
+    const size = Number($("#wa-gm-size")?.value || 50);
+    const pages = Math.max(1, Math.ceil(rows.length / size));
+    const page = Math.min(Math.max(1, state.whatsapp.groupsPage || 1), pages);
+    state.whatsapp.groupsPage = page;
+    const slice = rows.slice((page - 1) * size, page * size);
+    const sel = state.whatsapp.gmSelected;
+    $("#wa-gm-info").textContent = `Exibindo ${slice.length} de ${fmtNum(rows.length)} ${rows.length === 1 ? "grupo" : "grupos"}`;
+    waRenderPager("#wa-gm-pager", page, pages, (p) => { state.whatsapp.groupsPage = p; renderWhatsAppGroupManager(); });
+    const all = $("#wa-gm-select-all");
+    if (all) {
+      const n = rows.filter((g) => sel.has(String(g.id))).length;
+      all.checked = rows.length > 0 && n === rows.length;
+      all.indeterminate = n > 0 && n < rows.length;
+    }
+    const sendBtn = $("#btn-wa-groups-send");
+    if (sendBtn) {
+      sendBtn.disabled = !sel.size;
+      sendBtn.innerHTML = `<i class="fa-solid fa-paper-plane"></i> Enviar campanha${sel.size ? ` (${sel.size})` : ""}`;
+    }
+    if (!state.whatsapp.activeGroup && rows[0]) state.whatsapp.activeGroup = String(rows[0].id);
+    if (!slice.length) {
+      tbody.innerHTML = `<tr><td colspan="7"><div class="wa-empty">${state.whatsapp.groups.length ? "Nenhum grupo encontrado." : "Conecte o WhatsApp e sincronize para carregar seus grupos."}</div></td></tr>`;
+    } else {
+      tbody.innerHTML = slice.map((g) => {
+        const id = String(g.id);
+        const st = WA_GROUP_STATUS[waGroupStatus(g)];
+        return `<tr data-wa-gm-row="${escapeHtml(id)}" class="is-clickable${state.whatsapp.activeGroup === id ? " is-active" : ""}">
+          <td class="chk"><input type="checkbox" data-wa-gm-check="${escapeHtml(id)}" ${sel.has(id) ? "checked" : ""} aria-label="Selecionar ${escapeHtml(g.name || "grupo")}" /></td>
+          <td><div class="wa-gname"><span class="wa-gicon"><i class="fa-solid fa-users"></i></span><strong>${escapeHtml(g.name || "Grupo")}</strong></div></td>
+          <td class="num">${fmtNum(g.participants_count)}</td>
+          <td class="ctr"><span class="wa-pill ${g.is_admin ? "is-yes" : "is-no"}">${g.is_admin ? "Sim" : "Não"}</span></td>
+          <td class="ctr"><span class="wa-pill ${st.cls}">${st.label}</span></td>
+          <td class="muted">${escapeHtml(waFmtWhen(g.last_message_at))}</td>
+          <td class="act"><button type="button" class="wa-icon-btn" data-wa-gm-menu="${escapeHtml(id)}" aria-label="Ações do grupo"><i class="fa-solid fa-ellipsis"></i></button></td>
+        </tr>`;
+      }).join("");
+      tbody.querySelectorAll("[data-wa-gm-check]").forEach((input) => {
+        input.addEventListener("click", (e) => e.stopPropagation());
+        input.addEventListener("change", () => {
+          const id = input.dataset.waGmCheck;
+          if (input.checked) sel.add(id);
+          else sel.delete(id);
+          renderWhatsAppGroupManager();
+        });
+      });
+      tbody.querySelectorAll("[data-wa-gm-menu]").forEach((b) => b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const g = state.whatsapp.groups.find((x) => String(x.id) === b.dataset.waGmMenu);
+        if (g) waOpenMenu(b, waGroupActions(g).map((a) => ({ ...a, label: a.label })));
+      }));
+      tbody.querySelectorAll("[data-wa-gm-row]").forEach((tr) => tr.addEventListener("click", () => {
+        state.whatsapp.activeGroup = tr.dataset.waGmRow;
+        renderWhatsAppGroupManager();
+      }));
+    }
+    renderWhatsAppGroupDetail();
+  }
+
+  async function waGroupCall(path, body, okMessage) {
+    const result = await api(path, { method: "POST", body: JSON.stringify(body || {}) });
+    if (result.groups) {
+      state.whatsapp.groups = result.groups;
+      renderWhatsAppAllGroups();
+    }
+    if (okMessage) waSetStatus("#wa-group-status", okMessage, "ok");
+    return result;
+  }
+
+  function waGroupActions(g) {
+    const id = String(g.id);
+    const notAdmin = !g.is_admin;
+    const inactive = !g.active;
+    return [
+      { key: "send", label: "Enviar campanha", icon: "fa-solid fa-paper-plane", disabled: inactive || g.archived, onClick: () => openWhatsAppEditor({ groupIds: [id] }) },
+      {
+        key: "name", label: "Alterar nome", icon: "fa-regular fa-pen-to-square", disabled: notAdmin || inactive,
+        onClick: () => waOpenModal({
+          title: "Alterar nome do grupo",
+          body: `<label class="wa-input"><span class="wa-lbl">Novo nome</span><input type="text" name="name" maxlength="100" value="${escapeHtml(g.name || "")}" /></label><p class="wa-hint">O nome muda no WhatsApp para todos os participantes.</p>`,
+          onOk: async (body) => waGroupCall(`/api/whatsapp/groups/${id}/name`, { name: body.querySelector("[name=name]").value }, "Nome do grupo atualizado."),
+        }),
+      },
+      {
+        key: "desc", label: "Atualizar descrição", icon: "fa-regular fa-file-lines", disabled: notAdmin || inactive,
+        onClick: () => waOpenModal({
+          title: "Atualizar descrição",
+          body: `<label class="wa-input"><span class="wa-lbl">Descrição do grupo</span><textarea name="description" rows="5" maxlength="2000">${escapeHtml(g.description || "")}</textarea></label>`,
+          onOk: async (body) => waGroupCall(`/api/whatsapp/groups/${id}/description`, { description: body.querySelector("[name=description]").value }, "Descrição atualizada."),
+        }),
+      },
+      {
+        key: "invite", label: "Link de convite", icon: "fa-solid fa-link", disabled: notAdmin || inactive,
+        onClick: async () => {
+          try {
+            const { link } = await api(`/api/whatsapp/groups/${id}/invite`);
+            waOpenModal({
+              title: "Link de convite",
+              body: `<label class="wa-input"><span class="wa-lbl">${escapeHtml(g.name || "Grupo")}</span><span class="wa-inline wa-inline--icon"><input type="text" readonly value="${escapeHtml(link)}" /><button type="button" class="wa-icon-btn" data-wa-copy="${escapeHtml(link)}" title="Copiar"><i class="fa-regular fa-copy"></i></button></span></label>`,
+            });
+            $("#wa-modal-body [data-wa-copy]")?.addEventListener("click", (e) => waCopy(e.currentTarget.dataset.waCopy, "#wa-modal-status"));
+          } catch (err) {
+            waSetStatus("#wa-group-status", err.message, "err");
+          }
+        },
+      },
+      {
+        key: "archive", label: g.archived ? "Desarquivar" : "Arquivar", icon: "fa-solid fa-box-archive", disabled: inactive,
+        onClick: () => waGroupCall(`/api/whatsapp/groups/${id}/archive`, { archived: !g.archived }, g.archived ? "Grupo desarquivado." : "Grupo arquivado: ele não aparece mais nos destinatários.").catch((err) => waSetStatus("#wa-group-status", err.message, "err")),
+      },
+      {
+        key: "leave", label: "Remover grupo", icon: "fa-solid fa-right-from-bracket", danger: true, disabled: inactive,
+        onClick: () => waOpenModal({
+          title: "Remover grupo",
+          body: `<p class="wa-modal-text">O número conectado vai <b>sair do grupo ${escapeHtml(g.name || "")}</b> no WhatsApp. Para voltar, alguém precisará adicioná-lo de novo.</p>`,
+          okLabel: "Sair do grupo",
+          danger: true,
+          onOk: async () => waGroupCall(`/api/whatsapp/groups/${id}/leave`, {}, "Você saiu do grupo."),
+        }),
+      },
+    ];
+  }
+
+  function renderWhatsAppGroupDetail() {
+    const root = $("#wa-group-detail");
+    if (!root) return;
+    const g = (state.whatsapp.groups || []).find((x) => String(x.id) === state.whatsapp.activeGroup);
+    if (!g) {
+      root.innerHTML = '<h3 class="wa-ed-title">Detalhes do grupo</h3><div class="wa-empty">Clique em um grupo da tabela para ver os detalhes.</div>';
+      return;
+    }
+    const st = WA_GROUP_STATUS[waGroupStatus(g)];
+    const actions = waGroupActions(g);
+    const byKey = Object.fromEntries(actions.map((a) => [a.key, a]));
+    const tile = (a) => `<button type="button" class="wa-action-tile" data-wa-gd="${a.key}" ${a.disabled ? "disabled" : ""}><i class="${a.icon}"></i><span>${escapeHtml(a.label)}</span></button>`;
+    root.innerHTML = `<h3 class="wa-ed-title">Detalhes do grupo</h3>
+      <div class="wa-gd-head">
+        <span class="wa-gicon wa-gicon--lg"><i class="fa-solid fa-users"></i></span>
+        <div>
+          <strong>${escapeHtml(g.name || "Grupo")}</strong>
+          <small><i class="fa-solid fa-user-group"></i> ${fmtNum(g.participants_count)} participantes</small>
+          <small><i class="fa-regular fa-calendar"></i> Criado em: ${g.group_created_at ? escapeHtml(new Date(g.group_created_at).toLocaleDateString("pt-BR")) : "—"}</small>
+          <small><i class="fa-solid fa-user-shield"></i> Administrador: ${g.is_admin ? "Sim" : "Não"}</small>
+        </div>
+        <span class="wa-pill ${st.cls}">${st.label}</span>
+      </div>
+      <div class="wa-gd-box"><strong>Descrição</strong><p>${g.description ? escapeHtml(g.description).replace(/\n/g, "<br>") : '<span class="muted">Sem descrição.</span>'}</p></div>
+      <div class="wa-gd-box">
+        <strong>Ações do grupo</strong>
+        <button type="button" class="wa-btn wa-btn--primary wa-btn--block" data-wa-gd="send" ${byKey.send.disabled ? "disabled" : ""}><i class="fa-solid fa-paper-plane"></i> Enviar campanha</button>
+        <div class="wa-action-grid">${["name", "desc", "invite", "archive"].map((k) => tile(byKey[k])).join("")}</div>
+        <button type="button" class="wa-btn wa-btn--danger-soft wa-btn--block" data-wa-gd="leave" ${byKey.leave.disabled ? "disabled" : ""}><i class="fa-solid fa-right-from-bracket"></i> Remover grupo</button>
+        ${g.is_admin || !g.active ? "" : '<p class="wa-hint">Alterar nome, descrição e link de convite exigem que o número conectado seja administrador do grupo.</p>'}
+        <div class="form-status" id="wa-group-status"></div>
+      </div>`;
+    root.querySelectorAll("[data-wa-gd]").forEach((b) => b.addEventListener("click", () => byKey[b.dataset.waGd]?.onClick()));
+  }
+
+  function waAddGroupModal() {
+    waOpenModal({
+      title: "Adicionar grupo",
+      body: `<p class="wa-hint">Cria um grupo novo no WhatsApp com o número conectado como administrador. Grupos que você já participa aparecem ao clicar em <b>Sincronizar grupos</b>.</p>
+        <label class="wa-input"><span class="wa-lbl">Nome do grupo <b>*</b></span><input type="text" name="name" maxlength="100" placeholder="Ex.: Ofertas Shopee VIP" /></label>
+        <label class="wa-input"><span class="wa-lbl">Participantes <b>*</b></span><textarea name="participants" rows="4" placeholder="Um número por linha, com DDI e DDD. Ex.: 5511999998888"></textarea></label>`,
+      okLabel: "Criar grupo",
+      onOk: async (body) => {
+        const r = await api("/api/whatsapp/groups", {
+          method: "POST",
+          body: JSON.stringify({ name: body.querySelector("[name=name]").value, participants: body.querySelector("[name=participants]").value }),
+        });
+        state.whatsapp.groups = r.groups || state.whatsapp.groups;
+        renderWhatsAppAllGroups();
+      },
+    });
+  }
+
+  // ---------- Editor de campanha ----------
+  function waSendableGroups() {
+    return (state.whatsapp.groups || []).filter((g) => g.active && !g.archived);
+  }
+
+  function renderWhatsAppGroups() {
+    renderWhatsAppKpis();
+    const list = $("#wa-groups-list");
     if (!list) return;
-    $("#wa-groups-count").textContent = `${groups.length} ${groups.length === 1 ? "grupo" : "grupos"}`;
+    const groups = waSendableGroups();
     if (!groups.length) {
-      list.innerHTML = '<div class="wa-empty">Nenhum grupo sincronizado.</div>';
+      list.innerHTML = '<div class="wa-empty">Nenhum grupo disponível. Conecte o WhatsApp e sincronize os grupos.</div>';
       updateWhatsAppSelection();
       return;
     }
-    list.innerHTML = groups.map((group) => {
+    const q = String($("#wa-groups-search")?.value || "").trim().toLowerCase();
+    const visible = q ? groups.filter((g) => String(g.name || "").toLowerCase().includes(q)) : groups;
+    list.innerHTML = visible.length ? visible.map((group) => {
       const checked = state.whatsapp.selectedGroups.has(String(group.id));
-      return `<label class="wa-group-item">
+      return `<label class="wa-group-item${checked ? " is-checked" : ""}">
         <input type="checkbox" data-wa-group="${escapeHtml(String(group.id))}" ${checked ? "checked" : ""} />
-        <span class="wa-group-avatar"><i class="fa-solid fa-users"></i></span>
-        <span class="wa-group-info"><strong>${escapeHtml(group.name || "Grupo")}</strong><small>${fmtNum(group.participants_count)} participantes${group.is_admin ? " · admin" : ""}</small></span>
+        <span class="wa-group-info"><strong>${escapeHtml(group.name || "Grupo")}</strong><small>${fmtNum(group.participants_count)} participantes</small></span>
       </label>`;
-    }).join("");
+    }).join("") : '<div class="wa-empty">Nenhum grupo encontrado.</div>';
     list.querySelectorAll("[data-wa-group]").forEach((input) => input.addEventListener("change", () => {
       const id = String(input.dataset.waGroup);
       if (input.checked) state.whatsapp.selectedGroups.add(id);
       else state.whatsapp.selectedGroups.delete(id);
+      input.closest(".wa-group-item")?.classList.toggle("is-checked", input.checked);
       updateWhatsAppSelection();
     }));
     updateWhatsAppSelection();
   }
 
   function updateWhatsAppSelection() {
-    const count = state.whatsapp.selectedGroups.size;
+    const selected = state.whatsapp.selectedGroups;
+    const groups = waSendableGroups();
+    const chosen = groups.filter((g) => selected.has(String(g.id)));
+    const members = chosen.reduce((sum, g) => sum + Number(g.participants_count || 0), 0);
     const summary = $("#wa-selected-summary");
-    if (summary) summary.textContent = count ? `${count} ${count === 1 ? "grupo selecionado" : "grupos selecionados"}` : "Nenhum grupo selecionado";
-    const all = $("#wa-select-all");
-    if (all) {
-      const total = state.whatsapp.groups.length;
-      all.checked = total > 0 && count === total;
-      all.indeterminate = count > 0 && count < total;
+    if (summary) {
+      summary.textContent = chosen.length
+        ? `${chosen.length} ${chosen.length === 1 ? "grupo selecionado" : "grupos selecionados"} (${fmtNum(members)} participantes)`
+        : "Nenhum grupo selecionado";
     }
+    const allBtn = $("#wa-select-all-btn");
+    if (allBtn) allBtn.textContent = groups.length && chosen.length === groups.length ? "Limpar seleção" : "Selecionar todos";
+    const previewGroup = $("#wa-preview-group");
+    if (previewGroup) previewGroup.textContent = chosen[0] ? `${chosen[0].name}${chosen.length > 1 ? ` +${chosen.length - 1}` : ""}` : "Oferta Shopee";
   }
 
-  function waCampaignStatus(status) {
-    return ({
-      queued: "Na fila",
-      running: "Enviando",
-      completed: "Concluído",
-      partial: "Parcial",
-      failed: "Falhou",
-      cancelled: "Cancelado",
-    })[status] || status;
+  function waPreviewHtml(text) {
+    // Formatação do WhatsApp: *negrito*, _itálico_, ~riscado~ e links.
+    let html = escapeHtml(text);
+    html = html.replace(/\*([^*\n]+)\*/g, "<b>$1</b>").replace(/(^|[\s>])_([^_\n]+)_/g, "$1<i>$2</i>").replace(/~([^~\n]+)~/g, "<s>$1</s>");
+    html = html.replace(/(https?:\/\/[^\s<]+)/g, '<span class="wa-link">$1</span>');
+    return html.replace(/\n/g, "<br>");
   }
 
-  function renderWhatsAppHistory() {
-    const root = $("#wa-history");
-    const campaigns = state.whatsapp.campaigns || [];
-    if (!root) return;
-    if (!campaigns.length) {
-      root.innerHTML = '<div class="wa-empty">Nenhum disparo criado.</div>';
+  function waEditorWhen() {
+    const later = $('input[name="wa-when"][value="later"]')?.checked;
+    if (!later) return null;
+    const date = $("#wa-campaign-date")?.value;
+    const time = $("#wa-campaign-time")?.value;
+    if (!date || !time) return undefined;
+    const d = new Date(`${date}T${time}`);
+    return Number.isNaN(d.getTime()) ? undefined : d;
+  }
+
+  function updateWhatsAppPreview() {
+    const ed = state.whatsapp.editor;
+    let message = String($("#wa-campaign-message")?.value || "");
+    const link = String($("#wa-campaign-link")?.value || "").trim();
+    const counter = $("#wa-message-counter");
+    if (counter) counter.textContent = `${fmtNum(message.length)}/4.000`;
+    if (link && !message.includes(link)) message = `${message}\n\n${link}`.trim();
+    const box = $("#wa-preview-text");
+    if (box) box.innerHTML = message.trim() ? waPreviewHtml(message) : '<span class="wa-preview-empty">A mensagem aparecerá aqui.</span>';
+    const media = $("#wa-preview-media");
+    if (media) {
+      const src = ed.mediaData || ed.mediaUrl;
+      let html = "";
+      if (ed.mediaType === "image" && src) html = `<img src="${escapeHtml(src)}" alt="" />`;
+      else if (ed.mediaType === "video" && src) html = ed.mediaData ? `<video src="${escapeHtml(src)}" muted></video>` : '<div class="wa-bubble-file"><i class="fa-regular fa-circle-play"></i> Vídeo</div>';
+      else if (ed.mediaType === "audio" && src) html = '<div class="wa-bubble-file"><i class="fa-solid fa-play"></i><span class="wa-wave"></span></div>';
+      else if (ed.mediaType === "document" && src) html = `<div class="wa-bubble-file"><i class="fa-regular fa-file-lines"></i> ${escapeHtml(ed.mediaName || "documento")}</div>`;
+      media.innerHTML = html;
+      media.classList.toggle("hidden", !html);
+    }
+    const when = waEditorWhen() || new Date();
+    const time = $("#wa-preview-time");
+    if (time) time.innerHTML = `${escapeHtml(when.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }))} <i class="fa-solid fa-check-double"></i>`;
+    const later = $('input[name="wa-when"][value="later"]')?.checked;
+    $("#wa-schedule-wrap")?.classList.toggle("is-off", !later);
+    $$("#wa-schedule-wrap input").forEach((i) => { i.disabled = !later; });
+    const sendLabel = $("#btn-wa-send span");
+    if (sendLabel) sendLabel.textContent = later ? "Salvar e agendar campanha" : "Enviar campanha agora";
+  }
+
+  function waSetMediaType(type) {
+    const ed = state.whatsapp.editor;
+    if (ed.mediaType !== type) {
+      ed.mediaData = null;
+      ed.mediaName = "";
+      // A imagem do produto só vale para o tipo imagem.
+      ed.mediaUrl = type === "image" && ed.product?.imagem ? ed.product.imagem : null;
+    }
+    ed.mediaType = type;
+    $$(".wa-type[data-wa-media]").forEach((b) => b.classList.toggle("is-active", b.dataset.waMedia === type));
+    const box = $("#wa-media-box");
+    box?.classList.toggle("hidden", type === "text");
+    const input = $("#wa-media-input");
+    if (input) { input.accept = WA_MEDIA[type]?.accept || ""; input.value = ""; }
+    const lbl = $("#wa-message-label");
+    if (lbl) lbl.innerHTML = type === "text" ? "Mensagem <b>*</b>" : type === "image" || type === "video" ? "Legenda" : "Mensagem enviada em seguida";
+    waRenderMediaFile();
+    updateWhatsAppPreview();
+  }
+
+  function waRenderMediaFile() {
+    const ed = state.whatsapp.editor;
+    const el = $("#wa-media-file");
+    if (!el) return;
+    const src = ed.mediaData || ed.mediaUrl;
+    const pick = $("#wa-media-pick-label");
+    if (pick) pick.textContent = src ? "Trocar arquivo" : "Escolher arquivo";
+    if (!src) {
+      el.innerHTML = `<span class="muted">Nenhum arquivo escolhido (até 16 MB).</span>`;
       return;
     }
-    root.innerHTML = campaigns.map((campaign) => {
-      const sent = Number(campaign.sent_count || 0);
-      const failed = Number(campaign.failed_count || 0);
-      const total = Number(campaign.total_targets || 0);
-      const progress = total ? Math.min(100, Math.round(((sent + failed) / total) * 100)) : 0;
-      const date = new Date(campaign.scheduled_at || campaign.created_at).toLocaleString("pt-BR");
-      return `<div class="wa-history-item">
-        <div class="wa-history-main"><strong>${escapeHtml(campaign.title || "Disparo")}</strong><span>${escapeHtml(date)}</span></div>
-        <div class="wa-history-progress"><span style="width:${progress}%"></span></div>
-        <div class="wa-history-meta"><span class="wa-history-status is-${escapeHtml(campaign.status)}">${escapeHtml(waCampaignStatus(campaign.status))}</span><span>${sent}/${total} enviados${failed ? ` · ${failed} falhas` : ""}</span></div>
-      </div>`;
-    }).join("");
+    const thumb = ed.mediaType === "image" ? `<img src="${escapeHtml(src)}" alt="" />` : `<span class="wa-media-ico"><i class="${WA_MEDIA[ed.mediaType].icon}"></i></span>`;
+    const name = ed.mediaName || (ed.mediaUrl ? "Imagem do produto" : "arquivo");
+    el.innerHTML = `${thumb}<span><strong>${escapeHtml(name)}</strong><small>${ed.mediaSize ? `${(ed.mediaSize / 1024 / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB` : "Shopee"}</small></span><button type="button" class="wa-icon-btn" id="btn-wa-media-remove" title="Remover"><i class="fa-regular fa-trash-can"></i></button>`;
+    $("#btn-wa-media-remove")?.addEventListener("click", () => {
+      ed.mediaData = null; ed.mediaUrl = null; ed.mediaName = ""; ed.mediaSize = 0;
+      waRenderMediaFile();
+      updateWhatsAppPreview();
+    });
   }
 
+  function waReadMediaFile(file) {
+    const ed = state.whatsapp.editor;
+    if (!file) return;
+    if (file.size > WA_MAX_MEDIA) {
+      waSetStatus("#wa-campaign-status", "O arquivo deve ter no máximo 16 MB.", "err");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      ed.mediaData = String(reader.result || "");
+      ed.mediaUrl = null;
+      ed.mediaName = file.name;
+      ed.mediaSize = file.size;
+      waSetStatus("#wa-campaign-status", "");
+      waRenderMediaFile();
+      updateWhatsAppPreview();
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function waProductOriginal(p) {
+    const d = Number(p.desconto_pct || 0);
+    if (Number(p.precoOriginal) > Number(p.preco)) return Number(p.precoOriginal);
+    return d > 0 && d < 100 ? Number(p.preco) / (1 - d / 100) : 0;
+  }
+
+  function waRenderProduct() {
+    const p = state.whatsapp.editor.product;
+    const card = $("#wa-product-card");
+    if (!card) return;
+    card.classList.toggle("hidden", !p);
+    if (!p) { card.innerHTML = ""; return; }
+    const original = waProductOriginal(p);
+    card.innerHTML = `${p.imagem ? `<img src="${escapeHtml(p.imagem)}" alt="" />` : ""}
+      <div class="wa-product-info">
+        <strong>${escapeHtml(p.nome)}</strong>
+        ${original ? `<s>${waMoney(original)}</s>` : ""}
+        <div class="wa-product-price"><b>${waMoney(p.preco)}</b>${p.desconto_pct ? `<span class="wa-off">${Math.round(p.desconto_pct)}% OFF</span>` : ""}<span class="wa-shopee-tag"><i class="fa-solid fa-bag-shopping"></i> Shopee</span></div>
+      </div>
+      <button type="button" class="wa-icon-btn" id="btn-wa-product-clear" title="Remover produto"><i class="fa-solid fa-xmark"></i></button>`;
+    $("#btn-wa-product-clear")?.addEventListener("click", () => {
+      const ed = state.whatsapp.editor;
+      if (ed.mediaUrl && ed.mediaUrl === p.imagem) ed.mediaUrl = null;
+      ed.product = null;
+      waRenderProduct();
+      waRenderMediaFile();
+      updateWhatsAppPreview();
+    });
+  }
+
+  async function waSearchProduct() {
+    const url = String($("#wa-product-url")?.value || "").trim();
+    if (!url) return waSetStatus("#wa-product-status", "Cole o link do produto da Shopee.", "err");
+    const btn = $("#btn-wa-product-search");
+    if (btn) btn.disabled = true;
+    waSetStatus("#wa-product-status", "Buscando produto na Shopee…");
+    try {
+      const result = await api("/api/backup/lookup", { method: "POST", body: JSON.stringify({ url }) });
+      const p = result.produto;
+      const ed = state.whatsapp.editor;
+      ed.product = {
+        itemId: p.itemId,
+        nome: p.nome,
+        preco: p.preco,
+        precoOriginal: waProductOriginal(p),
+        desconto_pct: p.desconto_pct,
+        imagem: p.imagem,
+        loja: p.loja,
+      };
+      const original = ed.product.precoOriginal;
+      const title = $("#wa-campaign-title");
+      if (title && !title.value.trim()) title.value = `Oferta do dia - ${p.nome}`.slice(0, 120);
+      const msg = $("#wa-campaign-message");
+      if (msg && !msg.value.trim()) {
+        msg.value = [
+          "🔥 *Oferta especial na Shopee!*",
+          "",
+          `${p.nome}${p.desconto_pct ? ` com ${Math.round(p.desconto_pct)}% de desconto!` : ""}`,
+          "",
+          original ? `De ~${waMoney(original)}~ por apenas *${waMoney(p.preco)}*.` : `Por apenas *${waMoney(p.preco)}*.`,
+          "",
+          "👉 Garanta o seu agora pelo link abaixo:",
+        ].join("\n");
+      }
+      const link = $("#wa-campaign-link");
+      if (link && p.linkAfiliado) link.value = p.linkAfiliado;
+      if (p.imagem && (ed.mediaType === "text" || (ed.mediaType === "image" && !ed.mediaData))) {
+        waSetMediaType("image");
+        ed.mediaUrl = p.imagem;
+        ed.mediaName = "";
+        ed.mediaSize = 0;
+      }
+      waRenderProduct();
+      waRenderMediaFile();
+      updateWhatsAppPreview();
+      waSetStatus("#wa-product-status", p.linkAfiliado ? "Produto importado com link de afiliado." : "Produto importado. A Shopee não gerou o link de afiliado: cole o seu link.", p.linkAfiliado ? "ok" : "err");
+    } catch (err) {
+      waSetStatus("#wa-product-status", err.message, "err");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function waWrapSelection(mark) {
+    const ta = $("#wa-campaign-message");
+    if (!ta) return;
+    const { selectionStart: a, selectionEnd: b, value } = ta;
+    const inner = value.slice(a, b) || "texto";
+    ta.value = `${value.slice(0, a)}${mark}${inner}${mark}${value.slice(b)}`;
+    ta.focus();
+    ta.setSelectionRange(a + 1, a + 1 + inner.length);
+    updateWhatsAppPreview();
+  }
+
+  function waInsertText(text) {
+    const ta = $("#wa-campaign-message");
+    if (!ta) return;
+    const { selectionStart: a, selectionEnd: b, value } = ta;
+    ta.value = `${value.slice(0, a)}${text}${value.slice(b)}`;
+    ta.focus();
+    ta.setSelectionRange(a + text.length, a + text.length);
+    updateWhatsAppPreview();
+  }
+
+  async function waCopy(text, statusSel) {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      if (statusSel) waSetStatus(statusSel, "Copiado.", "ok");
+    } catch (_) {
+      if (statusSel) waSetStatus(statusSel, "Não foi possível copiar.", "err");
+    }
+  }
+
+  function openWhatsAppEditor({ groupIds = null, campaign = null, draftId = null, keepTitle = false } = {}) {
+    $("#wa-campaign-form")?.reset();
+    waSetStatus("#wa-campaign-status", "");
+    waSetStatus("#wa-product-status", "");
+    state.whatsapp.editor = { mediaType: "text", mediaData: null, mediaUrl: null, mediaName: "", mediaSize: 0, product: null, draftId };
+    const ed = state.whatsapp.editor;
+    state.whatsapp.selectedGroups = new Set((groupIds || []).map(String));
+    if (campaign) {
+      $("#wa-campaign-title").value = draftId || keepTitle ? (campaign.title || "") : `${campaign.title || "Disparo"} (cópia)`.slice(0, 120);
+      let message = campaign.message || "";
+      const link = campaign.link || "";
+      if (link && message.endsWith(link)) message = message.slice(0, -link.length).trimEnd();
+      $("#wa-campaign-message").value = message;
+      $("#wa-campaign-link").value = link;
+      ed.product = campaign.product || null;
+      ed.mediaType = "text";
+      waSetMediaType(WA_MEDIA[campaign.media_type] ? campaign.media_type : "text");
+      if (campaign.media_url) {
+        if (String(campaign.media_url).startsWith("data:")) ed.mediaData = campaign.media_url;
+        else ed.mediaUrl = campaign.media_url;
+        ed.mediaName = campaign.media_name || "";
+      }
+      if (draftId && campaign.scheduled_at) {
+        const d = new Date(campaign.scheduled_at);
+        if (d > new Date()) waSetSchedule(d);
+      }
+    } else {
+      waSetMediaType("text");
+    }
+    if (!waEditorWhen()) waSetSchedule(new Date(Date.now() + 60 * 60_000));
+    const h1 = $("#wa-editor-title");
+    if (h1) h1.textContent = draftId ? "Editar rascunho" : "Nova campanha de ofertas";
+    $("#wa-product-url").value = "";
+    $("#wa-emoji-pop")?.classList.add("hidden");
+    waShowPage("editor");
+    renderWhatsAppGroups();
+    waRenderProduct();
+    waRenderMediaFile();
+    updateWhatsAppPreview();
+  }
+
+  function waSetSchedule(d) {
+    const pad = (n) => String(n).padStart(2, "0");
+    const date = $("#wa-campaign-date");
+    const time = $("#wa-campaign-time");
+    if (date) date.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    if (time) time.value = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function waCampaignPayload() {
+    const ed = state.whatsapp.editor;
+    const when = waEditorWhen();
+    return {
+      title: $("#wa-campaign-title")?.value,
+      message: $("#wa-campaign-message")?.value,
+      link: $("#wa-campaign-link")?.value,
+      scheduledAt: when ? when.toISOString() : null,
+      groupIds: [...state.whatsapp.selectedGroups],
+      mediaType: ed.mediaType,
+      mediaData: ed.mediaData || undefined,
+      mediaUrl: ed.mediaData ? undefined : (ed.mediaUrl || undefined),
+      mediaName: ed.mediaName || undefined,
+      product: ed.product || undefined,
+      draftId: ed.draftId || undefined,
+    };
+  }
+
+  async function submitWhatsAppCampaign(event) {
+    event.preventDefault();
+    const ed = state.whatsapp.editor;
+    const later = $('input[name="wa-when"][value="later"]')?.checked;
+    const when = waEditorWhen();
+    if (!String($("#wa-campaign-title")?.value || "").trim()) return waSetStatus("#wa-campaign-status", "Informe o título da campanha.", "err");
+    if (ed.mediaType === "text" && !String($("#wa-campaign-message")?.value || "").trim()) return waSetStatus("#wa-campaign-status", "Escreva a mensagem.", "err");
+    if (ed.mediaType !== "text" && !ed.mediaData && !ed.mediaUrl) return waSetStatus("#wa-campaign-status", "Escolha o arquivo de mídia.", "err");
+    if (!state.whatsapp.selectedGroups.size) return waSetStatus("#wa-campaign-status", "Selecione ao menos um grupo.", "err");
+    if (later && !when) return waSetStatus("#wa-campaign-status", "Escolha a data e a hora do agendamento.", "err");
+    if (later && when < new Date(Date.now() - 60_000)) return waSetStatus("#wa-campaign-status", "A data do agendamento já passou.", "err");
+    const button = $("#btn-wa-send");
+    if (button) button.disabled = true;
+    waSetStatus("#wa-campaign-status", "Criando fila de disparo…");
+    try {
+      const result = await api("/api/whatsapp/campaigns", { method: "POST", body: JSON.stringify(waCampaignPayload()) });
+      await loadWhatsAppCampaigns();
+      setWhatsAppTab("campanhas");
+      waSetStatus("#wa-connect-status", later
+        ? `Campanha agendada para ${waFmtDate(when)} em ${result.totalTargets} grupos.`
+        : `Campanha criada: envio iniciado para ${result.totalTargets} grupos.`, "ok");
+    } catch (err) {
+      waSetStatus("#wa-campaign-status", err.message, "err");
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  async function saveWhatsAppDraft() {
+    if (!String($("#wa-campaign-title")?.value || "").trim()) return waSetStatus("#wa-campaign-status", "Informe o título para salvar o rascunho.", "err");
+    const button = $("#btn-wa-draft");
+    if (button) button.disabled = true;
+    try {
+      const result = await api("/api/whatsapp/campaigns", { method: "POST", body: JSON.stringify({ ...waCampaignPayload(), draft: true }) });
+      state.whatsapp.editor.draftId = result.campaignId;
+      await loadWhatsAppCampaigns();
+      waSetStatus("#wa-campaign-status", "Rascunho salvo. Ele aparece na lista de campanhas.", "ok");
+    } catch (err) {
+      waSetStatus("#wa-campaign-status", err.message, "err");
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  // ---------- Carregamento ----------
   async function loadWhatsAppStatus() {
     try {
       const result = await api("/api/whatsapp/status", { dedupeKey: "wa-status" });
@@ -5754,13 +6755,17 @@
     }
   }
 
+  function renderWhatsAppAllGroups() {
+    renderWhatsAppKpis();
+    if (state.whatsapp.page === "editor") renderWhatsAppGroups();
+    renderWhatsAppGroupManager();
+  }
+
   async function loadWhatsAppGroups() {
     try {
       const result = await api("/api/whatsapp/groups", { dedupeKey: "wa-groups" });
       state.whatsapp.groups = result.groups || [];
-      const available = new Set(state.whatsapp.groups.map((g) => String(g.id)));
-      state.whatsapp.selectedGroups = new Set([...state.whatsapp.selectedGroups].filter((id) => available.has(id)));
-      renderWhatsAppGroups();
+      renderWhatsAppAllGroups();
     } catch (err) {
       console.warn("[whatsapp groups]", err);
     }
@@ -5771,6 +6776,7 @@
       const result = await api("/api/whatsapp/campaigns", { dedupeKey: "wa-campaigns" });
       state.whatsapp.campaigns = result.campaigns || [];
       renderWhatsAppHistory();
+      if (state.whatsapp.tab === "relatorios") renderWhatsAppReport();
     } catch (err) {
       console.warn("[whatsapp campaigns]", err);
     }
@@ -5778,7 +6784,10 @@
 
   async function loadWhatsAppView(force = false) {
     if (state.whatsapp.loading) return;
-    if (state.whatsapp.loaded && !force) return;
+    if (state.whatsapp.loaded && !force) {
+      waShowPage(state.whatsapp.page);
+      return;
+    }
     state.whatsapp.loading = true;
     try {
       const result = await loadWhatsAppStatus();
@@ -5844,7 +6853,7 @@
     try {
       const result = await api("/api/whatsapp/groups/sync", { method: "POST", body: "{}" });
       state.whatsapp.groups = result.groups || [];
-      renderWhatsAppGroups();
+      renderWhatsAppAllGroups();
       waSetStatus("#wa-connect-status", `${result.count || 0} grupos sincronizados.`, "ok");
     } catch (err) {
       waSetStatus("#wa-connect-status", err.message, "err");
@@ -5853,45 +6862,119 @@
     }
   }
 
-  async function disconnectWhatsAppUi() {
-    if (!window.confirm("Desconectar este número do WhatsApp? Será necessário ler um novo QR Code para reconectar.")) return;
-    try {
-      const result = await api("/api/whatsapp/disconnect", { method: "POST", body: "{}" });
-      renderWhatsAppConnection(result);
-      state.whatsapp.groups = [];
-      state.whatsapp.selectedGroups.clear();
-      renderWhatsAppGroups();
-      waSetStatus("#wa-connect-status", "WhatsApp desconectado.", "ok");
-    } catch (err) {
-      waSetStatus("#wa-connect-status", err.message, "err");
-    }
+  function disconnectWhatsAppUi() {
+    waOpenModal({
+      title: "Desconectar WhatsApp",
+      body: '<p class="wa-modal-text">Desconectar este número? Será necessário ler um novo QR Code para reconectar.</p>',
+      okLabel: "Desconectar",
+      danger: true,
+      onOk: async () => {
+        const result = await api("/api/whatsapp/disconnect", { method: "POST", body: "{}" });
+        renderWhatsAppConnection(result);
+        state.whatsapp.groups = [];
+        state.whatsapp.selectedGroups.clear();
+        state.whatsapp.gmSelected.clear();
+        renderWhatsAppAllGroups();
+        waSetStatus("#wa-connect-status", "WhatsApp desconectado.", "ok");
+      },
+    });
   }
 
-  async function submitWhatsAppCampaign(event) {
-    event.preventDefault();
-    const button = $("#btn-wa-send");
-    if (button) button.disabled = true;
-    waSetStatus("#wa-campaign-status", "Criando fila de disparo…");
-    try {
-      const schedule = $("#wa-campaign-schedule")?.value;
-      const payload = {
-        title: $("#wa-campaign-title")?.value,
-        message: $("#wa-campaign-message")?.value,
-        link: $("#wa-campaign-link")?.value,
-        scheduledAt: schedule ? new Date(schedule).toISOString() : null,
-        groupIds: [...state.whatsapp.selectedGroups],
-      };
-      const result = await api("/api/whatsapp/campaigns", { method: "POST", body: JSON.stringify(payload) });
-      waSetStatus("#wa-campaign-status", `Disparo criado para ${result.totalTargets} grupos.`, "ok");
-      $("#wa-campaign-form")?.reset();
-      state.whatsapp.selectedGroups.clear();
-      renderWhatsAppGroups();
-      await loadWhatsAppCampaigns();
-    } catch (err) {
-      waSetStatus("#wa-campaign-status", err.message, "err");
-    } finally {
-      if (button) button.disabled = false;
+  function wireWhatsAppUi() {
+    $("#btn-wa-connect")?.addEventListener("click", connectWhatsAppUi);
+    $("#btn-wa-refresh-qr")?.addEventListener("click", async () => {
+      try {
+        await showWhatsAppQr();
+        waSetStatus("#wa-connect-status", "QR Code atualizado.", "ok");
+      } catch (err) {
+        waSetStatus("#wa-connect-status", err.message, "err");
+      }
+    });
+    $("#btn-wa-disconnect")?.addEventListener("click", disconnectWhatsAppUi);
+    $("#btn-wa-sync-groups")?.addEventListener("click", syncWhatsAppGroups);
+    $$(".wa-tab[data-wa-tab]").forEach((b) => b.addEventListener("click", () => setWhatsAppTab(b.dataset.waTab)));
+    $$("[data-wa-new]").forEach((b) => b.addEventListener("click", () => openWhatsAppEditor()));
+    $$("[data-wa-back]").forEach((b) => b.addEventListener("click", () => setWhatsAppTab(state.whatsapp.tab || "campanhas")));
+
+    // Campanhas
+    const resetHistory = () => { state.whatsapp.historyPage = 1; renderWhatsAppHistory(); };
+    ["#wa-filter-media", "#wa-filter-status", "#wa-filter-period", "#wa-history-size"].forEach((sel) => $(sel)?.addEventListener("change", resetHistory));
+    $("#wa-filter-search")?.addEventListener("input", resetHistory);
+    $("#btn-wa-clear-filters")?.addEventListener("click", () => {
+      ["#wa-filter-media", "#wa-filter-status", "#wa-filter-search"].forEach((sel) => { const el = $(sel); if (el) el.value = ""; });
+      $("#wa-filter-period").value = "all";
+      resetHistory();
+    });
+
+    // Modelos, relatórios e webhooks
+    $("#btn-wa-tpl-new")?.addEventListener("click", () => waTemplateModal());
+    $("#wa-tpl-search")?.addEventListener("input", renderWhatsAppTemplates);
+    $("#wa-report-period")?.addEventListener("change", renderWhatsAppReport);
+    $("#btn-wa-events-refresh")?.addEventListener("click", loadWhatsAppEvents);
+
+    // Grupos
+    const resetGroups = () => { state.whatsapp.groupsPage = 1; renderWhatsAppGroupManager(); };
+    $("#wa-gm-search")?.addEventListener("input", resetGroups);
+    ["#wa-gm-admin", "#wa-gm-status", "#wa-gm-size"].forEach((sel) => $(sel)?.addEventListener("change", resetGroups));
+    $("#btn-wa-gm-clear")?.addEventListener("click", () => {
+      $("#wa-gm-search").value = "";
+      $("#wa-gm-admin").value = "";
+      $("#wa-gm-status").value = "";
+      resetGroups();
+    });
+    $("#wa-gm-select-all")?.addEventListener("change", (event) => {
+      const sel = state.whatsapp.gmSelected;
+      waFilteredGroups().forEach((g) => (event.target.checked ? sel.add(String(g.id)) : sel.delete(String(g.id))));
+      renderWhatsAppGroupManager();
+    });
+    $("#btn-wa-groups-send")?.addEventListener("click", () => {
+      const ok = new Set(waSendableGroups().map((g) => String(g.id)));
+      openWhatsAppEditor({ groupIds: [...state.whatsapp.gmSelected].filter((id) => ok.has(id)) });
+    });
+    $("#btn-wa-group-add")?.addEventListener("click", waAddGroupModal);
+
+    // Editor
+    $("#wa-campaign-form")?.addEventListener("submit", submitWhatsAppCampaign);
+    $("#btn-wa-draft")?.addEventListener("click", saveWhatsAppDraft);
+    $("#btn-wa-product-search")?.addEventListener("click", waSearchProduct);
+    $("#wa-product-url")?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); waSearchProduct(); } });
+    $$(".wa-type[data-wa-media]").forEach((b) => b.addEventListener("click", () => waSetMediaType(b.dataset.waMedia)));
+    $("#wa-media-input")?.addEventListener("change", (e) => waReadMediaFile(e.target.files?.[0]));
+    $$("[data-wa-fmt]").forEach((b) => b.addEventListener("click", () => waWrapSelection(b.dataset.waFmt)));
+    $('[data-wa-insert="link"]')?.addEventListener("click", () => {
+      const link = String($("#wa-campaign-link")?.value || "").trim();
+      if (!link) return waSetStatus("#wa-campaign-status", "Preencha o link de afiliado para inserir no texto.", "err");
+      waInsertText(link);
+    });
+    const pop = $("#wa-emoji-pop");
+    if (pop) {
+      pop.innerHTML = WA_EMOJIS.map((e) => `<button type="button" data-emoji="${e}">${e}</button>`).join("");
+      pop.querySelectorAll("[data-emoji]").forEach((b) => b.addEventListener("click", () => { waInsertText(b.dataset.emoji); pop.classList.add("hidden"); }));
     }
+    $("#btn-wa-emoji")?.addEventListener("click", (e) => { e.stopPropagation(); pop?.classList.toggle("hidden"); });
+    $("#btn-wa-copy-link")?.addEventListener("click", () => waCopy(String($("#wa-campaign-link")?.value || "").trim(), "#wa-campaign-status"));
+    $("#wa-select-all-btn")?.addEventListener("click", () => {
+      const groups = waSendableGroups();
+      const all = groups.length && groups.every((g) => state.whatsapp.selectedGroups.has(String(g.id)));
+      state.whatsapp.selectedGroups = new Set(all ? [] : groups.map((g) => String(g.id)));
+      renderWhatsAppGroups();
+    });
+    $("#wa-groups-search")?.addEventListener("input", renderWhatsAppGroups);
+    ["#wa-campaign-message", "#wa-campaign-link", "#wa-campaign-date", "#wa-campaign-time"].forEach((sel) => $(sel)?.addEventListener("input", updateWhatsAppPreview));
+    $$('input[name="wa-when"]').forEach((r) => r.addEventListener("change", updateWhatsAppPreview));
+
+    // Menu e diálogo
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#wa-menu")) waCloseMenu();
+      if (!e.target.closest(".wa-emoji-wrap")) $("#wa-emoji-pop")?.classList.add("hidden");
+    });
+    window.addEventListener("scroll", waCloseMenu, true);
+    $$("[data-wa-modal-close]").forEach((b) => b.addEventListener("click", waCloseModal));
+    $("#wa-modal")?.addEventListener("click", (e) => { if (e.target.id === "wa-modal") waCloseModal(); });
+    $("#wa-modal-ok")?.addEventListener("click", waRunModalOk);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { waCloseMenu(); waCloseModal(); }
+    });
   }
 
   function cacheMetaProjSettings(s) {
@@ -6329,24 +7412,7 @@
     else if (mqMobile.addListener) mqMobile.addListener(onMobileChange);
 
     $$(".nav-item").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
-    $("#btn-wa-connect")?.addEventListener("click", connectWhatsAppUi);
-    $("#btn-wa-refresh-qr")?.addEventListener("click", async () => {
-      try {
-        await showWhatsAppQr();
-        waSetStatus("#wa-connect-status", "QR Code atualizado.", "ok");
-      } catch (err) {
-        waSetStatus("#wa-connect-status", err.message, "err");
-      }
-    });
-    $("#btn-wa-disconnect")?.addEventListener("click", disconnectWhatsAppUi);
-    $("#btn-wa-sync-groups")?.addEventListener("click", syncWhatsAppGroups);
-    $("#btn-wa-refresh-history")?.addEventListener("click", loadWhatsAppCampaigns);
-    $("#wa-campaign-form")?.addEventListener("submit", submitWhatsAppCampaign);
-    $("#wa-select-all")?.addEventListener("change", (event) => {
-      state.whatsapp.selectedGroups.clear();
-      if (event.target.checked) state.whatsapp.groups.forEach((group) => state.whatsapp.selectedGroups.add(String(group.id)));
-      renderWhatsAppGroups();
-    });
+    wireWhatsAppUi();
     document.body.addEventListener("click", (e) => {
       const t = e.target.closest("[data-goto]");
       if (t) setView(t.dataset.goto);

@@ -18,7 +18,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="/tailwind.css" />
-  <link rel="stylesheet" href="/gemini-app.css?v=bonus-2" />
+  <link rel="stylesheet" href="/gemini-app.css?v=wa-3" />
   <link rel="stylesheet" href="/fiscal.css?v=3" />
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen antialiased selection:bg-brand-500 selection:text-white font-sans transition-colors duration-200">
@@ -618,103 +618,402 @@
         </section>
 
         <!-- WHATSAPP -->
-        <section id="view-whatsapp" class="view hidden space-y-6">
-          <div class="wa-page-head">
-            <div>
-              <div class="text-[10px] font-extrabold tracking-wider text-emerald-600 uppercase mb-1">Automação</div>
-              <h1 class="text-2xl font-extrabold text-slate-900">Disparos WhatsApp</h1>
-              <p class="text-xs text-slate-500 mt-1">Conecte seu número, escolha seus grupos e acompanhe cada envio.</p>
-            </div>
-            <span class="wa-status-chip" id="wa-page-status">Não conectado</span>
-          </div>
+        <section id="view-whatsapp" class="view hidden wa-shell">
 
-          <div class="wa-layout">
-            <article class="wa-card wa-connect-card">
-              <header class="wa-card-head">
-                <div class="wa-card-title-wrap">
-                  <span class="wa-card-icon"><i class="fa-brands fa-whatsapp"></i></span>
-                  <div>
-                    <h2>Conexão</h2>
-                    <p id="wa-connection-detail">Nenhum número conectado.</p>
+          <!-- ===== Página principal: campanhas ===== -->
+          <div class="wa-page" id="wa-page-main">
+            <div class="wa-head">
+              <div>
+                <h1>Disparos WhatsApp</h1>
+                <p>Gerencie campanhas, grupos e acompanhe o desempenho dos envios.</p>
+              </div>
+            </div>
+
+            <div class="wa-overview">
+              <div class="wa-card wa-conn" id="wa-conn">
+                <div class="wa-conn-row">
+                  <span class="wa-conn-icon"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i></span>
+                  <div class="wa-conn-text">
+                    <strong>Conexão WhatsApp</strong>
+                    <span id="wa-connection-detail">Nenhum número conectado.</span>
+                    <small id="wa-last-sync"></small>
+                  </div>
+                  <div class="wa-conn-side">
+                    <span class="wa-status-chip" id="wa-page-status">Não conectado</span>
+                    <button type="button" class="wa-link-btn" id="btn-wa-disconnect">Desconectar</button>
                   </div>
                 </div>
-                <span class="state-chip" id="wa-connection-state">Pendente</span>
-              </header>
-              <div class="wa-qr-wrap hidden" id="wa-qr-wrap">
-                <img id="wa-qr-image" alt="QR Code para conectar o WhatsApp" />
-                <div>
-                  <strong>Escaneie pelo celular</strong>
-                  <p>WhatsApp → Configurações → Aparelhos conectados → Conectar aparelho.</p>
+                <div class="wa-conn-actions">
+                  <button type="button" class="wa-btn wa-btn--primary" id="btn-wa-connect"><i class="fa-solid fa-qrcode"></i> Conectar WhatsApp</button>
+                  <button type="button" class="wa-btn" id="btn-wa-refresh-qr"><i class="fa-solid fa-qrcode"></i> Atualizar QR</button>
+                  <button type="button" class="wa-btn" id="btn-wa-sync-groups"><i class="fa-solid fa-rotate"></i> Sincronizar grupos</button>
                 </div>
+                <div class="wa-qr-wrap hidden" id="wa-qr-wrap">
+                  <img id="wa-qr-image" alt="QR Code para conectar o WhatsApp" />
+                  <div>
+                    <strong>Escaneie pelo celular</strong>
+                    <p>WhatsApp → Configurações → Aparelhos conectados → Conectar aparelho.</p>
+                  </div>
+                </div>
+                <div class="form-status" id="wa-connect-status"></div>
               </div>
-              <div class="wa-actions">
-                <button type="button" class="btn primary sm" id="btn-wa-connect"><i class="fa-solid fa-qrcode"></i> Conectar WhatsApp</button>
-                <button type="button" class="btn ghost sm hidden" id="btn-wa-refresh-qr">Atualizar QR</button>
-                <button type="button" class="btn ghost sm hidden" id="btn-wa-disconnect">Desconectar</button>
-              </div>
-              <div class="form-status" id="wa-connect-status"></div>
-            </article>
 
-            <article class="wa-card">
-              <header class="wa-card-head">
-                <div>
-                  <h2>Grupos disponíveis</h2>
-                  <p>Selecione os destinos deste disparo.</p>
+              <div class="wa-card wa-kpis" aria-label="Desempenho dos últimos 30 dias">
+                <div class="wa-kpi"><i class="fa-solid fa-paper-plane is-blue"></i><div><strong id="wa-kpi-sent">0</strong><span>Enviadas (30 dias)</span></div></div>
+                <div class="wa-kpi"><i class="fa-solid fa-check is-green"></i><div><strong id="wa-kpi-delivered">0</strong><span>Entregues</span></div></div>
+                <div class="wa-kpi"><i class="fa-solid fa-check-double is-blue"></i><div><strong id="wa-kpi-read">0</strong><span>Lidas</span></div></div>
+                <div class="wa-kpi"><i class="fa-solid fa-xmark is-red"></i><div><strong id="wa-kpi-errors">0</strong><span>Erros</span></div></div>
+              </div>
+            </div>
+
+            <div class="wa-card wa-main-card">
+              <div class="wa-tabbar">
+                <nav class="wa-tabs" role="tablist" aria-label="Seções do WhatsApp">
+                  <button type="button" class="wa-tab is-active" data-wa-tab="campanhas">Campanhas</button>
+                  <button type="button" class="wa-tab" data-wa-tab="grupos">Grupos</button>
+                  <button type="button" class="wa-tab" data-wa-tab="modelos">Modelos de mensagem</button>
+                  <button type="button" class="wa-tab" data-wa-tab="relatorios">Relatórios</button>
+                  <button type="button" class="wa-tab" data-wa-tab="webhooks">Webhooks</button>
+                </nav>
+                <button type="button" class="wa-btn wa-btn--primary" data-wa-new><i class="fa-solid fa-plus"></i> Nova campanha</button>
+              </div>
+
+              <!-- Campanhas -->
+              <div class="wa-panel" id="wa-panel-campanhas">
+                <div class="wa-toolbar">
+                  <label class="wa-search">
+                    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                    <input type="search" id="wa-filter-search" placeholder="Buscar campanha por título…" autocomplete="off" />
+                  </label>
+                  <select class="wa-select" id="wa-filter-media" aria-label="Mídia">
+                    <option value="">Todas as mídias</option>
+                    <option value="text">Texto</option>
+                    <option value="image">Imagem</option>
+                    <option value="video">Vídeo</option>
+                    <option value="audio">Áudio</option>
+                    <option value="document">Documento</option>
+                  </select>
+                  <select class="wa-select" id="wa-filter-status" aria-label="Status">
+                    <option value="">Todos os status</option>
+                    <option value="draft">Rascunho</option>
+                    <option value="queued">Agendada</option>
+                    <option value="running">Em envio</option>
+                    <option value="completed">Concluída</option>
+                    <option value="partial">Parcial</option>
+                    <option value="failed">Falhou</option>
+                    <option value="cancelled">Cancelada</option>
+                  </select>
+                  <select class="wa-select" id="wa-filter-period" aria-label="Período">
+                    <option value="all">Todo o período</option>
+                    <option value="1">Hoje</option>
+                    <option value="7">Últimos 7 dias</option>
+                    <option value="30">Últimos 30 dias</option>
+                    <option value="90">Últimos 90 dias</option>
+                  </select>
+                  <button type="button" class="wa-btn" id="btn-wa-clear-filters">Limpar</button>
                 </div>
-                <button type="button" class="btn ghost sm" id="btn-wa-sync-groups"><i class="fa-solid fa-rotate"></i> Sincronizar</button>
-              </header>
-              <div class="wa-groups-toolbar">
-                <label class="wa-check-all"><input type="checkbox" id="wa-select-all" /> Selecionar todos</label>
-                <span id="wa-groups-count">0 grupos</span>
+                <div class="wa-table-wrap">
+                  <table class="wa-table">
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>Título da campanha</th>
+                        <th class="ctr">Mídia</th>
+                        <th>Grupos</th>
+                        <th>Agendamento</th>
+                        <th class="num">Enviadas</th>
+                        <th class="num">Entregues</th>
+                        <th class="num" title="Participantes que leram (confirmação de leitura do WhatsApp)">Lidas</th>
+                        <th class="num">Erros</th>
+                        <th>Status</th>
+                        <th class="act">Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody id="wa-history"></tbody>
+                  </table>
+                </div>
+                <div class="wa-pager">
+                  <span id="wa-history-info">Exibindo 0 campanhas</span>
+                  <div class="wa-pager-right">
+                    <label class="wa-per-page">Itens por página
+                      <select class="wa-select wa-select--sm" id="wa-history-size">
+                        <option value="10">10</option>
+                        <option value="25">25</option>
+                        <option value="50" selected>50</option>
+                      </select>
+                    </label>
+                    <div class="wa-pager-nav" id="wa-history-pager"></div>
+                  </div>
+                </div>
               </div>
-              <div class="wa-groups-list" id="wa-groups-list">
-                <div class="wa-empty">Conecte o WhatsApp para carregar seus grupos.</div>
+
+              <!-- Modelos de mensagem -->
+              <div class="wa-panel hidden" id="wa-panel-modelos">
+                <div class="wa-toolbar">
+                  <label class="wa-search">
+                    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                    <input type="search" id="wa-tpl-search" placeholder="Buscar modelo…" autocomplete="off" />
+                  </label>
+                  <span class="wa-toolbar-spacer"></span>
+                  <button type="button" class="wa-btn" id="btn-wa-tpl-new"><i class="fa-solid fa-plus"></i> Novo modelo</button>
+                </div>
+                <div class="wa-tpl-grid" id="wa-tpl-list"></div>
               </div>
-            </article>
+
+              <!-- Relatórios -->
+              <div class="wa-panel hidden" id="wa-panel-relatorios">
+                <div class="wa-toolbar">
+                  <select class="wa-select" id="wa-report-period" aria-label="Período do relatório">
+                    <option value="7">Últimos 7 dias</option>
+                    <option value="30" selected>Últimos 30 dias</option>
+                    <option value="90">Últimos 90 dias</option>
+                  </select>
+                  <span class="wa-hint">Entregas e leituras contam só as confirmações que o WhatsApp enviou.</span>
+                </div>
+                <div class="wa-report-cards" id="wa-report-cards"></div>
+                <div class="wa-table-wrap">
+                  <table class="wa-table">
+                    <thead>
+                      <tr>
+                        <th>Data</th>
+                        <th class="num">Campanhas</th>
+                        <th class="num">Enviadas</th>
+                        <th class="num">Entregues</th>
+                        <th class="num">Lidas</th>
+                        <th class="num">Erros</th>
+                        <th class="num">Taxa de entrega</th>
+                      </tr>
+                    </thead>
+                    <tbody id="wa-report-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- Webhooks -->
+              <div class="wa-panel hidden" id="wa-panel-webhooks">
+                <div class="wa-toolbar">
+                  <p class="wa-hint">Eventos que o WuzAPI enviou para o Shopylitcs: conexão, mensagens, entregas e leituras.</p>
+                  <span class="wa-toolbar-spacer"></span>
+                  <button type="button" class="wa-btn" id="btn-wa-events-refresh"><i class="fa-solid fa-rotate-right"></i> Atualizar</button>
+                </div>
+                <div class="wa-table-wrap">
+                  <table class="wa-table">
+                    <thead><tr><th>Recebido em</th><th>Evento</th><th>Detalhe</th></tr></thead>
+                    <tbody id="wa-events-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
           </div>
 
-          <article class="wa-card">
-            <header class="wa-card-head">
+          <!-- ===== Página: gerenciamento de grupos ===== -->
+          <div class="wa-page hidden" id="wa-page-groups">
+            <div class="wa-head">
+              <button type="button" class="wa-back" data-wa-back aria-label="Voltar para campanhas"><i class="fa-solid fa-arrow-left"></i></button>
               <div>
-                <h2>Novo disparo</h2>
-                <p>Os grupos são processados em fila, com intervalo entre os envios.</p>
+                <h1>Gerenciamento de Grupos</h1>
+                <p>Visualize, organize e gerencie os grupos conectados à sua conta.</p>
               </div>
-            </header>
-            <form id="wa-campaign-form" class="wa-campaign-form">
-              <div class="wa-form-grid">
-                <label>Título da campanha
-                  <input type="text" id="wa-campaign-title" maxlength="120" placeholder="Ex.: Ofertas da manhã" required />
-                </label>
-                <label>Agendar para <span class="wa-optional">opcional</span>
-                  <input type="datetime-local" id="wa-campaign-schedule" />
-                </label>
-              </div>
-              <label>Mensagem
-                <textarea id="wa-campaign-message" rows="6" maxlength="4000" placeholder="Escreva a mensagem que será enviada aos grupos…" required></textarea>
-              </label>
-              <label>Link <span class="wa-optional">opcional</span>
-                <input type="url" id="wa-campaign-link" placeholder="https://…" />
-              </label>
-              <div class="wa-compose-foot">
-                <span id="wa-selected-summary">Nenhum grupo selecionado</span>
-                <button type="submit" class="btn primary" id="btn-wa-send"><i class="fa-solid fa-paper-plane"></i> Criar disparo</button>
-              </div>
-              <div class="form-status" id="wa-campaign-status"></div>
-            </form>
-          </article>
-
-          <article class="wa-card">
-            <header class="wa-card-head">
-              <div>
-                <h2>Histórico de disparos</h2>
-                <p>A fila continua mesmo se você fechar o painel.</p>
-              </div>
-              <button type="button" class="btn ghost sm" id="btn-wa-refresh-history">Atualizar</button>
-            </header>
-            <div class="wa-history" id="wa-history">
-              <div class="wa-empty">Nenhum disparo criado.</div>
             </div>
-          </article>
+            <div class="wa-gkpi-row">
+              <div class="wa-gkpis">
+                <div class="wa-card wa-gkpi"><span class="wa-gkpi-icon is-green"><i class="fa-solid fa-users"></i></span><div><strong id="wa-gk-total">0</strong><span>Grupos total</span></div></div>
+                <div class="wa-card wa-gkpi"><span class="wa-gkpi-icon is-blue"><i class="fa-solid fa-user-group"></i></span><div><strong id="wa-gk-members">0</strong><span>Participantes (aprox.)</span></div></div>
+                <div class="wa-card wa-gkpi"><span class="wa-gkpi-icon is-green"><i class="fa-solid fa-check"></i></span><div><strong id="wa-gk-active">0</strong><span>Ativos</span></div></div>
+                <div class="wa-card wa-gkpi"><span class="wa-gkpi-icon is-gray"><i class="fa-solid fa-box-archive"></i></span><div><strong id="wa-gk-archived">0</strong><span>Arquivados</span></div></div>
+                <div class="wa-card wa-gkpi"><span class="wa-gkpi-icon is-red"><i class="fa-solid fa-xmark"></i></span><div><strong id="wa-gk-inactive">0</strong><span>Inativos</span></div></div>
+              </div>
+              <button type="button" class="wa-btn wa-btn--primary" id="btn-wa-group-add"><i class="fa-solid fa-plus"></i> Adicionar grupo</button>
+            </div>
+            <div class="wa-groups-layout">
+              <div class="wa-card wa-pad">
+                <div class="wa-toolbar">
+                  <label class="wa-search">
+                    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                    <input type="search" id="wa-gm-search" placeholder="Buscar grupo por nome…" autocomplete="off" />
+                  </label>
+                  <select class="wa-select" id="wa-gm-status" aria-label="Status do grupo">
+                    <option value="">Todos os status</option>
+                    <option value="active">Ativos</option>
+                    <option value="archived">Arquivados</option>
+                    <option value="inactive">Inativos</option>
+                  </select>
+                  <select class="wa-select" id="wa-gm-admin" aria-label="Administração">
+                    <option value="">Todos os grupos</option>
+                    <option value="yes">Sou administrador</option>
+                    <option value="no">Não sou administrador</option>
+                  </select>
+                  <button type="button" class="wa-btn" id="btn-wa-gm-clear">Limpar</button>
+                </div>
+                <div class="wa-table-wrap">
+                  <table class="wa-table">
+                    <thead>
+                      <tr>
+                        <th class="chk"><input type="checkbox" id="wa-gm-select-all" aria-label="Selecionar todos os grupos" /></th>
+                        <th>Nome do grupo</th>
+                        <th class="num">Participantes</th>
+                        <th class="ctr">Administrador</th>
+                        <th class="ctr">Status</th>
+                        <th>Última mensagem</th>
+                        <th class="act">Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody id="wa-gm-tbody"></tbody>
+                  </table>
+                </div>
+                <div class="wa-pager">
+                  <span id="wa-gm-info">Exibindo 0 grupos</span>
+                  <div class="wa-pager-right">
+                    <button type="button" class="wa-btn wa-btn--sm" id="btn-wa-groups-send" disabled><i class="fa-solid fa-paper-plane"></i> Enviar campanha</button>
+                    <label class="wa-per-page">Itens por página
+                      <select class="wa-select wa-select--sm" id="wa-gm-size">
+                        <option value="10">10</option>
+                        <option value="25">25</option>
+                        <option value="50" selected>50</option>
+                      </select>
+                    </label>
+                    <div class="wa-pager-nav" id="wa-gm-pager"></div>
+                  </div>
+                </div>
+              </div>
+              <aside class="wa-card wa-pad wa-group-detail" id="wa-group-detail"></aside>
+            </div>
+          </div>
+
+          <!-- ===== Página: nova campanha ===== -->
+          <div class="wa-page hidden" id="wa-page-editor">
+            <div class="wa-head">
+              <button type="button" class="wa-back" data-wa-back aria-label="Voltar para campanhas"><i class="fa-solid fa-arrow-left"></i></button>
+              <div>
+                <h1 id="wa-editor-title">Nova campanha de ofertas</h1>
+                <p>Crie e agende o disparo da sua oferta da Shopee pelo WhatsApp.</p>
+              </div>
+            </div>
+            <form id="wa-campaign-form" class="wa-card wa-editor" novalidate>
+              <section class="wa-ed-col">
+                <div class="wa-input">
+                  <span class="wa-lbl">Produto da Shopee <span class="wa-optional">(opcional)</span></span>
+                  <div class="wa-inline">
+                    <input type="url" id="wa-product-url" placeholder="https://shopee.com.br/…" />
+                    <button type="button" class="wa-btn wa-btn--primary" id="btn-wa-product-search">Buscar</button>
+                  </div>
+                  <div class="wa-product hidden" id="wa-product-card"></div>
+                  <span class="wa-field-status" id="wa-product-status"></span>
+                </div>
+
+                <label class="wa-input"><span class="wa-lbl">Título da campanha <b>*</b></span>
+                  <input type="text" id="wa-campaign-title" maxlength="120" placeholder="Ex.: Oferta do dia - Shopee" required />
+                </label>
+
+                <div class="wa-input">
+                  <span class="wa-lbl">Tipo de mídia</span>
+                  <div class="wa-types" role="radiogroup" aria-label="Tipo de mídia">
+                    <button type="button" class="wa-type is-active" data-wa-media="text"><i class="fa-solid fa-font"></i>Texto</button>
+                    <button type="button" class="wa-type" data-wa-media="image"><i class="fa-regular fa-image"></i>Imagem</button>
+                    <button type="button" class="wa-type" data-wa-media="video"><i class="fa-solid fa-video"></i>Vídeo</button>
+                    <button type="button" class="wa-type" data-wa-media="audio"><i class="fa-solid fa-microphone"></i>Áudio</button>
+                    <button type="button" class="wa-type" data-wa-media="document"><i class="fa-regular fa-file-lines"></i>Documento</button>
+                  </div>
+                  <div class="wa-media hidden" id="wa-media-box">
+                    <div class="wa-media-file" id="wa-media-file"></div>
+                    <label class="wa-btn wa-btn--sm" for="wa-media-input"><i class="fa-solid fa-upload"></i> <span id="wa-media-pick-label">Escolher arquivo</span></label>
+                    <input type="file" id="wa-media-input" hidden />
+                  </div>
+                </div>
+
+                <div class="wa-input">
+                  <span class="wa-lbl" id="wa-message-label">Legenda / Mensagem <b>*</b></span>
+                  <div class="wa-editor-box">
+                    <div class="wa-fmt-bar">
+                      <button type="button" data-wa-fmt="*" title="Negrito"><i class="fa-solid fa-bold"></i></button>
+                      <button type="button" data-wa-fmt="_" title="Itálico"><i class="fa-solid fa-italic"></i></button>
+                      <button type="button" data-wa-fmt="~" title="Riscado"><i class="fa-solid fa-strikethrough"></i></button>
+                      <button type="button" data-wa-insert="link" title="Inserir link de afiliado"><i class="fa-solid fa-link"></i></button>
+                      <span class="wa-emoji-wrap">
+                        <button type="button" id="btn-wa-emoji" title="Emoji"><i class="fa-regular fa-face-smile"></i></button>
+                        <span class="wa-emoji-pop hidden" id="wa-emoji-pop"></span>
+                      </span>
+                      <span class="wa-counter" id="wa-message-counter">0 / 4.000</span>
+                    </div>
+                    <textarea id="wa-campaign-message" rows="8" maxlength="4000" placeholder="Escreva a oferta que será enviada aos grupos…"></textarea>
+                  </div>
+                </div>
+
+                <label class="wa-input"><span class="wa-lbl">Link de afiliado</span>
+                  <span class="wa-inline wa-inline--icon">
+                    <input type="url" id="wa-campaign-link" placeholder="https://s.shopee.com.br/…" />
+                    <button type="button" class="wa-icon-btn" id="btn-wa-copy-link" title="Copiar link"><i class="fa-regular fa-copy"></i></button>
+                  </span>
+                </label>
+              </section>
+
+              <section class="wa-ed-col">
+                <div class="wa-ed-head">
+                  <h3 class="wa-ed-title">Destinatários (grupos)</h3>
+                  <button type="button" class="wa-link-btn" id="wa-select-all-btn">Selecionar todos</button>
+                </div>
+                <label class="wa-search wa-search--full">
+                  <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                  <input type="search" id="wa-groups-search" placeholder="Buscar grupo por nome…" autocomplete="off" />
+                </label>
+                <div class="wa-groups-list" id="wa-groups-list">
+                  <div class="wa-empty">Conecte o WhatsApp para carregar seus grupos.</div>
+                </div>
+                <p class="wa-hint" id="wa-selected-summary">Nenhum grupo selecionado</p>
+
+                <h3 class="wa-ed-title wa-ed-title--sp">Agendamento</h3>
+                <div class="wa-radios">
+                  <label><input type="radio" name="wa-when" value="now" /> Enviar agora</label>
+                  <label><input type="radio" name="wa-when" value="later" checked /> Agendar envio</label>
+                </div>
+                <div class="wa-inline wa-schedule" id="wa-schedule-wrap">
+                  <label class="wa-icon-input"><i class="fa-regular fa-calendar"></i><input type="date" id="wa-campaign-date" aria-label="Data do envio" /></label>
+                  <label class="wa-icon-input"><i class="fa-regular fa-clock"></i><input type="time" id="wa-campaign-time" aria-label="Hora do envio" /></label>
+                </div>
+                <p class="wa-hint">Os grupos são processados em fila, com intervalo entre os envios.</p>
+
+                <div class="form-status" id="wa-campaign-status"></div>
+                <button type="submit" class="wa-btn wa-btn--primary wa-btn--block" id="btn-wa-send"><i class="fa-solid fa-paper-plane"></i> <span>Salvar e agendar campanha</span></button>
+                <button type="button" class="wa-btn wa-btn--block" id="btn-wa-draft">Salvar como rascunho</button>
+              </section>
+
+              <section class="wa-ed-col wa-ed-col--preview">
+                <h3 class="wa-ed-title">Pré-visualização (WhatsApp)</h3>
+                <div class="wa-phone">
+                  <div class="wa-phone-head">
+                    <span class="wa-phone-avatar"><i class="fa-brands fa-whatsapp"></i></span>
+                    <div><strong id="wa-preview-group">Oferta Shopee</strong><small>online</small></div>
+                    <i class="fa-solid fa-ellipsis-vertical"></i>
+                  </div>
+                  <div class="wa-phone-body">
+                    <div class="wa-bubble">
+                      <div class="wa-bubble-media hidden" id="wa-preview-media"></div>
+                      <div class="wa-bubble-text" id="wa-preview-text"><span class="wa-preview-empty">A mensagem aparecerá aqui.</span></div>
+                      <span class="wa-bubble-time" id="wa-preview-time">09:00 <i class="fa-solid fa-check-double"></i></span>
+                    </div>
+                  </div>
+                  <div class="wa-phone-input">
+                    <i class="fa-regular fa-face-smile"></i><span>Mensagem</span><i class="fa-solid fa-paperclip"></i><i class="fa-solid fa-camera"></i>
+                    <span class="wa-phone-mic"><i class="fa-solid fa-microphone"></i></span>
+                  </div>
+                </div>
+              </section>
+            </form>
+          </div>
+
+          <!-- Menu de ações e diálogo -->
+          <div class="wa-menu hidden" id="wa-menu" role="menu"></div>
+          <div class="wa-modal hidden" id="wa-modal" role="dialog" aria-modal="true" aria-labelledby="wa-modal-title">
+            <div class="wa-modal-box">
+              <header><h3 id="wa-modal-title"></h3><button type="button" class="wa-icon-btn" data-wa-modal-close aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button></header>
+              <div class="wa-modal-body" id="wa-modal-body"></div>
+              <div class="form-status" id="wa-modal-status"></div>
+              <footer>
+                <button type="button" class="wa-btn" data-wa-modal-close>Cancelar</button>
+                <button type="button" class="wa-btn wa-btn--primary" id="wa-modal-ok">Salvar</button>
+              </footer>
+            </div>
+          </div>
         </section>
 
         <!-- CONFIG -->
@@ -1522,6 +1821,6 @@
   </div>
 
   <script src="/fiscal.js?v=4"></script>
-  <script src="/app.js?v=fiscal-1"></script>
+  <script src="/app.js?v=wa-3"></script>
 </body>
 </html>

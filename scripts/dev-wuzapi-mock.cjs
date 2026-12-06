@@ -54,8 +54,8 @@ function readBody(req) {
   });
 }
 
-async function fireWebhook(user, type, event = {}) {
-  const body = JSON.stringify({ type, event, token: user.token });
+async function fireWebhook(user, type, event = {}, extra = {}) {
+  const body = JSON.stringify({ type, event, token: user.token, ...extra });
   const signature = crypto.createHmac("sha256", HMAC).update(body).digest("hex");
   try {
     const r = await fetch(process.env.WUZAPI_WEBHOOK_URL, {
@@ -176,18 +176,39 @@ const server = http.createServer(async (req, res) => {
     if (!u.loggedIn) return json(res, 500, { success: false, error: "not logged in" });
     const me = u.jid;
     const groups = ["Promoções Shopee 🔥", "Achadinhos da Casa", "Ofertas Relâmpago VIP"].map((name, i) => ({
-      JID: `1203630000000000${i}@g.us`, Name: name,
+      JID: `1203630000000000${i}@g.us`, Name: name, Topic: `Grupo oficial de ofertas: ${name}`, GroupCreated: "2024-03-12T10:00:00Z",
       Participants: [{ JID: me.replace(/:\d+/, ""), IsAdmin: i !== 1 }, ...Array.from({ length: 40 + i * 37 }, (_, k) => ({ JID: `55119${k}@s.whatsapp.net` }))],
     }));
     return json(res, 200, { success: true, data: { Groups: groups } });
   }
-  if (p === "/chat/send/text" && req.method === "POST") {
+  const sendMatch = p.match(/^\/chat\/send\/(text|image|video|audio|document)$/);
+  if (sendMatch && req.method === "POST") {
     const body = await readBody(req);
     if (!u.loggedIn) return json(res, 500, { success: false, error: "not logged in" });
     const id = crypto.randomBytes(8).toString("hex").toUpperCase();
-    sent.push({ at: new Date().toLocaleTimeString("pt-BR"), to: body.Phone, body: String(body.Body || "") });
-    note(`${u.name}: mensagem enviada para ${body.Phone}`);
+    const kind = sendMatch[1];
+    const text = kind === "text" ? String(body.Body || "") : `[${kind}] ${String(body.Caption || body.FileName || "")}`;
+    sent.push({ at: new Date().toLocaleTimeString("pt-BR"), to: body.Phone, body: text });
+    note(`${u.name}: ${kind} enviado para ${body.Phone}`);
+    // Simula confirmações: entrega em 2s e algumas leituras depois.
+    setTimeout(() => fireWebhook(u, "ReadReceipt", { Chat: body.Phone, Sender: body.Phone, MessageIDs: [id], Type: "" }, { state: "Delivered" }), 2000);
+    for (let k = 0; k < 3; k++) {
+      setTimeout(() => fireWebhook(u, "ReadReceipt", { Chat: body.Phone, Sender: `55119${k}@s.whatsapp.net`, MessageIDs: [id], Type: "read" }, { state: "Read" }), 4000 + k * 1500);
+    }
     return json(res, 200, { success: true, data: { Id: id } });
+  }
+  if (p === "/group/name" || p === "/group/topic" || p === "/group/leave") {
+    const body = await readBody(req);
+    note(`${u.name}: ${p} ${JSON.stringify(body)}`);
+    return json(res, 200, { success: true, data: { Details: "ok" } });
+  }
+  if (p === "/group/invitelink") {
+    return json(res, 200, { success: true, data: { InviteLink: `https://chat.whatsapp.com/MOCK${crypto.randomBytes(6).toString("hex")}` } });
+  }
+  if (p === "/group/create" && req.method === "POST") {
+    const body = await readBody(req);
+    note(`${u.name}: grupo criado ${body.Name} (${(body.Participants || []).length} participantes)`);
+    return json(res, 200, { success: true, data: { JID: "120363999999999999@g.us", Name: body.Name } });
   }
   return json(res, 404, { success: false, error: `mock sem rota ${req.method} ${p}` });
 });

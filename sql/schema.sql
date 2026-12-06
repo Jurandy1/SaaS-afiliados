@@ -583,5 +583,43 @@ alter table whatsapp_campaigns enable row level security;
 alter table whatsapp_campaign_targets enable row level security;
 alter table whatsapp_send_jobs enable row level security;
 alter table whatsapp_webhook_events enable row level security;
+-- WhatsApp: mídia, produto, rascunhos, confirmações e gestão de grupos
+alter table whatsapp_campaigns add column if not exists media_type text not null default 'text';
+alter table whatsapp_campaigns add column if not exists media_url text;
+alter table whatsapp_campaigns add column if not exists media_name text;
+alter table whatsapp_campaigns add column if not exists link text;
+alter table whatsapp_campaigns add column if not exists product jsonb;
+alter table whatsapp_campaigns add column if not exists delivered_count integer not null default 0;
+alter table whatsapp_campaigns add column if not exists read_count integer not null default 0;
+alter table whatsapp_campaigns add column if not exists draft_group_ids jsonb not null default '[]'::jsonb;
+alter table whatsapp_campaigns drop constraint if exists whatsapp_campaigns_status_check;
+alter table whatsapp_campaigns add constraint whatsapp_campaigns_status_check
+  check (status in ('draft','queued','running','completed','partial','failed','cancelled'));
+alter table whatsapp_send_jobs add column if not exists delivered_at timestamptz;
+alter table whatsapp_send_jobs add column if not exists read_count integer not null default 0;
+create index if not exists idx_whatsapp_jobs_message on whatsapp_send_jobs(instance_id, message_id);
+create table if not exists whatsapp_message_reads (
+  job_id uuid not null references whatsapp_send_jobs(id) on delete cascade,
+  reader text not null,
+  read_at timestamptz not null default now(),
+  primary key (job_id, reader)
+);
+alter table whatsapp_groups add column if not exists archived boolean not null default false;
+alter table whatsapp_groups add column if not exists description text not null default '';
+alter table whatsapp_groups add column if not exists group_created_at timestamptz;
+alter table whatsapp_groups add column if not exists last_message_at timestamptz;
+create table if not exists whatsapp_templates (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null,
+  message text not null default '',
+  link text,
+  media_type text not null default 'text',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists idx_whatsapp_templates_user on whatsapp_templates(user_id, updated_at desc);
+alter table whatsapp_message_reads enable row level security;
+alter table whatsapp_templates enable row level security;
 
 notify pgrst, 'reload schema';

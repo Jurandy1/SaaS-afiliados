@@ -98,6 +98,19 @@ const {
   listGroups: listWhatsAppGroups,
   createCampaign: createWhatsAppCampaign,
   listCampaigns: listWhatsAppCampaigns,
+  getCampaign: getWhatsAppCampaign,
+  cancelCampaign: cancelWhatsAppCampaign,
+  deleteCampaign: deleteWhatsAppCampaign,
+  renameGroup: renameWhatsAppGroup,
+  setGroupDescription: setWhatsAppGroupDescription,
+  groupInviteLink: whatsAppGroupInviteLink,
+  leaveGroup: leaveWhatsAppGroup,
+  archiveGroup: archiveWhatsAppGroup,
+  createGroup: createWhatsAppGroup,
+  listTemplates: listWhatsAppTemplates,
+  saveTemplate: saveWhatsAppTemplate,
+  deleteTemplate: deleteWhatsAppTemplate,
+  listEvents: listWhatsAppEvents,
   startWhatsAppWorker,
   handleWebhook: handleWhatsAppWebhook,
 } = require("./whatsapp");
@@ -648,6 +661,50 @@ async function requestHandler(req, res) {
             if (pathname === "/api/whatsapp/campaigns" && req.method === "POST") {
               const body = await readBody(req);
               sendJson(res, 200, { success: true, ...(await createWhatsAppCampaign(body)) });
+              return;
+            }
+            const campaignMatch = pathname.match(/^\/api\/whatsapp\/campaigns\/([0-9a-f-]{36})(?:\/(cancel))?$/i);
+            if (campaignMatch) {
+              const [, id, action] = campaignMatch;
+              if (!action && req.method === "GET") return sendJson(res, 200, { success: true, ...(await getWhatsAppCampaign(id)) });
+              if (!action && req.method === "DELETE") return sendJson(res, 200, { success: true, ...(await deleteWhatsAppCampaign(id)) });
+              if (action === "cancel" && req.method === "POST") return sendJson(res, 200, { success: true, ...(await cancelWhatsAppCampaign(id)) });
+            }
+            if (pathname === "/api/whatsapp/groups" && req.method === "POST") {
+              const body = await readBody(req);
+              sendJson(res, 200, { success: true, ...(await createWhatsAppGroup(body)) });
+              return;
+            }
+            const groupMatch = pathname.match(/^\/api\/whatsapp\/groups\/([0-9a-f-]{36})\/(name|description|invite|leave|archive)$/i);
+            if (groupMatch) {
+              const [, id, action] = groupMatch;
+              if (action === "invite" && req.method === "GET") return sendJson(res, 200, { success: true, ...(await whatsAppGroupInviteLink(id)) });
+              if (req.method === "POST") {
+                const body = await readBody(req);
+                const result = action === "name" ? await renameWhatsAppGroup(id, body.name)
+                  : action === "description" ? await setWhatsAppGroupDescription(id, body.description)
+                    : action === "leave" ? await leaveWhatsAppGroup(id)
+                      : action === "archive" ? await archiveWhatsAppGroup(id, body.archived !== false)
+                        : null;
+                if (result) return sendJson(res, 200, { success: true, ...result });
+              }
+            }
+            if (pathname === "/api/whatsapp/templates" && req.method === "GET") {
+              sendJson(res, 200, { success: true, templates: await listWhatsAppTemplates() });
+              return;
+            }
+            if (pathname === "/api/whatsapp/templates" && req.method === "POST") {
+              const body = await readBody(req);
+              sendJson(res, 200, { success: true, ...(await saveWhatsAppTemplate(body)) });
+              return;
+            }
+            const templateMatch = pathname.match(/^\/api\/whatsapp\/templates\/([0-9a-f-]{36})$/i);
+            if (templateMatch && req.method === "DELETE") {
+              sendJson(res, 200, { success: true, ...(await deleteWhatsAppTemplate(templateMatch[1])) });
+              return;
+            }
+            if (pathname === "/api/whatsapp/events" && req.method === "GET") {
+              sendJson(res, 200, { success: true, events: await listWhatsAppEvents(url.searchParams.get("limit")) });
               return;
             }
             sendJson(res, 404, { success: false, error: "Rota WhatsApp não encontrada" });
