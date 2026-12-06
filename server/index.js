@@ -111,6 +111,12 @@ const {
   saveTemplate: saveWhatsAppTemplate,
   deleteTemplate: deleteWhatsAppTemplate,
   listEvents: listWhatsAppEvents,
+  listConversations: listWhatsAppConversations,
+  getConversation: getWhatsAppConversation,
+  sendConversationMessage: sendWhatsAppConversationMessage,
+  listAutomations: listWhatsAppAutomations,
+  saveAutomation: saveWhatsAppAutomation,
+  deleteAutomation: deleteWhatsAppAutomation,
   startWhatsAppWorker,
   handleWebhook: handleWhatsAppWebhook,
 } = require("./whatsapp");
@@ -701,6 +707,31 @@ async function requestHandler(req, res) {
             const templateMatch = pathname.match(/^\/api\/whatsapp\/templates\/([0-9a-f-]{36})$/i);
             if (templateMatch && req.method === "DELETE") {
               sendJson(res, 200, { success: true, ...(await deleteWhatsAppTemplate(templateMatch[1])) });
+              return;
+            }
+            if (pathname === "/api/whatsapp/conversations" && req.method === "GET") {
+              const chat = url.searchParams.get("chat");
+              if (chat) sendJson(res, 200, { success: true, conversation: await getWhatsAppConversation(chat) });
+              else sendJson(res, 200, { success: true, conversations: await listWhatsAppConversations() });
+              return;
+            }
+            if (pathname === "/api/whatsapp/conversations/send" && req.method === "POST") {
+              const body = await readBody(req);
+              sendJson(res, 200, { success: true, conversation: await sendWhatsAppConversationMessage(body) });
+              return;
+            }
+            if (pathname === "/api/whatsapp/automations" && req.method === "GET") {
+              sendJson(res, 200, { success: true, automations: await listWhatsAppAutomations() });
+              return;
+            }
+            if (pathname === "/api/whatsapp/automations" && req.method === "POST") {
+              const body = await readBody(req);
+              sendJson(res, 200, { success: true, ...(await saveWhatsAppAutomation(body)) });
+              return;
+            }
+            const automationMatch = pathname.match(/^\/api\/whatsapp\/automations\/([0-9a-f-]{36})$/i);
+            if (automationMatch && req.method === "DELETE") {
+              sendJson(res, 200, { success: true, ...(await deleteWhatsAppAutomation(automationMatch[1])) });
               return;
             }
             if (pathname === "/api/whatsapp/events" && req.method === "GET") {

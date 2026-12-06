@@ -128,7 +128,8 @@ function publicInstance(row) {
     jid: row.jid || "",
     status: row.status || "pending",
     connected: row.status === "connected",
-    needsQr: row.status === "logged_out",
+    // Só pede QR "com alerta" quando o WhatsApp deslogou sozinho (não quando o afiliado desconectou).
+    needsQr: row.status === "logged_out" && Boolean(row.last_error),
     lastConnectedAt: row.last_connected_at,
     lastError: row.last_error || "",
     createdAt: row.created_at,
@@ -197,16 +198,31 @@ async function ensureInstanceHmac(row) {
   configuredHmacInstances.add(row.id);
 }
 
-async function connectInstance() {
-  const userId = requireUserId();
-  const row = await ensureInstance(userId);
-  const token = decryptToken(row.token_encrypted);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// "already connected" não é erro: o cliente já está de pé no WuzAPI (aguardando QR ou logado).
+function isAlreadyConnected(err) {
+  return /already connected/i.test(String(err?.message || ""));
+}
+
+async function startSession(token) {
   try {
     await wuzapiRequest("/session/connect", {
       method: "POST",
       token,
       body: { Subscribe: SUBSCRIBED_EVENTS, Immediate: true },
     });
+  } catch (err) {
+    if (!isAlreadyConnected(err)) throw err;
+  }
+}
+
+async function connectInstance() {
+  const userId = requireUserId();
+  const row = await ensureInstance(userId);
+  const token = decryptToken(row.token_encrypted);
+  try {
+    await startSession(token);
     await getSupabase().from("whatsapp_instances").update({
       status: "pairing",
       last_error: null,
@@ -272,20 +288,67 @@ async function getInstanceStatus() {
 async function getQrCode() {
   const userId = requireUserId();
   const row = await ensureInstance(userId);
-  const result = await wuzapiRequest("/session/qr", { token: decryptToken(row.token_encrypted) });
-  const qrCode = result?.data?.QRCode || result?.data?.qrcode || result?.QRCode || result?.qrcode;
-  if (!qrCode) throw new Error("QR Code ainda não está disponível. Aguarde alguns segundos e tente novamente.");
-  return { qrCode };
+  const token = decryptToken(row.token_encrypted);
+  // O WuzAPI leva alguns segundos para gerar o QR depois do /session/connect e responde
+  // vazio até lá. Espera aqui (até ~12s) em vez de jogar o erro para o afiliado.
+  let restarted = false;
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    let result;
+    try {
+      result = await wuzapiRequest("/session/qr", { token });
+    } catch (err) {
+      const msg = String(err?.message || "");
+      if (/already logged in/i.test(msg)) return { qrCode: null, loggedIn: true };
+      // Sem cliente ativo (ex.: depois de desconectar): sobe a sessão de novo e tenta outra vez.
+      if (!restarted && /not connected|no session/i.test(msg)) {
+        restarted = true;
+        await startSession(token);
+        await sleep(1000);
+        continue;
+      }
+      throw err;
+    }
+    const qrCode = result?.data?.QRCode || result?.data?.qrcode || result?.QRCode || result?.qrcode;
+    if (qrCode) return { qrCode };
+    await sleep(1000);
+  }
+  throw new Error("O WhatsApp ainda não gerou o QR Code. Clique em Atualizar QR em alguns segundos.");
+}
+
+// Desloga de verdade o número salvo no WuzAPI. Se a sessão já tinha caído, o logout falha
+// ("could not perform logout") e o login continua salvo: no próximo Conectar o WuzAPI
+// religaria o número antigo sozinho e o afiliado não conseguiria ler o QR de outro número.
+// Por isso sobe a sessão, espera ela logar e só então desloga.
+async function logoutSession(token) {
+  const logout = () => wuzapiRequest("/session/logout", { method: "POST", token });
+  try {
+    await logout();
+    return;
+  } catch (err) {
+    if (err.code === "WUZAPI_UNAVAILABLE" || err.code === "WUZAPI_AUTH_ERROR") throw err;
+  }
+  await startSession(token).catch(() => {});
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    await sleep(800);
+    const remote = await wuzapiRequest("/session/status", { token }).catch(() => null);
+    const fields = statusFields(remote);
+    if (fields.connected && fields.loggedIn) {
+      await logout().catch(() => {});
+      return;
+    }
+    // Conectado mas sem login depois de alguns segundos: não havia sessão salva.
+    if (fields.connected && attempt >= 3) break;
+  }
+  await wuzapiRequest("/session/disconnect", { method: "POST", token }).catch(() => {});
 }
 
 async function disconnectInstance() {
   const userId = requireUserId();
   const row = await getInstanceRow(userId);
   if (!row) return { instance: null };
-  await wuzapiRequest("/session/logout", { method: "POST", token: decryptToken(row.token_encrypted) }).catch((err) => {
-    if (err.status !== 409) throw err;
-  });
-  const updates = { status: "disconnected", jid: null, phone: null, updated_at: new Date().toISOString() };
+  await logoutSession(decryptToken(row.token_encrypted));
+  // logged_out: a próxima conexão precisa de QR novo (o número anterior foi deslogado).
+  const updates = { status: "logged_out", jid: null, phone: null, last_error: null, updated_at: new Date().toISOString() };
   await getSupabase().from("whatsapp_instances").update(updates).eq("id", row.id).eq("user_id", userId);
   return { instance: publicInstance({ ...row, ...updates }) };
 }
@@ -591,6 +654,251 @@ async function createGroup(input = {}) {
   if (!participants.length) throw new Error("Informe ao menos um número de participante (com DDI e DDD)");
   await wuzapiRequest("/group/create", { method: "POST", token: decryptToken(row.token_encrypted), body: { Name: name, Participants: participants } });
   return syncGroups();
+}
+
+// ---------- Conversas (só individuais) ----------
+// Lidas dos eventos "Message" que o webhook já guarda. Grupos ficam de fora.
+function isDirectChat(chat) {
+  return /^[^@\s]+@(s\.whatsapp\.net|lid)$/.test(String(chat || ""));
+}
+
+function messageText(msg = {}) {
+  return String(
+    msg.conversation || msg.extendedTextMessage?.text || msg.imageMessage?.caption
+    || msg.videoMessage?.caption || msg.documentMessage?.caption || "",
+  ).trim();
+}
+
+function messageLabel(msg = {}) {
+  const text = messageText(msg);
+  if (text) return text;
+  if (msg.imageMessage) return "📷 Imagem";
+  if (msg.videoMessage) return "🎥 Vídeo";
+  if (msg.audioMessage) return "🎤 Áudio";
+  if (msg.documentMessage) return "📄 Documento";
+  if (msg.stickerMessage) return "Figurinha";
+  if (msg.locationMessage) return "📍 Localização";
+  if (msg.contactMessage) return "👤 Contato";
+  return "Mensagem";
+}
+
+function parseMessageEvent(row) {
+  const ev = row.payload?.event || {};
+  const info = ev.Info || {};
+  return {
+    id: String(info.ID || row.id),
+    chat: String(info.Chat || ""),
+    fromMe: Boolean(info.IsFromMe),
+    name: String(info.PushName || ""),
+    text: messageLabel(ev.Message || {}),
+    at: info.Timestamp || row.received_at,
+    auto: Boolean(row.payload?.automation),
+    alt: String((info.IsFromMe ? info.RecipientAlt : info.SenderAlt) || ""),
+  };
+}
+
+const messageTime = (m) => {
+  const t = new Date(m.at).getTime();
+  return Number.isNaN(t) ? 0 : t;
+};
+
+// Contatos com LID (123@lid) não mostram o número no chat: ele vem no SenderAlt da mensagem.
+function chatPhone(chat, alt = "") {
+  const jid = String(chat || "").endsWith("@s.whatsapp.net") ? String(chat) : String(alt || "");
+  if (!jid.endsWith("@s.whatsapp.net")) return "";
+  return jid.split("@")[0].split(":")[0].replace(/\D/g, "");
+}
+
+async function listConversations(userId = requireUserId()) {
+  const { data, error } = await getSupabase()
+    .from("whatsapp_webhook_events")
+    .select("id,payload,received_at")
+    .eq("user_id", userId)
+    .eq("event_type", "Message")
+    .order("received_at", { ascending: false })
+    .limit(1500);
+  if (error) throw new Error(error.message);
+  const chats = new Map();
+  // do mais novo para o mais antigo pela hora da própria mensagem
+  const messages = (data || []).map(parseMessageEvent).sort((a, b) => messageTime(b) - messageTime(a));
+  for (const m of messages) {
+    if (!isDirectChat(m.chat)) continue;
+    let c = chats.get(m.chat);
+    if (!c) {
+      c = { chat: m.chat, phone: chatPhone(m.chat, m.alt), name: "", last: m.text, lastFromMe: m.fromMe, lastAt: m.at, pending: 0, answered: false };
+      chats.set(m.chat, c);
+    }
+    if (!c.name && !m.fromMe && m.name) c.name = m.name;
+    if (!c.phone && m.alt) c.phone = chatPhone(m.chat, m.alt);
+    // Mensagens do contato depois da última resposta = aguardando atendimento.
+    if (m.fromMe) c.answered = true;
+    else if (!c.answered) c.pending += 1;
+  }
+  return [...chats.values()].slice(0, 150).map(({ answered, ...c }) => c);
+}
+
+async function getConversation(chat, userId = requireUserId()) {
+  chat = String(chat || "");
+  if (!isDirectChat(chat)) throw new Error("Conversa inválida: só conversas individuais");
+  const { data, error } = await getSupabase()
+    .from("whatsapp_webhook_events")
+    .select("id,payload,received_at")
+    .eq("user_id", userId)
+    .eq("event_type", "Message")
+    .eq("payload->event->Info->>Chat", chat)
+    .order("received_at", { ascending: false })
+    .limit(200);
+  if (error) throw new Error(error.message);
+  const seen = new Set();
+  const messages = (data || []).map(parseMessageEvent)
+    .filter((m) => (seen.has(m.id) ? false : seen.add(m.id)))
+    .sort((a, b) => messageTime(a) - messageTime(b));
+  return { chat, phone: chatPhone(chat, messages.find((m) => m.alt)?.alt || ""), name: messages.find((m) => !m.fromMe && m.name)?.name || "", messages };
+}
+
+// Guarda a mensagem que o Shopylitcs mandou como um evento "Message", para ela aparecer na conversa.
+async function recordOutgoingMessage(instance, chat, text, extra = {}) {
+  const id = String(extra.messageId || `sl-${crypto.randomUUID()}`);
+  await getSupabase().from("whatsapp_webhook_events").insert({
+    id: crypto.randomUUID(),
+    user_id: instance.user_id,
+    instance_id: instance.id,
+    event_type: "Message",
+    payload: {
+      source: "shopylitcs",
+      automation: extra.automation || null,
+      event: { Info: { ID: id, Chat: chat, IsFromMe: true, Timestamp: new Date().toISOString() }, Message: { conversation: text } },
+    },
+    received_at: new Date().toISOString(),
+  });
+}
+
+async function sendDirectText(instance, chat, text) {
+  const result = await wuzapiRequest("/chat/send/text", {
+    method: "POST",
+    token: decryptToken(instance.token_encrypted),
+    body: { Phone: chat, Body: text },
+  });
+  return String(result?.data?.Id || result?.data?.id || "");
+}
+
+async function sendConversationMessage(input = {}) {
+  const userId = requireUserId();
+  const chat = String(input.chat || "");
+  const text = String(input.message || "").trim().slice(0, 4000);
+  if (!isDirectChat(chat)) throw new Error("Conversa inválida: só conversas individuais");
+  if (!text) throw new Error("Escreva a mensagem");
+  const row = await getInstanceRow(userId);
+  if (!row || row.status !== "connected") throw new Error("Conecte o WhatsApp primeiro");
+  const messageId = await sendDirectText(row, chat, text);
+  await recordOutgoingMessage(row, chat, text, { messageId });
+  return getConversation(chat, userId);
+}
+
+// ---------- Automações: respostas automáticas ----------
+const AUTOMATION_MATCH = new Set(["contains", "exact", "any"]);
+
+function normalizeText(value) {
+  return String(value || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+function automationKeywords(value) {
+  return String(value || "").split(/[,;\n]/).map(normalizeText).filter(Boolean);
+}
+
+async function listAutomations(userId = requireUserId()) {
+  const { data, error } = await getSupabase()
+    .from("whatsapp_automations")
+    .select("id,name,match_type,keywords,reply,active,cooldown_hours,hits,last_hit_at,created_at,updated_at")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: true });
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+
+async function saveAutomation(input = {}) {
+  const userId = requireUserId();
+  const record = {
+    name: String(input.name || "").trim().slice(0, 120),
+    match_type: AUTOMATION_MATCH.has(String(input.matchType)) ? String(input.matchType) : "contains",
+    keywords: String(input.keywords || "").trim().slice(0, 1000),
+    reply: String(input.reply || "").trim().slice(0, 4000),
+    active: input.active !== false,
+    cooldown_hours: Math.min(168, Math.max(1, Math.round(Number(input.cooldownHours) || 24))),
+    updated_at: new Date().toISOString(),
+  };
+  // Só alternar ativo/pausado não precisa mandar o resto.
+  if (input.id && input.onlyActive) {
+    const { error } = await getSupabase().from("whatsapp_automations")
+      .update({ active: record.active, updated_at: record.updated_at }).eq("id", String(input.id)).eq("user_id", userId);
+    if (error) throw new Error(error.message);
+    return { automations: await listAutomations(userId) };
+  }
+  if (!record.name) throw new Error("Dê um nome para a automação");
+  if (!record.reply) throw new Error("Escreva a resposta automática");
+  if (record.match_type !== "any" && !automationKeywords(record.keywords).length) throw new Error("Informe ao menos uma palavra-chave");
+  if (input.id) {
+    const { error } = await getSupabase().from("whatsapp_automations").update(record).eq("id", String(input.id)).eq("user_id", userId);
+    if (error) throw new Error(error.message);
+  } else {
+    const { error } = await getSupabase().from("whatsapp_automations").insert({ id: crypto.randomUUID(), user_id: userId, ...record, created_at: record.updated_at });
+    if (error) throw new Error(error.message);
+  }
+  return { automations: await listAutomations(userId) };
+}
+
+async function deleteAutomation(id) {
+  const userId = requireUserId();
+  const { error } = await getSupabase().from("whatsapp_automations").delete().eq("id", String(id)).eq("user_id", userId);
+  if (error) throw new Error(error.message);
+  return { automations: await listAutomations(userId) };
+}
+
+function automationMatches(rule, text) {
+  if (rule.match_type === "any") return true;
+  const words = automationKeywords(rule.keywords);
+  if (rule.match_type === "exact") return words.includes(text);
+  return words.some((w) => text.includes(w));
+}
+
+// Chamado pelo webhook a cada mensagem recebida. Responde no máximo uma regra por mensagem,
+// nunca em grupos nem nas mensagens enviadas por você, e respeita o intervalo por contato.
+async function runAutomations(instance, payload) {
+  const ev = payload?.event || {};
+  const info = ev.Info || {};
+  const chat = String(info.Chat || "");
+  if (!isDirectChat(chat) || info.IsFromMe) return;
+  const supabase = getSupabase();
+  const { data: rules } = await supabase.from("whatsapp_automations")
+    .select("id,match_type,keywords,reply,cooldown_hours,hits")
+    .eq("user_id", instance.user_id).eq("active", true)
+    .order("created_at", { ascending: true });
+  if (!rules?.length) return;
+  const text = normalizeText(messageText(ev.Message || {}));
+  // Palavras-chave primeiro; "qualquer mensagem" fica como resposta padrão.
+  const ordered = [...rules.filter((r) => r.match_type !== "any"), ...rules.filter((r) => r.match_type === "any")];
+  const rule = ordered.find((r) => (r.match_type === "any" || text) && automationMatches(r, text));
+  if (!rule) return;
+  const { data: hit } = await supabase.from("whatsapp_automation_hits")
+    .select("last_at").eq("automation_id", rule.id).eq("chat", chat).maybeSingle();
+  const cooldownMs = Number(rule.cooldown_hours || 24) * 3_600_000;
+  if (hit?.last_at && Date.now() - new Date(hit.last_at).getTime() < cooldownMs) return;
+  const { data: row } = await supabase.from("whatsapp_instances").select("*").eq("id", instance.id).maybeSingle();
+  if (!row || row.status !== "connected") return;
+  const now = new Date().toISOString();
+  // Marca antes de enviar: dois eventos iguais chegando juntos não geram resposta dupla.
+  await supabase.from("whatsapp_automation_hits").upsert({ automation_id: rule.id, chat, last_at: now }, { onConflict: "automation_id,chat" });
+  let messageId;
+  try {
+    messageId = await sendDirectText(row, chat, rule.reply);
+  } catch (err) {
+    // Não enviou: devolve o intervalo, para a próxima mensagem do contato ainda ter resposta.
+    if (hit?.last_at) await supabase.from("whatsapp_automation_hits").update({ last_at: hit.last_at }).eq("automation_id", rule.id).eq("chat", chat);
+    else await supabase.from("whatsapp_automation_hits").delete().eq("automation_id", rule.id).eq("chat", chat);
+    throw err;
+  }
+  await recordOutgoingMessage(row, chat, rule.reply, { messageId, automation: rule.id });
+  await supabase.from("whatsapp_automations").update({ hits: Number(rule.hits || 0) + 1, last_hit_at: now }).eq("id", rule.id);
 }
 
 // ---------- Modelos de mensagem ----------
@@ -918,6 +1226,13 @@ async function handleWebhook(rawBody, headers = {}) {
     const result = await getSupabase().from("whatsapp_instances").select("id,user_id").eq("token_hash", hash).maybeSingle();
     instance = result.data || null;
   }
+  // O WuzAPI real não manda o token no corpo, só o userID e o instanceName. Como o corpo já
+  // passou pela assinatura HMAC acima, dá para confiar no userID para achar a instância.
+  const remoteUserId = String(payload.userID ?? payload.userId ?? "").trim();
+  if (!instance && remoteUserId) {
+    const result = await getSupabase().from("whatsapp_instances").select("id,user_id").eq("wuzapi_user_id", remoteUserId).maybeSingle();
+    instance = result.data || null;
+  }
   const eventType = String(payload.type || payload.event?.Type || payload.event?.type || "unknown").slice(0, 120);
   await getSupabase().from("whatsapp_webhook_events").insert({
     id: crypto.randomUUID(),
@@ -927,6 +1242,10 @@ async function handleWebhook(rawBody, headers = {}) {
     payload,
     received_at: new Date().toISOString(),
   });
+  if (instance) {
+    await getSupabase().from("whatsapp_instances").update({ last_event_at: new Date().toISOString() })
+      .eq("id", instance.id).then(() => {}, () => {});
+  }
   if (instance) await applyConnectionEvent(instance.id, eventType, payload).catch((err) => {
     console.warn("[whatsapp webhook status]", err.message || err);
   });
@@ -934,6 +1253,9 @@ async function handleWebhook(rawBody, headers = {}) {
     console.warn("[whatsapp webhook receipt]", err.message || err);
   });
   if (instance && eventType === "Message") {
+    await runAutomations(instance, payload).catch((err) => {
+      console.warn("[whatsapp automação]", err.message || err);
+    });
     const chat = String(payload.event?.Info?.Chat || "");
     if (chat.endsWith("@g.us")) {
       await getSupabase().from("whatsapp_groups").update({ last_message_at: new Date().toISOString() })
@@ -944,6 +1266,12 @@ async function handleWebhook(rawBody, headers = {}) {
 }
 
 module.exports = {
+  listConversations,
+  getConversation,
+  sendConversationMessage,
+  listAutomations,
+  saveAutomation,
+  deleteAutomation,
   connectInstance,
   getInstanceStatus,
   getQrCode,
@@ -967,5 +1295,5 @@ module.exports = {
   listEvents,
   startWhatsAppWorker,
   handleWebhook,
-  _test: { connectionUpdate },
+  _test: { connectionUpdate, runAutomations },
 };

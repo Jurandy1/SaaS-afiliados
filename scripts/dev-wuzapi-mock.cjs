@@ -55,7 +55,8 @@ function readBody(req) {
 }
 
 async function fireWebhook(user, type, event = {}, extra = {}) {
-  const body = JSON.stringify({ type, event, token: user.token, ...extra });
+  // Mesmo formato do WuzAPI real: identifica pela ID do usuário, sem o token no corpo.
+  const body = JSON.stringify({ type, event, userID: String(user.id), instanceName: user.name, ...extra });
   const signature = crypto.createHmac("sha256", HMAC).update(body).digest("hex");
   try {
     const r = await fetch(process.env.WUZAPI_WEBHOOK_URL, {
@@ -151,8 +152,11 @@ const server = http.createServer(async (req, res) => {
   }
   if (p === "/session/connect" && req.method === "POST") {
     const body = await readBody(req);
+    // Como o WuzAPI real: com o cliente já ativo, responde "already connected".
+    if (u.connected) return json(res, 500, { success: false, error: "already connected" });
     u.events = (body.Subscribe || []).join(",");
     u.connected = true;
+    u.qrReadyAt = Date.now() + 2500; // o QR leva alguns segundos para ficar pronto
     note(`${u.name}: /session/connect (eventos: ${u.events})`);
     if (u.jid) {
       // Sessão salva: reconecta sem QR, como o WuzAPI real.
@@ -164,12 +168,19 @@ const server = http.createServer(async (req, res) => {
     return json(res, 200, { success: true, data: { Connected: u.connected, LoggedIn: u.loggedIn, Jid: u.jid } });
   }
   if (p === "/session/qr") {
+    if (!u.connected) return json(res, 500, { success: false, error: "not connected" });
     if (u.loggedIn) return json(res, 500, { success: false, error: "already logged in" });
+    if (Date.now() < (u.qrReadyAt || 0)) return json(res, 200, { success: true, data: { QRCode: "" } });
     return json(res, 200, { success: true, data: { QRCode: qrSvg() } });
   }
   if (p === "/session/logout" && req.method === "POST") {
-    if (!u.jid) return json(res, 409, { success: false, error: "no session" });
-    await ACTIONS.logout(u);
+    if (u.connected && u.loggedIn) { u.connected = false; u.loggedIn = false; u.jid = ""; note(`${u.name}: logout`); return json(res, 200, { success: true }); }
+    if (u.connected) { u.connected = false; note(`${u.name}: logout sem login (só desconectou)`); return json(res, 200, { success: true }); }
+    return json(res, 500, { success: false, error: "could not perform logout" });
+  }
+  if (p === "/session/disconnect" && req.method === "POST") {
+    if (!u.connected) return json(res, 500, { success: false, error: "cannot disconnect" });
+    u.connected = false; u.loggedIn = false;
     return json(res, 200, { success: true });
   }
   if (p === "/group/list") {

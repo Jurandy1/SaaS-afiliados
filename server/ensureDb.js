@@ -230,6 +230,40 @@ create index if not exists idx_whatsapp_templates_user on whatsapp_templates(use
 alter table whatsapp_message_reads enable row level security;
 alter table whatsapp_templates enable row level security;
 
+-- Respostas automáticas (só conversas individuais) e controle de frequência por contato.
+create table if not exists whatsapp_automations (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null,
+  match_type text not null default 'contains' check (match_type in ('contains','exact','any')),
+  keywords text not null default '',
+  reply text not null default '',
+  active boolean not null default true,
+  cooldown_hours integer not null default 24,
+  hits integer not null default 0,
+  last_hit_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists idx_whatsapp_automations_user on whatsapp_automations(user_id, active);
+create table if not exists whatsapp_automation_hits (
+  automation_id uuid not null references whatsapp_automations(id) on delete cascade,
+  chat text not null,
+  last_at timestamptz not null default now(),
+  primary key (automation_id, chat)
+);
+create index if not exists idx_whatsapp_events_user_type on whatsapp_webhook_events(user_id, event_type, received_at desc);
+alter table whatsapp_automations enable row level security;
+alter table whatsapp_automation_hits enable row level security;
+
+-- O WuzAPI real manda userID (não o token) no webhook: liga ao dono os eventos que ficaram sem usuário.
+update whatsapp_webhook_events e
+   set user_id = i.user_id, instance_id = i.id
+  from whatsapp_instances i
+ where e.user_id is null
+   and e.payload ? 'userID'
+   and e.payload->>'userID' = i.wuzapi_user_id::text;
+
 -- Emissão fiscal NFS-e por usuário. O backend usa a service role; RLS bloqueia
 -- acesso direto pelo navegador e todas as consultas também filtram user_id.
 create table if not exists fiscal_profiles (
