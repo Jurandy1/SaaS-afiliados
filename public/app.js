@@ -6202,19 +6202,35 @@
     try {
       const result = await api("/api/whatsapp/events?limit=100", { dedupeKey: "wa-events" });
       state.whatsapp.events = result.events || [];
+      state.whatsapp.eventsPage = 1;
     } catch (err) {
       if (tbody) tbody.innerHTML = `<tr><td colspan="3"><div class="wa-empty">${escapeHtml(err.message)}</div></td></tr>`;
       return;
     }
     renderWhatsAppSettings();
+    renderWhatsAppEvents();
+  }
+
+  const WA_EVENTS_PAGE_SIZE = 5;
+  function renderWhatsAppEvents() {
+    const tbody = $("#wa-events-tbody");
     if (!tbody) return;
+    const all = state.whatsapp.events || [];
+    const pages = Math.max(1, Math.ceil(all.length / WA_EVENTS_PAGE_SIZE));
+    const page = Math.min(Math.max(1, state.whatsapp.eventsPage || 1), pages);
+    state.whatsapp.eventsPage = page;
+    const start = (page - 1) * WA_EVENTS_PAGE_SIZE;
+    const slice = all.slice(start, start + WA_EVENTS_PAGE_SIZE);
+    const info = $("#wa-events-info");
+    if (info) info.textContent = slice.length ? `Exibindo ${start + 1} a ${start + slice.length} de ${fmtNum(all.length)} avisos` : "Exibindo 0 avisos";
+    waRenderPager("#wa-events-pager", page, pages, (p) => { state.whatsapp.eventsPage = p; renderWhatsAppEvents(); });
     const labels = {
       Message: "Mensagem", ReadReceipt: "Confirmação", Connected: "Conectado", PairSuccess: "Pareado",
       Disconnected: "Desconectado", LoggedOut: "Deslogado", ConnectFailure: "Falha de conexão",
       StreamReplaced: "Sessão substituída", TemporaryBan: "Bloqueio temporário",
       KeepAliveTimeout: "Sem resposta", KeepAliveRestored: "Conexão restaurada",
     };
-    tbody.innerHTML = state.whatsapp.events.length ? state.whatsapp.events.map((e) => `<tr>
+    tbody.innerHTML = slice.length ? slice.map((e) => `<tr>
       <td class="muted">${escapeHtml(waFmtDate(e.receivedAt))}</td>
       <td><span class="wa-badge ${/Disconnected|LoggedOut|Failure|Ban|Timeout|Replaced/.test(e.type) ? "is-failed" : e.type === "ReadReceipt" ? "is-running" : "is-completed"}">${escapeHtml(labels[e.type] || e.type)}</span></td>
       <td>${escapeHtml(e.summary || "—")}</td></tr>`).join("")

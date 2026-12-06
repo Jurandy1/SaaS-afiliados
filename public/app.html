@@ -18,7 +18,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="/tailwind.css" />
-  <link rel="stylesheet" href="/gemini-app.css?v=wa-8" />
+  <link rel="stylesheet" href="/gemini-app.css?v=wa-9" />
   <link rel="stylesheet" href="/fiscal.css?v=3" />
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen antialiased selection:bg-brand-500 selection:text-white font-sans transition-colors duration-200">
@@ -911,6 +911,12 @@
                     <thead><tr><th>Recebido em</th><th>Evento</th><th>Detalhe</th></tr></thead>
                     <tbody id="wa-events-tbody"></tbody>
                   </table>
+                </div>
+                <div class="wa-pager">
+                  <span id="wa-events-info">Exibindo 0 avisos</span>
+                  <div class="wa-pager-right">
+                    <div class="wa-pager-nav" id="wa-events-pager"></div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1883,6 +1889,6 @@
   </div>
 
   <script src="/fiscal.js?v=4"></script>
-  <script src="/app.js?v=wa-8"></script>
+  <script src="/app.js?v=wa-9"></script>
 </body>
 </html>
