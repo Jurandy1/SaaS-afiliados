@@ -1343,6 +1343,11 @@
 
   function setView(navKey) {
     if (navKey === "supercomissoes") navKey = "produtos";
+    if (navKey === "automatico") {
+      setView("whatsapp");
+      setWhatsAppTab("automatico");
+      return;
+    }
     let view = navKey === "integracoes" ? "config" : navKey;
     if (["divulgador", "achadinhos"].includes(navKey)) view = "catalogo";
     if (view === "subids") view = "dashboard";
@@ -6459,6 +6464,7 @@
   // ---------- Navegação ----------
   const WA_TAB_LABELS = {
     campanhas: "Campanhas",
+    automatico: "Disparo automático",
     grupos: "Grupos",
     modelos: "Modelos",
     conversas: "Conversas",
@@ -6495,6 +6501,8 @@
       tabsBox.scrollTo({ left: Math.max(0, left - (tabsBox.clientWidth - activeTab.offsetWidth) / 2), behavior: "smooth" });
     }
     Object.keys(WA_TAB_LABELS).forEach((p) => $(`#wa-panel-${p}`)?.classList.toggle("hidden", p !== tab));
+    $$(".nav-sub-item[data-wa-jump]").forEach((b) => b.classList.toggle("active", b.dataset.waJump === tab));
+    if (tab === "automatico") loadAutoPostView();
     if (tab === "campanhas") renderWhatsAppHistory();
     if (tab === "grupos") renderWhatsAppGroupManager();
     if (tab === "modelos") loadWhatsAppTemplates();
@@ -8141,6 +8149,11 @@
     $("#btn-wa-reset")?.addEventListener("click", resetWhatsAppUi);
     $("#btn-wa-sync-groups")?.addEventListener("click", syncWhatsAppGroups);
     $$(".wa-tab[data-wa-tab]").forEach((b) => b.addEventListener("click", () => setWhatsAppTab(b.dataset.waTab)));
+    // Submenu do WhatsApp no menu lateral: abre a tela e a aba escolhida.
+    $$(".nav-sub-item[data-wa-jump]").forEach((b) => b.addEventListener("click", () => {
+      setView("whatsapp");
+      setWhatsAppTab(b.dataset.waJump);
+    }));
     $$("[data-wa-new]").forEach((b) => b.addEventListener("click", () => openWhatsAppEditor()));
     $$("[data-wa-conn-open]").forEach((b) => b.addEventListener("click", waOpenConnModal));
     $$("[data-wa-conn-close]").forEach((b) => b.addEventListener("click", waCloseConnModal));
