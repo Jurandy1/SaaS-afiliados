@@ -15,7 +15,15 @@ Extensão Chrome Manifest V3 integrada ao SaaS.
 2. Ative **Modo do desenvolvedor**.
 3. Clique em **Carregar sem compactação**.
 4. Selecione esta pasta `extension/`.
-5. Abra a extensão, cole o token e navegue até uma página de produto.
+5. Abra a extensão e clique em **Entrar com o Shopylitcs**. Se você já estiver logado em
+   `www.shoplytics.com.br` neste navegador, ela conecta sozinha (o `site-bridge.js` lê a
+   sessão do painel e o `background.js` troca por um token próprio da extensão).
+   Ainda dá para colar um token manualmente em "Prefiro colar um token".
+6. Navegue até uma página de produto.
+
+Ao clicar em **Sair** no painel, a reconexão automática fica desligada até você clicar de
+novo em "Entrar com o Shopylitcs". Gerar um token novo revoga o anterior: a extensão em
+outro navegador reconecta sozinha quando você abrir o Shopylitcs nele.
 
 ## Lojas
 

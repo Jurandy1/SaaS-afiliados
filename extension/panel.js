@@ -2,6 +2,8 @@
 
 const API_ROOT = "https://www.shoplytics.com.br/api";
 const TOKEN_KEY = "shopylitcs_extension_token";
+const AUTO_OFF_KEY = "shopylitcs_auto_connect_off";
+const SITE_APP_URL = "https://www.shoplytics.com.br/app";
 const $ = (selector) => document.querySelector(selector);
 
 let sessionToken = "";
@@ -201,6 +203,7 @@ async function login() {
   try {
     await api("/extension/session");
     await chrome.storage.local.set({ [TOKEN_KEY]: token });
+    await chrome.storage.local.remove(AUTO_OFF_KEY);
     show("#app-view");
     await Promise.all([loadAccountData(), capture()]);
   } catch (error) {
@@ -211,10 +214,12 @@ async function login() {
   }
 }
 
-async function logout() {
+async function logout({ manual = false } = {}) {
   sessionToken = "";
   currentProduct = null;
   await chrome.storage.local.remove(TOKEN_KEY);
+  // "Sair" de propósito: não reconecta sozinho pelo site até clicar em "Entrar com o Shopylitcs".
+  if (manual) await chrome.storage.local.set({ [AUTO_OFF_KEY]: true });
   $("#token").value = "";
   show("#login-view");
 }
@@ -251,10 +256,45 @@ async function submitProduct(event) {
   }
 }
 
+async function startSession(token) {
+  sessionToken = token;
+  await api("/extension/session");
+  show("#app-view");
+  await Promise.all([loadAccountData(), capture()]);
+}
+
+async function loginWithSite() {
+  await chrome.storage.local.remove(AUTO_OFF_KEY);
+  status("#login-status", "Abrindo o Shopylitcs… Se já estiver logado, a extensão conecta em instantes.");
+  const tabs = await chrome.tabs.query({ url: "https://www.shoplytics.com.br/*" });
+  if (tabs[0]?.id) {
+    await chrome.tabs.update(tabs[0].id, { active: true });
+    // Recarrega para o site avisar a extensão de novo.
+    await chrome.tabs.reload(tabs[0].id);
+  } else {
+    await chrome.tabs.create({ url: SITE_APP_URL });
+  }
+}
+
+// O token chega pelo background quando o usuário está logado no site.
+chrome.storage.onChanged.addListener(async (changes, area) => {
+  if (area !== "local" || !changes[TOKEN_KEY]) return;
+  const token = changes[TOKEN_KEY].newValue;
+  if (!token || token === sessionToken) return;
+  try {
+    await startSession(token);
+    status("#login-status", "");
+  } catch (error) {
+    sessionToken = "";
+    status("#login-status", error.message, "error");
+  }
+});
+
 document.addEventListener("DOMContentLoaded", async () => {
   $("#login").addEventListener("click", login);
+  $("#login-site").addEventListener("click", loginWithSite);
   $("#token").addEventListener("keydown", (event) => { if (event.key === "Enter") login(); });
-  $("#logout").addEventListener("click", logout);
+  $("#logout").addEventListener("click", () => logout({ manual: true }));
   $("#retry").addEventListener("click", capture);
   $("#generate-link").addEventListener("click", generateAffiliate);
   $("#product-form").addEventListener("submit", submitProduct);
@@ -268,9 +308,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   sessionToken = stored[TOKEN_KEY] || "";
   if (!sessionToken) return show("#login-view");
   try {
-    await api("/extension/session");
-    show("#app-view");
-    await Promise.all([loadAccountData(), capture()]);
+    await startSession(sessionToken);
   } catch (_) {
     await logout();
     status("#login-status", "A sessão da extensão expirou ou foi revogada.", "error");
