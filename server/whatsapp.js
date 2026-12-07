@@ -1257,6 +1257,35 @@ async function applyReceipt(instanceId, payload = {}) {
   }
 }
 
+// Baixa a imagem da mensagem pelo WuzAPI (vem criptografada do WhatsApp).
+async function downloadMessageImage(instanceId, image) {
+  const { data: row } = await getSupabase().from("whatsapp_instances").select("token_encrypted").eq("id", instanceId).maybeSingle();
+  if (!row?.token_encrypted) throw new Error("Instância sem token");
+  const result = await wuzapiRequest("/chat/downloadimage", {
+    method: "POST",
+    token: decryptToken(row.token_encrypted),
+    body: {
+      Url: image.URL || image.url,
+      DirectPath: image.directPath,
+      MediaKey: image.mediaKey,
+      Mimetype: image.mimetype,
+      FileEncSHA256: image.fileEncSHA256,
+      FileSHA256: image.fileSHA256,
+      FileLength: Number(image.fileLength || 0),
+    },
+  });
+  const data = result?.data?.Data || result?.data?.data || result?.Data || "";
+  if (!String(data).startsWith("data:")) throw new Error("Imagem não retornada pelo WhatsApp");
+  return data;
+}
+
+function ingestCatalogFromWebhook(instance, payload) {
+  const { ingestCatalogMessage } = require("./catalogIngest");
+  ingestCatalogMessage(instance, payload, { downloadImage: (image) => downloadMessageImage(instance.id, image) })
+    .then((result) => { if (result?.saved) console.log("[catálogo] oferta salva:", result.store, String(result.title).slice(0, 60)); })
+    .catch((err) => console.warn("[catálogo]", err.message || err));
+}
+
 async function handleWebhook(rawBody, headers = {}) {
   if (!verifyWebhookSignature(rawBody, headers["x-hmac-signature"])) {
     const err = new Error("Assinatura do webhook inválida");
@@ -1298,6 +1327,10 @@ async function handleWebhook(rawBody, headers = {}) {
     console.warn("[whatsapp webhook receipt]", err.message || err);
   });
   if (instance && eventType === "Message") {
+    // Grupos marcados pelo admin alimentam o catálogo global (não trava o webhook).
+    if (String(payload.event?.Info?.Chat || "").endsWith("@g.us")) {
+      ingestCatalogFromWebhook(instance, payload);
+    }
     await runAutomations(instance, payload).catch((err) => {
       console.warn("[whatsapp automação]", err.message || err);
     });

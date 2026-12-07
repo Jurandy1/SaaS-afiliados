@@ -1769,4 +1769,6 @@ module.exports = {
   generateAffiliateShortLink,
   parseShopeeUrl,
   radarSupercomissoes,
+  queryProductOffer,
+  normalizeShopeeProduct,
 };

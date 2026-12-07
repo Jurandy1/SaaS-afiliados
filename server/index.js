@@ -97,7 +97,7 @@ const {
   getExtensionData,
   saveExtensionProduct,
 } = require("./extension");
-const { listCatalogOffers } = require("./catalog");
+const { listCatalogOffers, catalogAffiliateLink, listCatalogSources, saveCatalogSource } = require("./catalog");
 const { listStores, saveStore, clearStore } = require("./affiliateStores");
 const {
   connectInstance: connectWhatsApp,
@@ -646,6 +646,31 @@ async function requestHandler(req, res) {
             });
           } catch (err) {
             sendJson(res, 400, { success: false, error: err.message || String(err), code: err.code || "CATALOG_ERROR" });
+          }
+          return;
+        }
+
+        const catalogLinkMatch = pathname.match(/^\/api\/catalog\/offers\/([0-9a-f-]{36})\/link$/i);
+        if (catalogLinkMatch && req.method === "POST") {
+          try {
+            await requireApprovedUser();
+            sendJson(res, 200, { success: true, ...(await catalogAffiliateLink(catalogLinkMatch[1])) });
+          } catch (err) {
+            sendJson(res, 400, { success: false, error: err.message || String(err), code: err.code || "CATALOG_LINK_ERROR" });
+          }
+          return;
+        }
+
+        if (pathname === "/api/admin/catalog-sources" && (req.method === "GET" || req.method === "POST")) {
+          try {
+            await requireAdmin();
+            if (req.method === "GET") {
+              sendJson(res, 200, { success: true, ...(await listCatalogSources()) });
+            } else {
+              sendJson(res, 200, { success: true, ...(await saveCatalogSource(await readBody(req))) });
+            }
+          } catch (err) {
+            sendJson(res, 400, { success: false, error: err.message || String(err), code: err.code || "CATALOG_SOURCES_ERROR" });
           }
           return;
         }

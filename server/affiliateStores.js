@@ -516,5 +516,6 @@ module.exports = {
   buildAffiliateLink,
   expandShortLink,
   normalizeMlToken,
+  ENABLED_STORES,
   _test: { mercadoLivreLink, encryptSecret, decryptSecret, amazonLink, magaluLink, awinLink, insiderLink, maskValue, isMasked },
 };

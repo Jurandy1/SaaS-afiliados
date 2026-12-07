@@ -18,7 +18,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="/tailwind.css" />
-  <link rel="stylesheet" href="/gemini-app.css?v=stores-2" />
+  <link rel="stylesheet" href="/gemini-app.css?v=catalog-1" />
   <link rel="stylesheet" href="/fiscal.css?v=3" />
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen antialiased selection:bg-brand-500 selection:text-white font-sans transition-colors duration-200">
@@ -1105,7 +1105,10 @@
               <h1 id="catalog-title">Radar de Ofertas</h1>
               <p id="catalog-subtitle">Ofertas capturadas pela extensão, prontas para divulgar.</p>
             </div>
-            <button type="button" class="catalog-refresh" id="catalog-refresh"><i class="fa-solid fa-rotate"></i> Atualizar</button>
+            <div class="catalog-hero-actions">
+              <button type="button" class="catalog-refresh hidden" id="catalog-sources-btn"><i class="fa-brands fa-whatsapp"></i> Grupos do raspador</button>
+              <button type="button" class="catalog-refresh" id="catalog-refresh"><i class="fa-solid fa-rotate"></i> Atualizar</button>
+            </div>
           </header>
 
           <div class="catalog-toolbar">
@@ -1119,6 +1122,18 @@
             <span id="catalog-total">0 ofertas</span>
             <div><button type="button" id="catalog-prev"><i class="fa-solid fa-chevron-left"></i> Anterior</button><strong id="catalog-page-label">Página 1</strong><button type="button" id="catalog-next">Próxima <i class="fa-solid fa-chevron-right"></i></button></div>
           </footer>
+
+          <div class="wa-modal hidden" id="catalog-sources-modal" role="dialog" aria-modal="true" aria-labelledby="catalog-sources-title">
+            <div class="wa-modal-box catalog-sources-box">
+              <header><h3 id="catalog-sources-title">Grupos do raspador</h3><button type="button" class="wa-icon-btn" data-catalog-sources-close aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button></header>
+              <div class="wa-modal-body">
+                <p class="store-modal-note">Marque os grupos de ofertas em que o seu WhatsApp está. Cada oferta postada neles entra no catálogo de todos os clientes, sem o link de quem postou: na hora de divulgar, o link sai com o afiliado de cada cliente. Marque "Achadinhos" nos grupos de achadinhos da Shopee.</p>
+                <label class="catalog-search catalog-sources-search"><i class="fa-solid fa-magnifying-glass"></i><input id="catalog-sources-search" type="search" placeholder="Buscar grupo" autocomplete="off" /></label>
+                <div id="catalog-sources-status" class="form-status"></div>
+                <div id="catalog-sources-list" class="catalog-sources-list"></div>
+              </div>
+            </div>
+          </div>
         </section>
 
         <section id="view-lojas" class="view hidden stores-shell">
@@ -1987,6 +2002,6 @@
   </div>
 
   <script src="/fiscal.js?v=4"></script>
-  <script src="/app.js?v=stores-3"></script>
+  <script src="/app.js?v=catalog-1"></script>
 </body>
 </html>

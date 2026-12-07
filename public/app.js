@@ -342,6 +342,8 @@
     shell.classList.add("flex");
     if (user?.email) $("#user-email-label").textContent = user.email;
     const isAdmin = user?.role === "admin" || user?.profile?.role === "admin";
+    state.isAdmin = isAdmin;
+    $("#catalog-sources-btn")?.classList.toggle("hidden", !isAdmin);
     const adminLink = $("#admin-entry");
     if (adminLink) {
       adminLink.classList.toggle("hidden", !isAdmin);
@@ -5706,7 +5708,7 @@
     return days === 1 ? "Há 1 dia" : `Há ${days} dias`;
   }
 
-  function catalogMessage(offer) {
+  function catalogMessage(offer, link = offer.affiliateUrl || offer.productUrl) {
     if (offer.caption) return offer.caption;
     const rows = [`*${offer.title}*`];
     if (offer.oldPrice > offer.price) rows.push(`De: ~${fmtMoney(offer.oldPrice)}~`);
@@ -5714,7 +5716,7 @@
     if (offer.coupon) rows.push(`Cupom: *${offer.coupon}*`);
     if (offer.info) rows.push(offer.info);
     if (offer.cta) rows.push(offer.cta);
-    rows.push(offer.affiliateUrl || offer.productUrl);
+    rows.push(link);
     return rows.filter(Boolean).join("\n");
   }
 
@@ -5724,7 +5726,7 @@
     if (!root) return;
     if (!state.catalog.offers.length) {
       const ach = state.catalog.mode === "achadinhos";
-      root.innerHTML = `<div class="catalog-empty"><i class="fa-solid ${ach ? "fa-bag-shopping" : "fa-satellite-dish"}"></i><strong>${ach ? "Nenhum achadinho salvo" : "Nenhuma oferta capturada"}</strong><span>${ach ? "Na extensão, marque uma oferta da Shopee como Achadinho." : "Abra um produto em uma loja compatível e salve pela extensão."}</span></div>`;
+      root.innerHTML = `<div class="catalog-empty"><i class="fa-solid ${ach ? "fa-bag-shopping" : "fa-satellite-dish"}"></i><strong>${ach ? "Nenhum achadinho salvo" : "Nenhuma oferta capturada"}</strong><span>${ach ? "Chegam dos grupos de achadinhos do raspador ou das ofertas da Shopee que você marcar na extensão." : "Chegam dos grupos do raspador ou do que você salvar pela extensão."}</span></div>`;
       pager?.classList.add("hidden");
       return;
     }
@@ -5766,10 +5768,10 @@
     }
     const ach = nextMode === "achadinhos";
     $("#catalog-title").textContent = ach ? "Achadinhos Shopee" : "Radar de Ofertas";
-    $("#catalog-eyebrow").textContent = ach ? "CURADORIA DA SUA CONTA" : "CATÁLOGO DA SUA CONTA";
+    $("#catalog-eyebrow").textContent = ach ? "ACHADINHOS DA SHOPEE" : "CATÁLOGO DE OFERTAS";
     $("#catalog-subtitle").textContent = ach
-      ? "Produtos da Shopee marcados como achadinhos na extensão."
-      : "Ofertas capturadas pela extensão, prontas para divulgar.";
+      ? "Achadinhos da Shopee garimpados nos grupos e os que você marcar na extensão. O link sai com o seu afiliado."
+      : "Ofertas garimpadas nos grupos e as que você salvar pela extensão. Ao divulgar, o link sai com o seu afiliado.";
     if (state.catalog.loading && !options.force) return;
     state.catalog.loading = true;
     const requestSeq = ++state.catalog.requestSeq;
@@ -5794,7 +5796,7 @@
       $("#catalog-status").className = "catalog-status";
       $("#catalog-status").textContent = state.catalog.total
         ? `${state.catalog.total.toLocaleString("pt-BR")} ofertas encontradas`
-        : "Catálogo pronto para receber ofertas da extensão.";
+        : "Ainda sem ofertas. Elas chegam dos grupos do raspador e do que você salvar pela extensão.";
       renderCatalog();
     } catch (err) {
       $("#catalog-status").className = "catalog-status is-error";
@@ -5812,17 +5814,44 @@
     }
   }
 
+  const CATALOG_LINK_REASONS = {
+    loja_nao_configurada: "a loja ainda não está configurada em Lojas",
+    integracao_desativada: "a integração dessa loja está desativada em Lojas",
+    loja_desativada: "essa loja ainda não está disponível",
+    shopee_sem_link: "a Shopee não gerou o link (confira o App ID e o Secret em Lojas)",
+  };
+
   async function sendCatalogOffer(id) {
     const offer = state.catalog.offers.find((item) => String(item.id) === String(id));
     if (!offer) return;
+    const button = document.querySelector(`[data-catalog-send="${CSS.escape(String(id))}"]`);
+    let link = offer.affiliateUrl || "";
+    if (!link) {
+      if (button) button.disabled = true;
+      try {
+        const result = await api(`/api/catalog/offers/${encodeURIComponent(offer.id)}/link`, { method: "POST" });
+        link = result.url || offer.productUrl;
+        if (!result.affiliated) {
+          const why = CATALOG_LINK_REASONS[result.reason] || result.reason || "não foi possível gerar o link";
+          const go = confirm(`O link desta oferta não vai sair com o seu afiliado: ${why}.\n\nOK para divulgar mesmo assim, Cancelar para configurar em Lojas.`);
+          if (!go) { setView("lojas"); return; }
+        }
+      } catch (err) {
+        alert(err.message || "Não foi possível gerar o seu link de afiliado.");
+        return;
+      } finally {
+        if (button) button.disabled = false;
+      }
+    }
+    offer.affiliateUrl = link;
     await loadWhatsAppView();
     setView("whatsapp");
     openWhatsAppEditor({
       keepTitle: true,
       campaign: {
         title: offer.title,
-        message: catalogMessage(offer),
-        link: offer.affiliateUrl || offer.productUrl,
+        message: catalogMessage(offer, link),
+        link,
         media_type: offer.imageUrl ? "image" : "text",
         media_url: offer.imageUrl || null,
         product: {
@@ -6027,7 +6056,74 @@
     });
   }
 
+  // ---------- Admin: grupos que alimentam o catálogo global ----------
+  const catalogSources = { groups: [], search: "" };
+
+  function renderCatalogSources() {
+    const list = $("#catalog-sources-list");
+    if (!list) return;
+    const term = catalogSources.search.toLowerCase();
+    const rows = catalogSources.groups
+      .filter((g) => !term || g.name.toLowerCase().includes(term))
+      .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "pt-BR"));
+    if (!rows.length) {
+      list.innerHTML = `<p class="catalog-sources-empty">${catalogSources.groups.length ? "Nenhum grupo com esse nome." : "Nenhum grupo encontrado. Conecte o WhatsApp e sincronize os grupos no menu WhatsApp."}</p>`;
+      return;
+    }
+    list.innerHTML = rows.map((g) => `<div class="catalog-source${g.active ? " is-on" : ""}">
+        <div class="catalog-source-info"><strong>${escapeHtml(g.name)}</strong><small>${Number(g.participants || 0).toLocaleString("pt-BR")} participantes${g.active ? ` · ${g.offers.toLocaleString("pt-BR")} ofertas captadas` : ""}</small></div>
+        <label class="catalog-source-check"><input type="checkbox" data-source-ach="${escapeHtml(g.jid)}" ${g.isAchadinho ? "checked" : ""} ${g.active ? "" : "disabled"} /> Achadinhos</label>
+        <label class="store-toggle catalog-source-toggle" title="Raspar ofertas deste grupo"><input type="checkbox" data-source-on="${escapeHtml(g.jid)}" ${g.active ? "checked" : ""} /><i aria-hidden="true"></i></label>
+      </div>`).join("");
+    const save = async (jid) => {
+      const group = catalogSources.groups.find((g) => g.jid === jid);
+      const status = $("#catalog-sources-status");
+      try {
+        await api("/api/admin/catalog-sources", { method: "POST", body: JSON.stringify({ jid, active: group.active, isAchadinho: group.isAchadinho }) });
+        status.className = "form-status is-ok";
+        status.textContent = group.active ? `Raspando "${group.name}".` : `"${group.name}" não alimenta mais o catálogo.`;
+      } catch (err) {
+        status.className = "form-status is-err";
+        status.textContent = err.message || "Não foi possível salvar.";
+      }
+      renderCatalogSources();
+    };
+    list.querySelectorAll("[data-source-on]").forEach((input) => input.addEventListener("change", () => {
+      const group = catalogSources.groups.find((g) => g.jid === input.dataset.sourceOn);
+      group.active = input.checked;
+      save(group.jid);
+    }));
+    list.querySelectorAll("[data-source-ach]").forEach((input) => input.addEventListener("change", () => {
+      const group = catalogSources.groups.find((g) => g.jid === input.dataset.sourceAch);
+      group.isAchadinho = input.checked;
+      save(group.jid);
+    }));
+  }
+
+  async function openCatalogSources() {
+    const modal = $("#catalog-sources-modal");
+    const status = $("#catalog-sources-status");
+    modal.classList.remove("hidden");
+    status.className = "form-status";
+    status.textContent = "Carregando grupos…";
+    $("#catalog-sources-list").innerHTML = "";
+    try {
+      const result = await api("/api/admin/catalog-sources");
+      catalogSources.groups = result.groups || [];
+      const on = catalogSources.groups.filter((g) => g.active).length;
+      status.textContent = `${on} ${on === 1 ? "grupo marcado" : "grupos marcados"} · ${Number(result.totalOffers || 0).toLocaleString("pt-BR")} ofertas no catálogo${result.instanceStatus !== "connected" ? " · WhatsApp desconectado: o raspador só lê com ele conectado" : ""}`;
+      renderCatalogSources();
+    } catch (err) {
+      status.className = "form-status is-err";
+      status.textContent = err.message || "Não foi possível carregar os grupos.";
+    }
+  }
+
   function wireCatalogUi() {
+    $("#catalog-sources-btn")?.addEventListener("click", openCatalogSources);
+    document.querySelectorAll("[data-catalog-sources-close]").forEach((el) => el.addEventListener("click", () => $("#catalog-sources-modal").classList.add("hidden")));
+    $("#catalog-sources-modal")?.addEventListener("click", (event) => { if (event.target.id === "catalog-sources-modal") event.target.classList.add("hidden"); });
+    $("#catalog-sources-search")?.addEventListener("input", (event) => { catalogSources.search = event.target.value.trim(); renderCatalogSources(); });
     $("#catalog-refresh")?.addEventListener("click", () => loadCatalogView(state.catalog.mode, { force: true }));
     $("#catalog-search")?.addEventListener("input", (event) => {
       clearTimeout(state.catalog.searchTimer);

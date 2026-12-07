@@ -6985,3 +6985,23 @@ html.dark .store-field span { color:#cbd5e1; }
 html.dark .store-field input, html.dark .store-field select { border-color:#334155; color:#f1f5f9; background:#1e293b; }
 html.dark .store-modal-note { color:#cbd5e1; background:#1e293b; }
 html.dark .store-toggle { border-color:#334155; }
+
+/* Catálogo: grupos do raspador (admin) */
+.catalog-hero-actions { position:relative; z-index:1; display:flex; flex-wrap:wrap; gap:8px; }
+.catalog-sources-box { width:min(36rem,100%); max-height:min(88vh,760px); display:flex; flex-direction:column; }
+.catalog-sources-box .wa-modal-body { display:grid; gap:12px; overflow:auto; }
+.catalog-sources-search { width:100%; }
+.catalog-sources-list { display:grid; gap:8px; }
+.catalog-sources-empty { margin:0; padding:18px; border-radius:12px; color:#64748b; background:#f8fafc; font-size:12px; text-align:center; }
+.catalog-source { display:flex; align-items:center; gap:12px; padding:10px 12px; border:1px solid #e2e8f0; border-radius:13px; }
+.catalog-source.is-on { border-color:#a7f3d0; background:#f0fdf4; }
+.catalog-source-info { display:grid; gap:2px; flex:1; min-width:0; }
+.catalog-source-info strong { overflow:hidden; color:#0f172a; font-size:13px; text-overflow:ellipsis; white-space:nowrap; }
+.catalog-source-info small { color:#64748b; font-size:11px; }
+.catalog-source-check { display:flex; align-items:center; gap:6px; color:#475569; font-size:11px; font-weight:650; white-space:nowrap; }
+.catalog-source-check input:disabled + * , .catalog-source-check:has(input:disabled) { opacity:.45; }
+.catalog-source-toggle { padding:0; border:0; }
+html.dark .catalog-source { border-color:#334155; }
+html.dark .catalog-source.is-on { border-color:#065f46; background:rgba(6,95,70,.18); }
+html.dark .catalog-source-info strong { color:#e2e8f0; }
+html.dark .catalog-sources-empty { background:#0f172a; color:#94a3b8; }

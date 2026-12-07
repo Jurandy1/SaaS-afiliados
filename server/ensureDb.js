@@ -411,6 +411,55 @@ create index if not exists idx_fiscal_events_user_draft on fiscal_events(user_id
 alter table fiscal_events enable row level security;
 
 notify pgrst, 'reload schema';
+
+-- Catálogo global (raspador): grupos de WhatsApp que o admin marca como fonte de ofertas.
+create table if not exists catalog_sources (
+  id uuid primary key default gen_random_uuid(),
+  instance_id uuid not null references whatsapp_instances(id) on delete cascade,
+  group_jid text not null,
+  name text not null default '',
+  is_achadinho boolean not null default false,
+  active boolean not null default true,
+  created_at timestamptz not null default now(),
+  unique (instance_id, group_jid)
+);
+alter table catalog_sources enable row level security;
+
+-- Ofertas do catálogo global: sem dono, todo cliente vê; o link de afiliado é gerado na hora para cada um.
+create table if not exists catalog_offers (
+  id uuid primary key default gen_random_uuid(),
+  dedupe_key text not null unique,
+  store text not null,
+  title text not null default '',
+  price numeric not null default 0,
+  old_price numeric not null default 0,
+  coupon text not null default '',
+  free_shipping boolean not null default false,
+  image_url text not null default '',
+  product_url text not null,
+  source_text text not null default '',
+  is_achadinho boolean not null default false,
+  source_id uuid references catalog_sources(id) on delete set null,
+  source_label text not null default '',
+  message_id text not null default '',
+  status text not null default 'active',
+  created_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now()
+);
+create index if not exists idx_catalog_offers_feed on catalog_offers (status, is_achadinho, last_seen_at desc);
+alter table catalog_offers enable row level security;
+
+-- Feed do Radar/Achadinhos: catálogo global + o que cada usuário salvou pela extensão.
+create or replace view catalog_feed with (security_invoker = true) as
+  select id, null::uuid as owner_user_id, store, title as name, price, old_price as original_price, coupon,
+         ''::text as info, ''::text as cta, image_url, product_url, ''::text as affiliate_url, ''::text as caption,
+         is_achadinho, 'whatsapp'::text as source, status, last_seen_at as created_at, last_seen_at as updated_at
+    from catalog_offers
+  union all
+  select id, user_id, store, name, price, original_price, coupon, info, cta, image_url, product_url, affiliate_url,
+         caption, is_achadinho, source, status, created_at, updated_at
+    from extension_products;
+revoke all on catalog_feed from anon, authenticated;
 `;
 
 function projectRef() {
