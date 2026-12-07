@@ -72,6 +72,38 @@ function mlStatus(message, kind = "") {
   el.textContent = message;
 }
 
+let mlTagsTabId = null;
+
+async function readMlTags(tab) {
+  let result = await messageTab(tab.id, { type: "SHOPYLITCS_ML_TAG" });
+  if (!result) {
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] }).catch(() => {});
+    result = await messageTab(tab.id, { type: "SHOPYLITCS_ML_TAG" });
+  }
+  return { tags: result?.tags || [], inUse: result?.inUse || "" };
+}
+
+// Preenche a seleção de etiquetas uma vez por aba do ML.
+async function loadMlTags(tab) {
+  if (!tab?.id || mlTagsTabId === tab.id) return;
+  mlTagsTabId = tab.id;
+  const select = $("#ml-tag");
+  const { tags, inUse } = await readMlTags(tab);
+  select.innerHTML = "";
+  if (!tags.length) {
+    select.innerHTML = "<option value=''>Nenhuma etiqueta (faça login no ML)</option>";
+    mlTagsTabId = null;
+    return;
+  }
+  tags.forEach((tag) => {
+    const option = document.createElement("option");
+    option.value = tag;
+    option.textContent = tag === inUse ? `${tag} (em uso)` : tag;
+    option.selected = tag === inUse;
+    select.appendChild(option);
+  });
+}
+
 // Lê a sessão do ML deste navegador (cookies ssid e x-meli-session-id) e a etiqueta em uso,
 // e salva em Lojas → Mercado Livre no Shopylitcs (o servidor guarda criptografado).
 async function connectMercadoLivre() {
@@ -87,13 +119,9 @@ async function connectMercadoLivre() {
     if (!ssid) throw new Error("Faça login no Mercado Livre neste navegador e tente de novo.");
     const session = pick("x-meli-session-id");
     const token = [`ssid=${ssid}`, session ? `x-meli-session-id=${session}` : ""].filter(Boolean).join("; ");
-    let tagResponse = await messageTab(tab.id, { type: "SHOPYLITCS_ML_TAG" });
-    if (!tagResponse) {
-      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] }).catch(() => {});
-      tagResponse = await messageTab(tab.id, { type: "SHOPYLITCS_ML_TAG" });
-    }
-    const tag = tagResponse?.tag || "";
-    await api("/extension/store-connect", { method: "POST", body: JSON.stringify({ store: "mercadolivre", token, tag }) });
+    const { tags, inUse } = await readMlTags(tab);
+    const tag = $("#ml-tag").value || inUse;
+    await api("/extension/store-connect", { method: "POST", body: JSON.stringify({ store: "mercadolivre", token, tag, tags }) });
     mlStatus(tag ? `Conectado com a etiqueta "${tag}".` : "Conectado. Confira a etiqueta em Lojas → Mercado Livre.", "ok");
     button.textContent = "Reconectar";
   } catch (error) {
@@ -106,7 +134,9 @@ async function connectMercadoLivre() {
 async function capture() {
   panelState("#loading");
   const tab = await activeTab();
-  $("#ml-connect").classList.toggle("hidden", !isMercadoLivre(tab?.url || ""));
+  const onMl = isMercadoLivre(tab?.url || "");
+  $("#ml-connect").classList.toggle("hidden", !onMl);
+  if (onMl) loadMlTags(tab);
   if (!tab?.id) return showEmpty();
   if (!/^https?:/i.test(tab.url || "")) {
     return showEmpty(tab.url ? "Esta aba não é uma página de loja." : "Sem acesso a esta aba. Abra a página do produto em uma loja compatível.");

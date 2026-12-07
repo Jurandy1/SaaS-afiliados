@@ -5923,7 +5923,12 @@
     $("#store-modal-title").textContent = `Configurar ${store.name}`;
     $("#store-modal-status").textContent = "";
     $("#store-modal-status").className = "form-status";
-    $("#store-modal-fields").innerHTML = store.fields.map((f) => `
+    $("#store-modal-fields").innerHTML = store.fields.map((f) => f.options?.length ? `
+      <label class="store-field">
+        <span>${escapeHtml(f.label)}${f.required ? ' <em>*</em>' : ""}</span>
+        <select name="${escapeHtml(f.key)}">${[...new Set([...(store.config[f.key] ? [store.config[f.key]] : []), ...f.options])]
+          .map((opt) => `<option value="${escapeHtml(opt)}" ${opt === store.config[f.key] ? "selected" : ""}>${escapeHtml(opt)}</option>`).join("")}</select>
+      </label>` : `
       <label class="store-field">
         <span>${escapeHtml(f.label)}${f.required ? ' <em>*</em>' : ""}</span>
         <input type="${f.secret ? "password" : "text"}" name="${escapeHtml(f.key)}" value="${escapeHtml(store.config[f.key] || "")}" placeholder="${escapeHtml(f.placeholder || "")}" autocomplete="off" spellcheck="false" ${f.secret ? 'data-secret="1"' : ""} />
@@ -5946,7 +5951,7 @@
     $("#store-modal-active").checked = store.configured ? store.active : true;
     $("#store-modal-clear").classList.toggle("hidden", !store.updatedAt);
     $("#store-modal").classList.remove("hidden");
-    setTimeout(() => $("#store-modal-fields input")?.focus(), 30);
+    setTimeout(() => $("#store-modal-fields input, #store-modal-fields select")?.focus(), 30);
   }
 
   function closeStoreModal() {
@@ -5959,7 +5964,7 @@
     const id = state.stores.editing;
     if (!id) return;
     const config = {};
-    $$("#store-modal-fields input").forEach((input) => { config[input.name] = input.value; });
+    $$("#store-modal-fields input, #store-modal-fields select").forEach((input) => { config[input.name] = input.value; });
     const btn = $("#store-modal-save");
     const status = $("#store-modal-status");
     btn.disabled = true;

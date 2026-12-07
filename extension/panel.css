@@ -83,6 +83,9 @@ legend, .groups > span { margin-bottom: 8px; color: #cbd5e1; font-size: 11px; fo
 .store-connect span { color: var(--muted); font-size: 11px; line-height: 1.4; }
 .store-connect span.ok { color: #34d399; }
 .store-connect span.error { color: #f87171; }
+.store-connect { align-items: flex-end; }
+.ml-tag-label { display: grid; gap: 4px; margin: 6px 0 0; color: var(--muted); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+.ml-tag-label select { height: 34px; padding: 0 8px; border-radius: 9px; font-size: 12px; text-transform: none; letter-spacing: 0; }
 .store-connect button { flex-shrink: 0; width: auto; padding: 0 14px; }
 .manual-token { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(148,163,184,.18); }
 .manual-token summary { cursor: pointer; color: var(--muted); font-size: 12px; font-weight: 700; }

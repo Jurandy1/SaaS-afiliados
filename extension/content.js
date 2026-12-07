@@ -199,17 +199,17 @@ async function magazineVoceLink() {
   return link;
 }
 
-// Etiqueta em uso no programa de afiliados do ML (mesma chamada da página "Administrar etiquetas").
-async function mercadoLivreTag() {
+// Etiquetas do programa de afiliados do ML (mesma chamada da página "Administrar etiquetas").
+async function mercadoLivreTags() {
   const csrf = document.querySelector("meta[name='csrf-token']")?.content || "";
   const response = await fetch("/affiliate-program/api/v2/stripe/user/tags", {
     credentials: "include",
     headers: { accept: "application/json", ...(csrf ? { "x-csrf-token": csrf } : {}) },
   });
-  if (!response.ok) return "";
+  if (!response.ok) return { tags: [], inUse: "" };
   const data = await response.json().catch(() => ({}));
-  const tags = Array.isArray(data?.tags) ? data.tags : [];
-  return (tags.find((t) => t.in_use) || tags[0])?.tag || "";
+  const list = (Array.isArray(data?.tags) ? data.tags : []).filter((t) => t?.tag);
+  return { tags: list.map((t) => String(t.tag)), inUse: String((list.find((t) => t.in_use) || list[0])?.tag || "") };
 }
 
 async function captureAffiliateLink() {
@@ -229,9 +229,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return false;
   }
   if (message?.type === "SHOPYLITCS_ML_TAG") {
-    mercadoLivreTag()
-      .then((tag) => sendResponse({ tag }))
-      .catch(() => sendResponse({ tag: "" }));
+    mercadoLivreTags()
+      .then((result) => sendResponse(result))
+      .catch(() => sendResponse({ tags: [], inUse: "" }));
     return true;
   }
   if (message?.type === "SHOPYLITCS_CAPTURE_AFFILIATE") {

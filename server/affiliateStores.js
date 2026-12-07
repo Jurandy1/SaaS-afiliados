@@ -231,7 +231,13 @@ async function listStores(userId = requireUserId()) {
       subtitle: def.subtitle || "",
       linkMode: def.linkMode,
       usesAwin: Boolean(def.usesAwin),
-      fields: def.fields.map(({ key, label, placeholder, secret, required }) => ({ key, label, placeholder, secret: Boolean(secret), required: Boolean(required) })),
+      fields: def.fields.map(({ key, label, placeholder, secret, required }) => {
+        const field = { key, label, placeholder, secret: Boolean(secret), required: Boolean(required) };
+        if (def.id === "mercadolivre" && key === "tag" && Array.isArray(config.tagOptions) && config.tagOptions.length) {
+          field.options = config.tagOptions;
+        }
+        return field;
+      }),
       config: publicConfig(def, config),
       configured,
       // Sem linha salva, a loja configurada fica ativa por padrão.
@@ -255,6 +261,10 @@ async function saveStore(storeId, input = {}, userId = requireUserId()) {
     next[f.key] = value;
   }
   if (def.id === "mercadolivre" && next.token) next.token = normalizeMlToken(next.token);
+  // Lista de etiquetas do ML vinda da extensão: vira as opções do campo Etiqueta na tela Lojas.
+  if (def.id === "mercadolivre" && Array.isArray(incoming.tagOptions)) {
+    next.tagOptions = [...new Set(incoming.tagOptions.map((t) => cleanValue(t, 80)).filter(Boolean))].slice(0, 50);
+  }
   const active = input.active === undefined ? true : Boolean(input.active);
 
   let shopeeResult = null;

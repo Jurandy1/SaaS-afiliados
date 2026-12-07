@@ -544,6 +544,7 @@ async function requestHandler(req, res) {
             if (!["mercadolivre"].includes(storeId)) throw new Error("Loja não suportada pela conexão da extensão");
             const config = { token: body.token };
             if (body.tag) config.tag = body.tag;
+            if (Array.isArray(body.tags)) config.tagOptions = body.tags;
             const saved = await saveStore(storeId, { config, active: true });
             sendJson(res, 200, { success: true, store: saved.store, message: "Mercado Livre conectado ao Shopylitcs." });
             return;
