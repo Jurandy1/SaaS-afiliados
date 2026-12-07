@@ -18,7 +18,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="/tailwind.css" />
-  <link rel="stylesheet" href="/gemini-app.css?v=catalog-1" />
+  <link rel="stylesheet" href="/gemini-app.css?v=stores-1" />
   <link rel="stylesheet" href="/fiscal.css?v=3" />
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen antialiased selection:bg-brand-500 selection:text-white font-sans transition-colors duration-200">
@@ -188,6 +188,10 @@
           <div>
             <div class="nav-sec-title">Sistema</div>
             <div class="space-y-1">
+              <button type="button" class="nav-item" data-view="lojas">
+                <span class="nav-left"><span class="nav-logo is-square stores-nav-icon"><i class="fa-solid fa-store" aria-hidden="true"></i></span><span class="nav-label">Lojas</span></span>
+                <span class="nav-badge" id="nav-count-lojas"></span>
+              </button>
               <button type="button" class="nav-item" data-view="canais">
                 <span class="nav-left"><img class="nav-logo is-square" src="/assets/tag.png" alt="" /><span class="nav-label">Canais e Status</span></span>
               </button>
@@ -1117,6 +1121,43 @@
           </footer>
         </section>
 
+        <section id="view-lojas" class="view hidden stores-shell">
+          <header class="stores-head">
+            <div>
+              <span class="stores-eyebrow">INTEGRAÇÕES DE AFILIADO</span>
+              <h1>Lojas</h1>
+              <p>Configure suas contas de afiliado. Ao divulgar uma oferta, o link sai com o seu afiliado da loja.</p>
+            </div>
+            <div class="stores-summary" id="stores-summary"></div>
+          </header>
+          <div class="stores-toolbar">
+            <label class="catalog-search"><i class="fa-solid fa-magnifying-glass"></i><input id="stores-search" type="search" placeholder="Pesquisar loja" autocomplete="off" /></label>
+          </div>
+          <div id="stores-status" class="catalog-status"></div>
+          <div id="stores-grid" class="stores-grid"></div>
+
+          <div class="wa-modal hidden store-modal" id="store-modal" role="dialog" aria-modal="true" aria-labelledby="store-modal-title">
+            <div class="wa-modal-box store-modal-box">
+              <div class="store-modal-banner" id="store-modal-banner"></div>
+              <header><h3 id="store-modal-title">Configurar loja</h3><button type="button" class="wa-icon-btn" data-store-modal-close aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button></header>
+              <form class="wa-modal-body" id="store-modal-form" autocomplete="off">
+                <div id="store-modal-fields" class="store-modal-fields"></div>
+                <p class="store-modal-note" id="store-modal-note"></p>
+                <label class="store-toggle">
+                  <span><strong>Ativar integração</strong><small>Quando desativada, não gera link de afiliado para essa loja.</small></span>
+                  <input type="checkbox" id="store-modal-active" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </form>
+              <div class="form-status" id="store-modal-status"></div>
+              <footer class="store-modal-actions">
+                <button type="button" class="store-btn store-btn--danger" id="store-modal-clear"><i class="fa-solid fa-trash-can"></i> Limpar dados</button>
+                <button type="submit" form="store-modal-form" class="store-btn store-btn--primary" id="store-modal-save"><i class="fa-solid fa-check"></i> Salvar</button>
+              </footer>
+            </div>
+          </div>
+        </section>
+
         <section id="view-config" class="view hidden space-y-6">
           <div>
             <div class="text-[10px] font-extrabold tracking-wider text-slate-400 uppercase mb-1">Sistema</div>
@@ -1946,6 +1987,6 @@
   </div>
 
   <script src="/fiscal.js?v=4"></script>
-  <script src="/app.js?v=wa-10"></script>
+  <script src="/app.js?v=stores-1"></script>
 </body>
 </html>

@@ -1,0 +1,390 @@
+"use strict";
+
+// Lojas de afiliado: configuração por usuário e geração do link de afiliado de cada loja.
+// A Shopee usa a API já cadastrada (app_credentials); as demais ficam em affiliate_stores.
+
+const crypto = require("crypto");
+const { getSupabase } = require("./supabase");
+const { requireUserId } = require("./auth");
+
+// linkMode: "auto" = o sistema monta o link sozinho; "manual" = só guarda os dados por enquanto.
+const STORES = [
+  {
+    id: "mercadolivre", name: "Mercado Livre", domains: ["mercadolivre.com.br", "mercadolivre.com", "meli.la", "mercadolibre.com"],
+    linkMode: "manual",
+    fields: [
+      { key: "token", label: "Token", placeholder: "Informe o token do Mercado Livre", secret: true, required: true },
+      { key: "tag", label: "Etiqueta de uso", placeholder: "Nome ou identificação (ex.: minha-conta-ml)", required: true },
+      { key: "listLink", label: "Link da lista (encurtado)", placeholder: "https://mercadolivre.com/sec/1875RPh ou https://meli.la/1875RPh" },
+    ],
+  },
+  {
+    id: "amazon", name: "Amazon", domains: ["amazon.com.br", "amzn.to", "amazon.com"],
+    linkMode: "auto",
+    fields: [
+      { key: "tag", label: "ID da loja (tag)", placeholder: "Ex.: seunome-20", required: true },
+      { key: "primeLink", label: "Link do Prime (opcional)", placeholder: "Cole o link do Prime" },
+    ],
+  },
+  {
+    id: "shopee", name: "Shopee", domains: ["shopee.com.br", "shope.ee", "s.shopee.com.br"],
+    linkMode: "auto",
+    fields: [
+      { key: "appId", label: "App ID", placeholder: "App ID da API de afiliados Shopee", required: true },
+      { key: "secret", label: "Secret", placeholder: "Secret da API de afiliados Shopee", secret: true, required: true },
+      { key: "couponLink", label: "Link da página de cupons (opcional)", placeholder: "Link convertido da página de cupom da Shopee" },
+    ],
+  },
+  {
+    id: "magalu", name: "Magalu", domains: ["magazineluiza.com.br", "magazinevoce.com.br", "magalu.com"],
+    linkMode: "auto",
+    fields: [{ key: "storeName", label: "Nome da sua loja Magalu", placeholder: "Ex.: lojadamaria (de magazinevoce.com.br/magazinelojadamaria)", required: true }],
+  },
+  {
+    id: "aliexpress", name: "AliExpress", domains: ["aliexpress.com", "aliexpress.com.br", "s.click.aliexpress.com", "a.aliexpress.com"],
+    linkMode: "auto",
+    fields: [
+      { key: "appKey", label: "App Key", placeholder: "Informe o App Key do AliExpress", required: true },
+      { key: "appSecret", label: "App Secret", placeholder: "Informe o App Secret do AliExpress", secret: true, required: true },
+      { key: "trackingId", label: "Tracking ID", placeholder: "Seu Tracking ID do AliExpress Portals", required: true },
+    ],
+  },
+  {
+    id: "terabyte", name: "Terabyte", domains: ["terabyteshop.com.br"],
+    linkMode: "manual",
+    fields: [{ key: "storeId", label: "ID da loja", placeholder: "Informe o ID da loja do Terabyte", required: true }],
+  },
+  {
+    id: "awin", name: "Awin", domains: [],
+    linkMode: "auto",
+    fields: [
+      { key: "publisherId", label: "ID de publisher", placeholder: "Informe o seu ID da Awin", required: true },
+      { key: "oauth", label: "Token OAuth (opcional)", placeholder: "Informe o OAuth da Awin", secret: true },
+    ],
+  },
+  {
+    id: "rakuten", name: "Rakuten Advertising", domains: [],
+    linkMode: "manual",
+    fields: [
+      { key: "clientId", label: "Client ID", placeholder: "Informe o ClientID da Rakuten", required: true },
+      { key: "clientSecret", label: "Client Secret", placeholder: "Informe o ClientSecret da Rakuten", secret: true, required: true },
+    ],
+  },
+  {
+    id: "samsung", name: "Clube Samsung", subtitle: "Awin 58389", domains: ["samsung.com"],
+    linkMode: "auto", awinAdvertiserId: "58389", usesAwin: true,
+    fields: [],
+  },
+  {
+    id: "casasbahia", name: "Casas Bahia", subtitle: "Awin 85979", domains: ["casasbahia.com.br"],
+    linkMode: "auto", awinAdvertiserId: "85979", usesAwin: true,
+    fields: [],
+  },
+  {
+    id: "natura", name: "Natura", subtitle: "Consultor", domains: ["natura.com.br"],
+    linkMode: "manual",
+    fields: [
+      { key: "consultant", label: "Consultor", placeholder: "Informe o Consultor da Natura", required: true },
+      { key: "coupon", label: "Cupom", placeholder: "Informe o Cupom da Natura" },
+    ],
+  },
+  {
+    id: "boticario", name: "O Boticário", domains: ["boticario.com.br"],
+    linkMode: "manual",
+    fields: [{ key: "storeName", label: "Nome da sua loja", placeholder: "Ex.: leiladuraes", required: true }],
+  },
+  {
+    id: "paguemenos", name: "Pague Menos", domains: ["paguemenos.com.br"],
+    linkMode: "manual",
+    fields: [{ key: "storeName", label: "Nome da loja", placeholder: "Informe o nome da loja do Pague Menos", required: true }],
+  },
+  {
+    id: "epoca", name: "Época Cosméticos", domains: ["epocacosmeticos.com.br"],
+    linkMode: "manual",
+    fields: [{ key: "storeName", label: "Nome da loja", placeholder: "Informe o nome da loja da Época", required: true }],
+  },
+  {
+    id: "shein", name: "Shein", domains: ["shein.com", "br.shein.com", "onelink.shein.com"],
+    linkMode: "manual",
+    fields: [
+      { key: "uid", label: "UID", placeholder: "Informe o UID da Shein", required: true },
+      { key: "token", label: "Token", placeholder: "Informe o Token da Shein", secret: true, required: true },
+    ],
+  },
+  {
+    id: "insider", name: "Insider", domains: ["insiderstore.com.br"],
+    linkMode: "auto",
+    fields: [
+      { key: "coupon", label: "Cupom", placeholder: "Informe seu cupom Insider" },
+      { key: "utmMedium", label: "utm_medium", placeholder: "Informe seu utm_medium", required: true },
+    ],
+  },
+];
+
+const STORE_BY_ID = new Map(STORES.map((s) => [s.id, s]));
+const MASK_PREFIX = "••••";
+
+function maskValue(value) {
+  const s = String(value || "");
+  if (!s) return "";
+  return s.length <= 8 ? `${MASK_PREFIX}••••` : `${MASK_PREFIX}${s.slice(-4)}`;
+}
+
+function isMasked(value) {
+  return String(value || "").startsWith(MASK_PREFIX);
+}
+
+function cleanValue(value, max = 600) {
+  return String(value ?? "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, max);
+}
+
+function getStoreDef(storeId) {
+  const def = STORE_BY_ID.get(String(storeId || "").toLowerCase());
+  if (!def) {
+    const err = new Error("Loja desconhecida");
+    err.code = "UNKNOWN_STORE";
+    throw err;
+  }
+  return def;
+}
+
+function isConfigured(def, config, rowsById) {
+  if (def.usesAwin) return isConfigured(STORE_BY_ID.get("awin"), rowsById.get("awin")?.config || {}, rowsById);
+  return def.fields.filter((f) => f.required).every((f) => String(config?.[f.key] || "").trim());
+}
+
+function publicConfig(def, config = {}) {
+  const out = {};
+  for (const f of def.fields) out[f.key] = f.secret ? maskValue(config[f.key]) : String(config[f.key] || "");
+  return out;
+}
+
+async function loadShopeeConfig(userId) {
+  const { loadCredentials } = require("./store");
+  const c = await loadCredentials(userId);
+  return { appId: c.appId || "", secret: c.secret || "" };
+}
+
+async function loadRows(userId) {
+  const { data, error } = await getSupabase()
+    .from("affiliate_stores")
+    .select("store,config,active,updated_at")
+    .eq("user_id", userId);
+  if (error) throw new Error(error.message);
+  return new Map((data || []).map((r) => [r.store, r]));
+}
+
+async function listStores(userId = requireUserId()) {
+  const rows = await loadRows(userId);
+  const shopee = await loadShopeeConfig(userId);
+  return STORES.map((def) => {
+    const row = rows.get(def.id);
+    const config = def.id === "shopee" ? { ...(row?.config || {}), ...shopee } : row?.config || {};
+    const configured = isConfigured(def, config, rows);
+    return {
+      id: def.id,
+      name: def.name,
+      subtitle: def.subtitle || "",
+      linkMode: def.linkMode,
+      usesAwin: Boolean(def.usesAwin),
+      fields: def.fields.map(({ key, label, placeholder, secret, required }) => ({ key, label, placeholder, secret: Boolean(secret), required: Boolean(required) })),
+      config: publicConfig(def, config),
+      configured,
+      // Sem linha salva, a loja configurada fica ativa por padrão.
+      active: row ? row.active !== false : configured,
+      updatedAt: row?.updated_at || null,
+    };
+  });
+}
+
+async function saveStore(storeId, input = {}, userId = requireUserId()) {
+  const def = getStoreDef(storeId);
+  const rows = await loadRows(userId);
+  const prev = rows.get(def.id)?.config || {};
+  const incoming = input.config && typeof input.config === "object" ? input.config : {};
+  const next = { ...prev };
+  for (const f of def.fields) {
+    if (!(f.key in incoming)) continue;
+    const value = cleanValue(incoming[f.key]);
+    // Campo secreto voltando mascarado = usuário não mexeu; mantém o valor guardado.
+    if (f.secret && isMasked(value)) continue;
+    next[f.key] = value;
+  }
+  const active = input.active === undefined ? true : Boolean(input.active);
+
+  let shopeeResult = null;
+  if (def.id === "shopee") {
+    const current = await loadShopeeConfig(userId);
+    const appId = next.appId || current.appId;
+    const secret = next.secret || current.secret;
+    if (appId && secret && (appId !== current.appId || secret !== current.secret)) {
+      const { saveCredentials } = require("./store");
+      shopeeResult = await saveCredentials({ appId, secret }, userId);
+      try { require("./shopee").clearCredsCache(userId); } catch (_) { /* ignore */ }
+    }
+    // Os dados da API ficam só em app_credentials.
+    delete next.appId;
+    delete next.secret;
+  }
+
+  const missing = def.fields.filter((f) => f.required && !(def.id === "shopee" && ["appId", "secret"].includes(f.key)) && !String(next[f.key] || "").trim());
+  if (missing.length) throw new Error(`Preencha: ${missing.map((f) => f.label).join(", ")}`);
+
+  const { error } = await getSupabase().from("affiliate_stores").upsert({
+    user_id: userId,
+    store: def.id,
+    config: next,
+    active,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "user_id,store" });
+  if (error) throw new Error(error.message);
+  return { store: (await listStores(userId)).find((s) => s.id === def.id), shopeeReset: Boolean(shopeeResult?.reset) };
+}
+
+async function clearStore(storeId, userId = requireUserId()) {
+  const def = getStoreDef(storeId);
+  // A API da Shopee alimenta o dashboard: não é apagada por aqui.
+  const { error } = await getSupabase().from("affiliate_stores").delete().eq("user_id", userId).eq("store", def.id);
+  if (error) throw new Error(error.message);
+  return { store: (await listStores(userId)).find((s) => s.id === def.id) };
+}
+
+// ---------- Link de afiliado ----------
+
+function hostOf(url) {
+  try { return new URL(url).hostname.toLowerCase().replace(/^www\./, ""); } catch (_) { return ""; }
+}
+
+function detectStore(url) {
+  const host = hostOf(url);
+  if (!host) return null;
+  for (const def of STORES) {
+    if (def.domains.some((d) => host === d || host.endsWith(`.${d}`))) return def.id;
+  }
+  return null;
+}
+
+const SHORT_HOSTS = new Set(["amzn.to", "a.co", "meli.la", "a.aliexpress.com", "s.click.aliexpress.com", "magalu.com"]);
+
+// Abre links encurtados para chegar na página real do produto.
+async function expandShortLink(url) {
+  if (!SHORT_HOSTS.has(hostOf(url))) return url;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    const res = await fetch(url, { method: "GET", redirect: "follow", signal: controller.signal, headers: { "user-agent": "Mozilla/5.0" } });
+    clearTimeout(timer);
+    res.body?.cancel?.().catch?.(() => {});
+    return res.url || url;
+  } catch (_) {
+    return url;
+  }
+}
+
+function amazonLink(url, cfg) {
+  const u = new URL(url);
+  const asin = (u.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})/i) || [])[1];
+  const clean = asin ? new URL(`https://www.amazon.com.br/dp/${asin.toUpperCase()}`) : new URL(`${u.origin}${u.pathname}`);
+  clean.searchParams.set("tag", cfg.tag);
+  return clean.toString();
+}
+
+function magaluLink(url, cfg) {
+  const u = new URL(url);
+  const store = String(cfg.storeName || "").replace(/^magazine/i, "").replace(/[^a-z0-9_-]/gi, "").toLowerCase();
+  if (!store) return null;
+  // magazinevoce.com.br/magazine<loja>/<caminho do produto>
+  let path = u.pathname;
+  if (/magazinevoce\.com\.br$/i.test(u.hostname)) path = path.replace(/^\/magazine[^/]+/i, "");
+  return `https://www.magazinevoce.com.br/magazine${store}${path}`;
+}
+
+function awinLink(url, publisherId, advertiserId) {
+  if (!publisherId || !advertiserId) return null;
+  const out = new URL("https://www.awin1.com/cread.php");
+  out.searchParams.set("awinmid", advertiserId);
+  out.searchParams.set("awinaffid", publisherId);
+  out.searchParams.set("ued", url);
+  return out.toString();
+}
+
+function insiderLink(url, cfg) {
+  const u = new URL(url);
+  u.searchParams.set("utm_source", "afiliado");
+  u.searchParams.set("utm_medium", cfg.utmMedium);
+  if (cfg.coupon) u.searchParams.set("coupon", cfg.coupon);
+  return u.toString();
+}
+
+async function aliexpressLink(url, cfg) {
+  const params = {
+    app_key: cfg.appKey,
+    method: "aliexpress.affiliate.link.generate",
+    sign_method: "sha256",
+    timestamp: String(Date.now()),
+    format: "json",
+    v: "2.0",
+    promotion_link_type: "0",
+    source_values: url,
+    tracking_id: cfg.trackingId,
+  };
+  const base = Object.keys(params).sort().map((k) => `${k}${params[k]}`).join("");
+  params.sign = crypto.createHmac("sha256", cfg.appSecret).update(base).digest("hex").toUpperCase();
+  const res = await fetch("https://api-sg.aliexpress.com/sync", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded;charset=utf-8" },
+    body: new URLSearchParams(params).toString(),
+  });
+  const data = await res.json().catch(() => ({}));
+  const links = data?.aliexpress_affiliate_link_generate_response?.resp_result?.result?.promotion_links?.promotion_link;
+  const link = Array.isArray(links) ? links[0]?.promotion_link : null;
+  if (!link) throw new Error(data?.error_response?.msg || "AliExpress não gerou o link");
+  return link;
+}
+
+/**
+ * Troca o link do produto pelo link de afiliado do usuário, conforme a loja.
+ * Retorna { url, store, affiliated, reason }. Nunca devolve o link de afiliado de outra pessoa:
+ * se não der para afiliar, volta o link limpo recebido.
+ */
+async function buildAffiliateLink(productUrl, { userId = requireUserId(), subIds = [] } = {}) {
+  let url = String(productUrl || "").trim();
+  const store = detectStore(url);
+  if (store && store !== "shopee") url = await expandShortLink(url);
+  if (!store) return { url, store: null, affiliated: false, reason: "loja_nao_suportada" };
+  const def = STORE_BY_ID.get(store);
+  const rows = await loadRows(userId);
+  const row = rows.get(store);
+  if (row && row.active === false) return { url, store, affiliated: false, reason: "integracao_desativada" };
+  const cfg = row?.config || {};
+  try {
+    if (store === "shopee") {
+      const { generateAffiliateShortLink } = require("./backup");
+      const link = await generateAffiliateShortLink(url, subIds);
+      const out = link?.shortLink || link?.longLink;
+      return out ? { url: out, store, affiliated: true } : { url, store, affiliated: false, reason: "shopee_sem_link" };
+    }
+    if (!isConfigured(def, cfg, rows)) return { url, store, affiliated: false, reason: "loja_nao_configurada" };
+    let out = null;
+    if (store === "amazon") out = amazonLink(url, cfg);
+    else if (store === "magalu") out = magaluLink(url, cfg);
+    else if (store === "insider") out = insiderLink(url, cfg);
+    else if (store === "aliexpress") out = await aliexpressLink(url, cfg);
+    else if (def.usesAwin) out = awinLink(url, rows.get("awin")?.config?.publisherId, def.awinAdvertiserId);
+    if (!out) return { url, store, affiliated: false, reason: "link_manual" };
+    return { url: out, store, affiliated: true };
+  } catch (err) {
+    return { url, store, affiliated: false, reason: err.message || "erro" };
+  }
+}
+
+module.exports = {
+  STORES,
+  listStores,
+  saveStore,
+  clearStore,
+  detectStore,
+  buildAffiliateLink,
+  expandShortLink,
+  _test: { amazonLink, magaluLink, awinLink, insiderLink, maskValue, isMasked },
+};

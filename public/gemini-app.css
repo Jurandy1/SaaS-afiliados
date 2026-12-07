@@ -6863,3 +6863,125 @@ html.dark .wa-link-btn--danger:hover{color:#fecaca}
 @media(max-width:1180px){.catalog-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}
 @media(max-width:850px){.catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media(max-width:560px){.catalog-hero{align-items:flex-start;flex-direction:column;padding:22px}.catalog-refresh{width:100%;justify-content:center}.catalog-toolbar{align-items:stretch;flex-direction:column}.catalog-size{justify-content:space-between}.catalog-grid{grid-template-columns:1fr}.catalog-pagination{align-items:stretch;flex-direction:column}.catalog-pagination>div{justify-content:space-between}}
+
+/* ---------- Lojas de afiliado ---------- */
+.stores-nav-icon { display:grid; place-items:center; color:#fcd34d; background:rgba(251,191,36,.12); border:1px solid rgba(251,191,36,.2); }
+.stores-shell { display:grid; gap:18px; }
+.stores-shell.hidden { display:none; }
+.stores-head { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; }
+.stores-eyebrow { display:block; margin-bottom:6px; color:#94a3b8; font-size:10px; font-weight:800; letter-spacing:.15em; }
+.stores-head h1 { margin:0; color:#0f172a; font-size:26px; font-weight:800; letter-spacing:-.03em; }
+.stores-head p { margin:6px 0 0; color:#64748b; font-size:12px; max-width:560px; }
+.stores-summary { display:flex; align-items:baseline; gap:7px; padding:10px 15px; border:1px solid #e2e8f0; border-radius:14px; background:#fff; color:#64748b; font-size:11px; font-weight:600; white-space:nowrap; }
+.stores-summary strong { color:#059669; font-size:20px; letter-spacing:-.03em; }
+.stores-toolbar { display:flex; padding:13px; border:1px solid #e2e8f0; border-radius:17px; background:#fff; box-shadow:0 4px 18px rgba(15,23,42,.05); }
+.stores-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
+.store-card { display:flex; flex-direction:column; overflow:hidden; border:1px solid #e2e8f0; border-radius:19px; background:#fff; box-shadow:0 8px 26px rgba(15,23,42,.055); transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease; }
+.store-card:hover { transform:translateY(-3px); border-color:#c7d2fe; box-shadow:0 16px 34px rgba(15,23,42,.1); }
+.store-card-body { display:flex; flex:1; flex-direction:column; gap:10px; padding:14px 15px 15px; }
+.store-card-title { display:flex; align-items:baseline; justify-content:space-between; gap:8px; min-width:0; }
+.store-card-title h3 { margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#0f172a; font-size:14px; font-weight:800; }
+.store-card-title small { flex-shrink:0; color:#94a3b8; font-size:10px; font-weight:700; }
+.store-card-tags { display:flex; flex-wrap:wrap; gap:6px; }
+.store-state, .store-mode { display:inline-flex; align-items:center; gap:5px; padding:4px 8px; border-radius:99px; font-size:10px; font-weight:800; }
+.store-state i { width:6px; height:6px; border-radius:50%; background:currentColor; }
+.store-state.is-on { color:#047857; background:#d1fae5; }
+.store-state.is-paused { color:#b45309; background:#fef3c7; }
+.store-state.is-off { color:#64748b; background:#f1f5f9; }
+.store-mode.is-auto { color:#4338ca; background:#e0e7ff; }
+.store-mode.is-manual { color:#64748b; background:#f8fafc; border:1px solid #e2e8f0; }
+.store-config-btn { margin-top:auto; min-height:38px; display:flex; align-items:center; justify-content:center; gap:7px; border:0; border-radius:11px; color:#fff; background:#0f172a; font-size:12px; font-weight:800; cursor:pointer; transition:background .15s; }
+.store-config-btn:hover { background:#1e293b; }
+
+/* Banners com a marca de cada loja */
+.store-banner { position:relative; display:grid; place-items:center; height:112px; overflow:hidden; border-bottom:1px solid #eef2f7; background:#fff; font-family:Inter,system-ui,sans-serif; user-select:none; }
+.store-banner > span { display:flex; align-items:center; gap:10px; line-height:1; }
+.store-banner--mercadolivre { background:#ffe600; }
+.sb-ml i { color:#2d3277; font-size:34px; }
+.sb-ml b { color:#2d3277; font-size:24px; font-weight:800; letter-spacing:-.04em; line-height:.9; }
+.store-banner--amazon { background:#232f3e; }
+.sb-amazon { position:relative; padding-bottom:9px; color:#fff; font-size:38px; font-weight:800; letter-spacing:-.05em; }
+.sb-amazon::after { content:""; position:absolute; left:14%; right:8%; bottom:0; height:12px; border-bottom:4px solid #ff9900; border-radius:0 0 50% 50%; }
+.store-banner--shopee { background:linear-gradient(120deg,#ee4d2d,#ff7337); }
+.sb-shopee { color:#fff; font-size:32px; font-weight:700; letter-spacing:-.02em; }
+.sb-shopee img { width:40px; height:40px; padding:6px; border-radius:11px; background:#fff; }
+.store-banner--magalu { background:#0086ff; }
+.sb-magalu { position:relative; padding-bottom:12px; color:#fff; font-size:36px; font-weight:900; letter-spacing:-.03em; }
+.sb-magalu i { position:absolute; left:2px; right:2px; bottom:0; height:5px; border-radius:4px; background:linear-gradient(90deg,#fcd34d,#f97316,#ec4899,#8b5cf6,#06b6d4,#22c55e); }
+.store-banner--aliexpress { background:#e43225; }
+.sb-ali { color:#fff; font-size:30px; font-weight:600; letter-spacing:-.03em; }
+.store-banner--terabyte { background:#2b2b2b; }
+.sb-tera { color:#fff; font-size:28px; font-weight:900; font-style:italic; }
+.sb-tera i { color:#f97316; font-size:30px; }
+.store-banner--awin { background:#fff; }
+.sb-awin { color:#111; font-size:38px; font-weight:500; letter-spacing:.08em; }
+.sb-awin i { color:#f97316; font-size:26px; transform:rotate(-90deg); }
+.store-banner--rakuten { background:linear-gradient(120deg,#3b0764,#86198f); }
+.sb-rakuten { color:#fff; font-size:24px; font-weight:800; }
+.sb-rakuten small { font-size:18px; font-weight:400; }
+.store-banner--samsung { background:#f4f5f7; }
+.sb-samsung { color:#1428a0; font-size:30px; font-weight:900; letter-spacing:.14em; }
+.store-banner--casasbahia { background:#fff; }
+.sb-cb { color:#0033a0; font-size:26px; font-weight:900; letter-spacing:-.03em; }
+.sb-cb i { color:#e11d48; font-size:24px; }
+.store-banner--natura { background:#3a3a3a; }
+.sb-natura { color:#f4a71d; font-size:32px; font-weight:700; letter-spacing:-.02em; }
+.store-banner--boticario { background:#fff; }
+.sb-boti { color:#006b54; font-size:28px; font-weight:700; font-style:italic; letter-spacing:-.02em; }
+.store-banner--paguemenos { background:#fff; }
+.sb-pm i { color:#e11d48; font-size:40px; }
+.sb-pm b { color:#1d2a8f; font-size:22px; font-weight:900; line-height:.92; }
+.store-banner--epoca { background:#fff; }
+.sb-epoca { color:#e9417f; font-size:42px; font-weight:500; letter-spacing:-.02em; }
+.store-banner--shein { background:#000; }
+.sb-shein { color:#fff; font-size:34px; font-weight:900; letter-spacing:.2em; }
+.store-banner--insider { background:#fff; }
+.sb-insider { color:#000; font-size:36px; font-weight:900; letter-spacing:-.02em; transform:scaleY(1.15); }
+
+/* Modal da loja */
+.store-modal-box { width:min(32rem,100%); overflow:hidden; }
+.store-modal-banner .store-banner { height:86px; }
+.store-modal-banner .store-banner > span { transform:scale(.82); }
+.store-modal-fields { display:grid; gap:12px; }
+.store-field { display:grid; gap:6px; margin:0; }
+.store-field span { color:#334155; font-size:12px; font-weight:700; }
+.store-field em { color:#dc2626; font-style:normal; }
+.store-field input { height:42px; padding:0 13px; border:1px solid #e2e8f0; border-radius:11px; color:#0f172a; background:#f8fafc; outline:none; font-size:13px; }
+.store-field input:focus { border-color:#818cf8; background:#fff; box-shadow:0 0 0 3px rgba(99,102,241,.1); }
+.store-modal-note { margin:0; padding:10px 12px; border-radius:11px; color:#475569; background:#f1f5f9; font-size:11px; line-height:1.5; }
+.store-modal-note.hidden { display:none; }
+.store-toggle { position:relative; display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0; padding:12px 14px; border:1px solid #e2e8f0; border-radius:13px; cursor:pointer; }
+.store-toggle span { display:grid; gap:3px; }
+.store-toggle strong { color:#0f172a; font-size:13px; }
+.store-toggle small { color:#64748b; font-size:11px; }
+.store-toggle input { position:absolute; opacity:0; pointer-events:none; }
+.store-toggle i { position:relative; flex-shrink:0; width:42px; height:24px; border-radius:99px; background:#cbd5e1; transition:background .18s; }
+.store-toggle i::after { content:""; position:absolute; left:3px; top:3px; width:18px; height:18px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.2); transition:transform .18s; }
+.store-toggle input:checked + i { background:#059669; }
+.store-toggle input:checked + i::after { transform:translateX(18px); }
+.store-toggle input:focus-visible + i { outline:2px solid #818cf8; outline-offset:2px; }
+.store-modal-actions { display:grid !important; grid-template-columns:1fr 1fr; }
+.store-btn { min-height:42px; display:flex; align-items:center; justify-content:center; gap:7px; border:0; border-radius:11px; font-size:12px; font-weight:800; cursor:pointer; }
+.store-btn:disabled { opacity:.6; cursor:wait; }
+.store-btn--primary { color:#fff; background:#0f172a; }
+.store-btn--primary:hover:not(:disabled) { background:#1e293b; }
+.store-btn--danger { color:#fff; background:#ef4444; }
+.store-btn--danger:hover { background:#dc2626; }
+.store-btn.hidden { display:none; }
+.store-modal-actions:has(.store-btn--danger.hidden) { grid-template-columns:1fr; }
+
+@media(max-width:1180px){.stores-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}
+@media(max-width:850px){.stores-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:560px){.stores-head{align-items:flex-start;flex-direction:column}.stores-grid{grid-template-columns:1fr}}
+
+html.dark .stores-head h1, html.dark .store-card-title h3, html.dark .store-toggle strong { color:#f1f5f9; }
+html.dark .stores-summary, html.dark .stores-toolbar, html.dark .store-card { border-color:#1e293b; background:#0f172a; }
+html.dark .store-card-body { background:#0f172a; }
+html.dark .store-config-btn, html.dark .store-btn--primary { color:#0f172a; background:#e2e8f0; }
+html.dark .store-config-btn:hover, html.dark .store-btn--primary:hover:not(:disabled) { background:#fff; }
+html.dark .store-state.is-off, html.dark .store-mode.is-manual { color:#94a3b8; background:#1e293b; border-color:#334155; }
+html.dark .store-modal-box { background:#0f172a; color:#e2e8f0; }
+html.dark .store-field span { color:#cbd5e1; }
+html.dark .store-field input { border-color:#334155; color:#f1f5f9; background:#1e293b; }
+html.dark .store-modal-note { color:#cbd5e1; background:#1e293b; }
+html.dark .store-toggle { border-color:#334155; }

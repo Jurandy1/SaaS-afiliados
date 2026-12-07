@@ -237,6 +237,17 @@ create table if not exists extension_tokens (
 create index if not exists idx_extension_tokens_user
   on extension_tokens (user_id, created_at desc);
 
+-- Lojas de afiliado: dados de cada loja por usuário (a Shopee continua em app_credentials).
+create table if not exists affiliate_stores (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  store text not null,
+  config jsonb not null default '{}'::jsonb,
+  active boolean not null default true,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, store)
+);
+alter table affiliate_stores enable row level security;
+
 create table if not exists extension_products (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null,

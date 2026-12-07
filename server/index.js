@@ -98,6 +98,7 @@ const {
   saveExtensionProduct,
 } = require("./extension");
 const { listCatalogOffers } = require("./catalog");
+const { listStores, saveStore, clearStore } = require("./affiliateStores");
 const {
   connectInstance: connectWhatsApp,
   getInstanceStatus: getWhatsAppStatus,
@@ -586,6 +587,37 @@ async function requestHandler(req, res) {
             sendJson(res, 400, { success: false, error: err.message || String(err), code: err.code || "EXTENSION_TOKEN_ERROR" });
             return;
           }
+        }
+
+        if (pathname === "/api/stores" || pathname.startsWith("/api/stores/")) {
+          try {
+            await requireApprovedUser();
+            const storeId = decodeURIComponent(pathname.slice("/api/stores/".length) || "");
+            if (pathname === "/api/stores" && req.method === "GET") {
+              sendJson(res, 200, { success: true, stores: await listStores() });
+              return;
+            }
+            if (storeId && req.method === "POST") {
+              const body = await readBody(req);
+              const saved = await saveStore(storeId, body);
+              sendJson(res, 200, {
+                success: true,
+                ...saved,
+                message: saved.shopeeReset
+                  ? "Sua API Shopee trocou — só os seus dados foram resetados. Sincronize de novo."
+                  : "Loja salva.",
+              });
+              return;
+            }
+            if (storeId && req.method === "DELETE") {
+              sendJson(res, 200, { success: true, ...(await clearStore(storeId)), message: "Dados da loja apagados." });
+              return;
+            }
+            sendJson(res, 404, { success: false, error: "Rota não encontrada" });
+          } catch (err) {
+            sendJson(res, 400, { success: false, error: err.message || String(err), code: err.code || "STORES_ERROR" });
+          }
+          return;
         }
 
         if (pathname === "/api/catalog/offers" && req.method === "GET") {

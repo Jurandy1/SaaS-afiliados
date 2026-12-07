@@ -22,6 +22,17 @@ alter table if exists product_backups add column if not exists campanhas jsonb n
 alter table if exists app_settings add column if not exists claude_api_key text not null default '';
 alter table if exists app_settings add column if not exists claude_model text not null default 'claude-sonnet-4-20250514';
 
+-- Lojas de afiliado: dados de cada loja por usuário (a Shopee continua em app_credentials).
+create table if not exists affiliate_stores (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  store text not null,
+  config jsonb not null default '{}'::jsonb,
+  active boolean not null default true,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, store)
+);
+alter table affiliate_stores enable row level security;
+
 -- Catálogo de ofertas capturado pela extensão (o link de afiliado permanece por usuário).
 alter table if exists extension_products add column if not exists caption text not null default '';
 alter table if exists extension_products add column if not exists is_achadinho boolean not null default false;

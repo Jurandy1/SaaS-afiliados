@@ -802,6 +802,7 @@
     whatsapp: "WhatsApp",
     divulgador: "Radar de Ofertas",
     achadinhos: "Achadinhos Shopee",
+    lojas: "Lojas",
     "analise-ia": "Análise IA",
     canais: "Canais e status",
     config: "Configurações",
@@ -906,6 +907,7 @@
       modalOk: null,
       editor: { mediaType: "text", mediaData: null, mediaUrl: null, mediaName: "", mediaSize: 0, product: null, draftId: null },
     },
+    stores: { list: [], loading: false, search: "", editing: null },
     catalog: {
       mode: "divulgador",
       offers: [],
@@ -1372,6 +1374,7 @@
     $("#view-canais")?.classList.toggle("hidden", view !== "canais");
     $("#view-whatsapp")?.classList.toggle("hidden", view !== "whatsapp");
     $("#view-catalogo")?.classList.toggle("hidden", view !== "catalogo");
+    $("#view-lojas")?.classList.toggle("hidden", view !== "lojas");
     $("#view-config").classList.toggle("hidden", view !== "config");
     $("#view-fiscal")?.classList.toggle("hidden", view !== "fiscal");
     $("#view-data").classList.toggle("hidden", !isData);
@@ -1399,6 +1402,7 @@
     }
     if (view === "whatsapp") loadWhatsAppView();
     if (view === "catalogo") loadCatalogView(navKey, { force: true });
+    if (view === "lojas") loadStoresView({ force: true });
     if (view === "config") {
       setCfgTab(navKey === "integracoes" ? "conexoes" : state.cfgTab || "conexoes");
       if (state.cfgTab === "indefinidos") renderIndefinidos();
@@ -5833,6 +5837,189 @@
     });
   }
 
+  // ---------- Lojas de afiliado ----------
+  const STORE_BRANDS = {
+    mercadolivre: `<span class="sb-ml"><i class="fa-solid fa-handshake-simple"></i><b>mercado<br>livre</b></span>`,
+    amazon: `<span class="sb-amazon">amazon</span>`,
+    shopee: `<span class="sb-shopee"><img src="/assets/shopee.png" alt="" />Shopee</span>`,
+    magalu: `<span class="sb-magalu">Magalu<i></i></span>`,
+    aliexpress: `<span class="sb-ali">AliExpress</span>`,
+    terabyte: `<span class="sb-tera"><i class="fa-solid fa-fire-flame-curved"></i>Terabyte</span>`,
+    awin: `<span class="sb-awin"><i class="fa-solid fa-play"></i>AWIN</span>`,
+    rakuten: `<span class="sb-rakuten">Rakuten <small>Advertising</small></span>`,
+    samsung: `<span class="sb-samsung">SAMSUNG</span>`,
+    casasbahia: `<span class="sb-cb"><i class="fa-solid fa-house"></i>Casas Bahia</span>`,
+    natura: `<span class="sb-natura"><i class="fa-solid fa-sun"></i>natura</span>`,
+    boticario: `<span class="sb-boti">O Boticário</span>`,
+    paguemenos: `<span class="sb-pm"><i class="fa-solid fa-square-plus"></i><b>Pague<br>Menos</b></span>`,
+    epoca: `<span class="sb-epoca">época</span>`,
+    shein: `<span class="sb-shein">SHEIN</span>`,
+    insider: `<span class="sb-insider">INSIDER</span>`,
+  };
+
+  function storeBanner(store) {
+    return `<div class="store-banner store-banner--${escapeHtml(store.id)}">${STORE_BRANDS[store.id] || `<span>${escapeHtml(store.name)}</span>`}</div>`;
+  }
+
+  function storeStatus(store) {
+    if (!store.configured) return { cls: "is-off", label: "Não configurada" };
+    if (!store.active) return { cls: "is-paused", label: "Desativada" };
+    return { cls: "is-on", label: "Ativa" };
+  }
+
+  function renderStores() {
+    const root = $("#stores-grid");
+    if (!root) return;
+    const term = String(state.stores.search || "").toLowerCase();
+    const list = state.stores.list.filter((s) => !term || `${s.name} ${s.subtitle}`.toLowerCase().includes(term));
+    const active = state.stores.list.filter((s) => s.configured && s.active).length;
+    $("#stores-summary").innerHTML = `<strong>${active}</strong><span>${active === 1 ? "loja ativa" : "lojas ativas"} de ${state.stores.list.length}</span>`;
+    $("#nav-count-lojas").textContent = active ? String(active) : "";
+    if (!list.length) {
+      root.innerHTML = `<div class="catalog-empty"><i class="fa-solid fa-store-slash"></i><strong>Nenhuma loja encontrada</strong><span>Tente outro nome.</span></div>`;
+      return;
+    }
+    root.innerHTML = list.map((store) => {
+      const st = storeStatus(store);
+      const mode = store.linkMode === "auto"
+        ? `<span class="store-mode is-auto" title="O sistema gera o link de afiliado sozinho"><i class="fa-solid fa-bolt"></i> Link automático</span>`
+        : `<span class="store-mode is-manual" title="Os dados ficam salvos; a geração automática do link chega em breve"><i class="fa-regular fa-clock"></i> Link em breve</span>`;
+      return `<article class="store-card">
+        ${storeBanner(store)}
+        <div class="store-card-body">
+          <div class="store-card-title"><h3>${escapeHtml(store.name)}</h3>${store.subtitle ? `<small>${escapeHtml(store.subtitle)}</small>` : ""}</div>
+          <div class="store-card-tags"><span class="store-state ${st.cls}"><i></i>${st.label}</span>${mode}</div>
+          <button type="button" class="store-config-btn" data-store-config="${escapeHtml(store.id)}"><i class="fa-solid fa-sliders"></i> Configurar</button>
+        </div>
+      </article>`;
+    }).join("");
+    root.querySelectorAll("[data-store-config]").forEach((b) => b.addEventListener("click", () => openStoreModal(b.dataset.storeConfig)));
+  }
+
+  async function loadStoresView(options = {}) {
+    if (state.stores.loading && !options.force) return;
+    state.stores.loading = true;
+    const status = $("#stores-status");
+    if (!state.stores.list.length) status.textContent = "Carregando lojas…";
+    try {
+      const result = await api("/api/stores");
+      state.stores.list = result.stores || [];
+      status.className = "catalog-status";
+      status.textContent = "";
+      renderStores();
+    } catch (err) {
+      status.className = "catalog-status is-error";
+      status.textContent = err.message || "Não foi possível carregar as lojas.";
+    } finally {
+      state.stores.loading = false;
+    }
+  }
+
+  function openStoreModal(storeId) {
+    const store = state.stores.list.find((s) => s.id === storeId);
+    if (!store) return;
+    state.stores.editing = store.id;
+    $("#store-modal-banner").innerHTML = storeBanner(store);
+    $("#store-modal-title").textContent = `Configurar ${store.name}`;
+    $("#store-modal-status").textContent = "";
+    $("#store-modal-status").className = "form-status";
+    $("#store-modal-fields").innerHTML = store.fields.map((f) => `
+      <label class="store-field">
+        <span>${escapeHtml(f.label)}${f.required ? ' <em>*</em>' : ""}</span>
+        <input type="${f.secret ? "password" : "text"}" name="${escapeHtml(f.key)}" value="${escapeHtml(store.config[f.key] || "")}" placeholder="${escapeHtml(f.placeholder || "")}" autocomplete="off" spellcheck="false" ${f.secret ? 'data-secret="1"' : ""} />
+      </label>`).join("");
+    let note = "";
+    if (store.usesAwin) {
+      const awin = state.stores.list.find((s) => s.id === "awin");
+      note = awin?.configured
+        ? `Usa o seu ID de publisher da Awin (${escapeHtml(awin.config.publisherId)}). Só ative ou desative aqui.`
+        : `Esta loja usa a Awin. Configure primeiro a loja <b>Awin</b> com o seu ID de publisher.`;
+    } else if (store.id === "shopee") {
+      note = "É a mesma API usada no dashboard. Trocar o App ID apaga os dados sincronizados da Shopee desta conta.";
+    } else if (store.linkMode !== "auto") {
+      note = "Os dados ficam salvos. A geração automática do link desta loja chega em breve.";
+    }
+    $("#store-modal-note").innerHTML = note;
+    $("#store-modal-note").classList.toggle("hidden", !note);
+    $("#store-modal-active").checked = store.configured ? store.active : true;
+    $("#store-modal-clear").classList.toggle("hidden", !store.updatedAt);
+    $("#store-modal").classList.remove("hidden");
+    setTimeout(() => $("#store-modal-fields input")?.focus(), 30);
+  }
+
+  function closeStoreModal() {
+    $("#store-modal").classList.add("hidden");
+    state.stores.editing = null;
+  }
+
+  async function saveStoreModal(event) {
+    event?.preventDefault();
+    const id = state.stores.editing;
+    if (!id) return;
+    const config = {};
+    $$("#store-modal-fields input").forEach((input) => { config[input.name] = input.value; });
+    const btn = $("#store-modal-save");
+    const status = $("#store-modal-status");
+    btn.disabled = true;
+    status.className = "form-status";
+    status.textContent = "Salvando…";
+    try {
+      const result = await api(`/api/stores/${encodeURIComponent(id)}`, {
+        method: "POST",
+        body: JSON.stringify({ config, active: $("#store-modal-active").checked }),
+      });
+      const idx = state.stores.list.findIndex((s) => s.id === id);
+      if (idx >= 0 && result.store) state.stores.list[idx] = result.store;
+      renderStores();
+      status.className = "form-status is-ok";
+      status.textContent = result.message || "Loja salva.";
+      setTimeout(closeStoreModal, 700);
+    } catch (err) {
+      status.className = "form-status is-err";
+      status.textContent = err.message || "Não foi possível salvar.";
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function clearStoreModal() {
+    const id = state.stores.editing;
+    const store = state.stores.list.find((s) => s.id === id);
+    if (!store || !confirm(`Apagar os dados salvos de ${store.name}?`)) return;
+    const status = $("#store-modal-status");
+    try {
+      const result = await api(`/api/stores/${encodeURIComponent(id)}`, { method: "DELETE" });
+      const idx = state.stores.list.findIndex((s) => s.id === id);
+      if (idx >= 0 && result.store) state.stores.list[idx] = result.store;
+      renderStores();
+      closeStoreModal();
+    } catch (err) {
+      status.className = "form-status is-err";
+      status.textContent = err.message || "Não foi possível apagar.";
+    }
+  }
+
+  function wireStoresUi() {
+    $("#stores-search")?.addEventListener("input", (event) => {
+      state.stores.search = event.target.value.trim();
+      renderStores();
+    });
+    $("#store-modal-form")?.addEventListener("submit", saveStoreModal);
+    $("#store-modal-clear")?.addEventListener("click", clearStoreModal);
+    $$("[data-store-modal-close]").forEach((b) => b.addEventListener("click", closeStoreModal));
+    $("#store-modal")?.addEventListener("click", (event) => { if (event.target.id === "store-modal") closeStoreModal(); });
+    document.addEventListener("keydown", (event) => { if (event.key === "Escape" && state.stores.editing) closeStoreModal(); });
+    $("#store-modal-fields")?.addEventListener("focusin", (event) => {
+      // Campo secreto mascarado: limpa ao focar para o usuário digitar o novo valor.
+      const input = event.target;
+      if (input.dataset?.secret && input.value.startsWith("••••")) { input.dataset.masked = input.value; input.value = ""; }
+    });
+    $("#store-modal-fields")?.addEventListener("focusout", (event) => {
+      const input = event.target;
+      if (input.dataset?.masked && !input.value) input.value = input.dataset.masked;
+    });
+  }
+
   function wireCatalogUi() {
     $("#catalog-refresh")?.addEventListener("click", () => loadCatalogView(state.catalog.mode, { force: true }));
     $("#catalog-search")?.addEventListener("input", (event) => {
@@ -8222,6 +8409,7 @@
 
     $$(".nav-item").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
     wireCatalogUi();
+    wireStoresUi();
     wireWhatsAppUi();
     document.body.addEventListener("click", (e) => {
       const t = e.target.closest("[data-goto]");
