@@ -7069,3 +7069,9 @@ html.dark .ap-log-row { border-color:#1e293b; }
 .ap-shell.wa-panel { padding-top:4px; }
 .ap-title { margin:0 0 4px; color:#0f172a; font-size:18px; font-weight:800; }
 html.dark .ap-title { color:#e2e8f0; }
+
+/* No computador as seções do WhatsApp ficam só no submenu do menu lateral; no celular as abas continuam. */
+@media (min-width: 768px) {
+  #view-whatsapp .wa-tabbar { display: none; }
+  #view-whatsapp .wa-main-card { padding-top: 1rem; }
+}
