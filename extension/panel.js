@@ -335,16 +335,52 @@ async function startSession(token) {
   await Promise.all([loadAccountData(), capture()]);
 }
 
-async function loginWithSite() {
-  await chrome.storage.local.remove(AUTO_OFF_KEY);
-  status("#login-status", "Abrindo o Shopylitcs… Se já estiver logado, a extensão conecta em instantes.");
+function requestConnect(userAction) {
+  return new Promise((resolve) => {
+    chrome.runtime.sendMessage({ type: "SHOPYLITCS_CONNECT_NOW", userAction }, (reply) => {
+      void chrome.runtime.lastError;
+      resolve(reply || { status: "failed" });
+    });
+  });
+}
+
+async function openSite() {
   const tabs = await chrome.tabs.query({ url: "https://www.shoplytics.com.br/*" });
-  if (tabs[0]?.id) {
-    await chrome.tabs.update(tabs[0].id, { active: true });
-    // Recarrega para o site avisar a extensão de novo.
-    await chrome.tabs.reload(tabs[0].id);
-  } else {
-    await chrome.tabs.create({ url: SITE_APP_URL });
+  if (tabs[0]?.id) await chrome.tabs.update(tabs[0].id, { active: true });
+  else await chrome.tabs.create({ url: SITE_APP_URL });
+}
+
+async function connectWithStoredToken() {
+  const stored = await chrome.storage.local.get(TOKEN_KEY);
+  if (!stored[TOKEN_KEY] || stored[TOKEN_KEY] === sessionToken) return false;
+  await startSession(stored[TOKEN_KEY]);
+  return true;
+}
+
+async function loginWithSite() {
+  const button = $("#login-site");
+  button.disabled = true;
+  status("#login-status", "Gerando o token da extensão…");
+  try {
+    const reply = await requestConnect(true);
+    if (reply.status === "connected" || reply.status === "already_connected") {
+      await connectWithStoredToken();
+      status("#login-status", "");
+      return;
+    }
+    if (reply.status === "failed") {
+      status("#login-status", `Não consegui gerar o token: ${reply.error || "tente de novo"}.`, "error");
+      return;
+    }
+    // Sem aba do site ou sem login: abre o Shopylitcs; ao entrar, a extensão conecta sozinha.
+    await openSite();
+    status("#login-status", reply.status === "not_logged"
+      ? "Faça login no Shopylitcs na aba que abriu. A extensão conecta sozinha em seguida."
+      : "Abri o Shopylitcs. Se pedir login, entre com sua conta: a extensão conecta sozinha.");
+  } catch (error) {
+    status("#login-status", error.message, "error");
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -379,12 +415,21 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   const stored = await chrome.storage.local.get(TOKEN_KEY);
   sessionToken = stored[TOKEN_KEY] || "";
-  if (!sessionToken) return show("#login-view");
-  try {
-    await startSession(sessionToken);
-  } catch (_) {
-    await logout();
-    status("#login-status", "A sessão da extensão expirou ou foi revogada.", "error");
+  if (sessionToken) {
+    try {
+      await startSession(sessionToken);
+      return;
+    } catch (_) {
+      await logout();
+    }
+  }
+  show("#login-view");
+  // Sem token (ou token revogado): tenta conectar sozinho pelo site aberto, sem abrir abas.
+  const reply = await requestConnect(false);
+  if (reply.status === "connected" || reply.status === "already_connected") {
+    try { await connectWithStoredToken(); } catch (error) { status("#login-status", error.message, "error"); }
+  } else if (stored[TOKEN_KEY]) {
+    status("#login-status", "O token anterior foi revogado. Clique em \"Gerar token e conectar\".", "error");
   }
 });
 
