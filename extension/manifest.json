@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Shopylitcs — Captura de Ofertas",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Capture produtos, gere links de afiliado e envie ofertas para o seu Shopylitcs.",
   "action": {
     "default_title": "Abrir Shopylitcs",

@@ -1,7 +1,12 @@
 "use strict";
 
+// Injetado de novo pelo painel? Não redeclara nada (evita SyntaxError no mesmo contexto).
+if (!globalThis.__shopylitcsCapture) {
+globalThis.__shopylitcsCapture = true;
+
+
 const SHOP_RULES = [
-  { host: "mercadolivre.com.br", key: "mercado-livre", label: "Mercado Livre", title: [".ui-pdp-title"], price: [".ui-pdp-price__second-line .andes-money-amount"], image: [".ui-pdp-gallery__figure__image[data-index='0']", ".ui-pdp-gallery__figure img"] },
+  { host: "mercadolivre.com.br", key: "mercado-livre", label: "Mercado Livre", title: ["h1.ui-pdp-title", ".ui-pdp-title", "h1"], price: [".ui-pdp-price__second-line .andes-money-amount", ".ui-pdp-price__main-container .andes-money-amount", "[itemprop='price']"], original: [".ui-pdp-price__original-value", "s.andes-money-amount--previous", ".andes-money-amount--previous"], image: [".ui-pdp-gallery__figure__image[data-index='0']", ".ui-pdp-gallery__figure img", ".ui-pdp-image"] },
   { host: "amazon.com.br", key: "amazon", label: "Amazon", title: ["#productTitle"], price: [".priceToPay .a-offscreen", ".apex-pricetopay-value .a-offscreen", "#priceblock_ourprice"], original: [".basisPrice .a-offscreen", ".a-price.a-text-price .a-offscreen"], image: ["#landingImage", "#imgTagWrapperId img"] },
   { host: "shopee.com.br", key: "shopee", label: "Shopee", title: [".WBVL_7 h1", "h1"], price: ["section[aria-live='polite'] .pyzxvq", ".IZPeQz", ".B67UQ0"], original: ["section[aria-live='polite'] .CcxgW6", ".CcxgW6"], image: [] },
   { host: "shein.com", key: "shein", label: "Shein", title: ["h1.product-intro__head-name", ".goods-name", "h1"], price: [".product-intro__head-price", ".sale-price", ".price-item"], image: [".product-intro__main-img img", ".crop-image-container img"] },
@@ -34,6 +39,26 @@ function money(value) {
   const text = compact(value);
   const match = text.match(/(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*(?:,\d{2})|\d+(?:[.,]\d{2})?)/);
   return match ? match[1] : "";
+}
+
+// Preço numérico (JSON-LD, meta content): 349.9 → "349,90".
+function numericPrice(value) {
+  const text = String(value ?? "").trim();
+  if (!/^\d+(\.\d+)?$/.test(text)) return money(text);
+  return Number(text).toFixed(2).replace(".", ",");
+}
+
+// Preço do Mercado Livre e outros: "R$" + fração + centavos em spans separados, ou meta/attr content.
+function priceFromNode(node) {
+  if (!node) return "";
+  const content = node.getAttribute?.("content");
+  if (content && /\d/.test(content)) return numericPrice(content);
+  const fraction = node.querySelector?.(".andes-money-amount__fraction");
+  if (fraction) {
+    const cents = node.querySelector(".andes-money-amount__cents")?.textContent || "";
+    return money(`${compact(fraction.textContent)}${cents ? `,${compact(cents)}` : ""}`);
+  }
+  return money(node.textContent);
 }
 
 function imageUrl(node) {
@@ -84,13 +109,21 @@ function captureProduct() {
   const json = productJsonLd();
   const offer = Array.isArray(json?.offers) ? json.offers[0] : json?.offers;
   const title = compact(first(rule?.title || [])?.textContent || json?.name || metaContent("meta[property='og:title']"));
-  const visiblePrice = first(rule?.price || [])?.textContent;
-  const price = money(visiblePrice || offer?.price || offer?.lowPrice || metaContent("meta[property='product:price:amount']"));
-  const originalPrice = money(first(rule?.original || [])?.textContent || offer?.highPrice || "");
+  const price = priceFromNode(first(rule?.price || []))
+    || numericPrice(offer?.price || offer?.lowPrice || "")
+    || numericPrice(metaContent("meta[property='product:price:amount']", "meta[itemprop='price']"));
+  const originalPrice = priceFromNode(first(rule?.original || [])) || numericPrice(offer?.highPrice || "");
   const pickedImage = imageUrl(first(rule?.image || [])) || normalizeJsonImage(json?.image) || metaContent("meta[property='og:image']", "meta[name='twitter:image']") || imageUrl(findLargeImage());
 
   if (!title || !price) {
-    return { status: "empty", message: "Abra a página de um produto para capturar a oferta." };
+    const missing = [!title && "título", !price && "preço"].filter(Boolean).join(" e ");
+    return {
+      status: "empty",
+      reason: rule
+        ? `${rule.label}: não achei ${missing} nesta página. Abra a página de um produto (não a busca ou a home).`
+        : `${location.hostname.replace(/^www\./, "")} não é uma loja compatível.`,
+      url: location.href,
+    };
   }
   return {
     status: "success",
@@ -175,7 +208,11 @@ async function captureAffiliateLink() {
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === "SHOPYLITCS_CAPTURE_PRODUCT") {
-    sendResponse(captureProduct());
+    try {
+      sendResponse(captureProduct());
+    } catch (error) {
+      sendResponse({ status: "error", reason: `Erro ao ler a página: ${error?.message || error}`, url: location.href });
+    }
     return false;
   }
   if (message?.type === "SHOPYLITCS_CAPTURE_AFFILIATE") {
@@ -186,3 +223,4 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
   return false;
 });
+}

@@ -75,3 +75,5 @@ legend, .groups > span { margin-bottom: 8px; color: #cbd5e1; font-size: 11px; fo
 #groups label { display: flex; align-items: center; gap: 8px; margin: 0; padding: 9px; border-radius: 10px; background: var(--surface); }
 #groups input { width: auto; accent-color: var(--cyan); }
 #groups small { margin-left: auto; color: var(--muted); font-weight: 500; }
+.empty-reason { margin: -8px 0 18px !important; padding: 10px 12px; border-radius: 12px; color: #fbbf24 !important; background: rgba(251,191,36,.08); border: 1px solid rgba(251,191,36,.2); font-size: 12px !important; text-align: left; }
+.empty-reason.hidden { display: none; }

@@ -54,18 +54,35 @@ function messageTab(tabId, message) {
   });
 }
 
+function showEmpty(reason = "") {
+  $("#empty-reason").textContent = reason;
+  $("#empty-reason").classList.toggle("hidden", !reason);
+  panelState("#empty");
+}
+
 async function capture() {
   panelState("#loading");
   const tab = await activeTab();
-  if (!tab?.id || !/^https?:/i.test(tab.url || "")) return panelState("#empty");
+  if (!tab?.id) return showEmpty();
+  if (!/^https?:/i.test(tab.url || "")) {
+    return showEmpty(tab.url ? "Esta aba não é uma página de loja." : "Sem acesso a esta aba. Abra a página do produto em uma loja compatível.");
+  }
   let product = await messageTab(tab.id, { type: "SHOPYLITCS_CAPTURE_PRODUCT" });
+  let injectError = "";
   if (!product) {
     try {
       await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
       product = await messageTab(tab.id, { type: "SHOPYLITCS_CAPTURE_PRODUCT" });
-    } catch (_) { /* página fora da lista de permissões */ }
+    } catch (error) {
+      injectError = error?.message || String(error);
+    }
   }
-  if (!product || product.status !== "success") return panelState("#empty");
+  if (!product) {
+    return showEmpty(injectError
+      ? `A extensão não tem permissão nesta página (${new URL(tab.url).hostname}). Recarregue a página e tente de novo.`
+      : "A página ainda não respondeu. Recarregue a página (F5) e clique em Tentar novamente.");
+  }
+  if (product.status !== "success") return showEmpty(product.reason || "");
   currentProduct = product;
   renderProduct(product);
 }
