@@ -783,10 +783,11 @@ function publicDraft(row) {
     accessKey: row.access_key || null, errorMessage: row.error_message || null,
     createdAt: row.created_at, updatedAt: row.updated_at, authorizedAt: row.authorized_at || null,
     cancelledAt: row.cancelled_at || null,
+    emailStatus: row.email_status || "", emailTo: row.email_to || "", emailSentAt: row.email_sent_at || null, emailError: row.email_error || "",
   };
 }
 
-const DRAFT_COLUMNS = "id,import_id,recipient,competence,amount_cents,status,issues,warnings,source_lines,version,dps_series,dps_number,dps_id,environment,access_key,error_message,created_at,updated_at,authorized_at,cancelled_at";
+const DRAFT_COLUMNS = "id,import_id,recipient,competence,amount_cents,status,issues,warnings,source_lines,version,dps_series,dps_number,dps_id,environment,access_key,error_message,created_at,updated_at,authorized_at,cancelled_at,email_status,email_to,email_sent_at,email_error";
 
 async function getState(options = {}, userId = requireUserId()) {
   const sb = getSupabaseAdmin();
@@ -1370,6 +1371,8 @@ async function transmitDraft({ userId, profile, identity, draft, environment }) 
         response_payload: { ...receipt.json, nfseXmlGZipB64: undefined }, authorized_at: new Date().toISOString(),
       });
       await logEvent(userId, draft.id, "emission_authorized", { environment, accessKey, alerts: receipt.json.alertas || null });
+      // Nota de produção autorizada: manda por e-mail ao tomador (não trava a emissão).
+      if (isProduction && saved) deliverInvoiceEmail({ userId, profile, identity, draft: saved }).catch(() => {});
       return saved ? publicDraft(saved) : publicDraft(await getDraftInternal(draft.id, userId));
     }
     const { code, text: message } = apiMessage(receipt);
@@ -1484,6 +1487,92 @@ async function danfsePdf(id, certificateInput, userId = requireUserId()) {
     throw fiscalError(`Não foi possível obter o DANFSe: ${message}`, "DANFSE_FAILED", response.status >= 500 ? 503 : 422);
   }
   return response.buffer;
+}
+
+// ---------- E-mail da nota ao tomador (Amazon SES) ----------
+function centsBrl(cents) {
+  return (Number(cents || 0) / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+function htmlEscape(value) {
+  return String(value || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+async function deliverInvoiceEmail({ userId, profile, identity, draft }) {
+  const { sendEmail, isMailConfigured } = require("./mailer");
+  const sb = getSupabaseAdmin();
+  const to = String(draft.recipient?.email || "").trim();
+  const record = (changes) => sb.from("fiscal_drafts").update({ ...changes, updated_at: new Date().toISOString() }).eq("user_id", userId).eq("id", draft.id);
+  if (!to) {
+    await record({ email_status: "skipped", email_error: "Tomador sem e-mail." });
+    return { status: "skipped" };
+  }
+  if (!isMailConfigured()) {
+    await record({ email_status: "pending", email_to: to, email_error: "Envio de e-mail ainda não configurado no servidor." });
+    return { status: "pending" };
+  }
+  const company = profile?.trade_name || profile?.legal_name || "Shoplytics";
+  const [year, month] = String(draft.competence || "").split("-");
+  const period = month && year ? `${month}/${year}` : draft.competence || "";
+  const number = draft.dps_number ? ` nº ${draft.dps_number}` : "";
+  const attachments = [];
+  if (draft.authorized_xml) attachments.push({ filename: `NFSe-${draft.access_key || draft.id}.xml`, contentType: "application/xml", content: Buffer.from(draft.authorized_xml, "utf8") });
+  let pdfNote = "";
+  try {
+    const response = await officialRequest({ method: "GET", path: `/danfse/${encodeURIComponent(draft.access_key)}`, identity, environment: draft.environment, service: "adn", binary: true });
+    if (response.status === 200 && response.buffer?.subarray(0, 4).toString() === "%PDF") {
+      attachments.unshift({ filename: `DANFSe-${draft.access_key}.pdf`, contentType: "application/pdf", content: response.buffer });
+    } else {
+      pdfNote = "O PDF (DANFSe) não ficou disponível agora; ele pode ser consultado pela chave de acesso no portal da NFS-e.";
+    }
+  } catch (_) {
+    pdfNote = "O PDF (DANFSe) não ficou disponível agora; ele pode ser consultado pela chave de acesso no portal da NFS-e.";
+  }
+  let replyTo = "";
+  try { replyTo = (await sb.auth.admin.getUserById(userId)).data?.user?.email || ""; } catch (_) { /* sem resposta-para */ }
+  const name = draft.recipient?.name || "";
+  const subject = `Nota fiscal de serviço${number} – ${company} – ${period}`;
+  const text = [
+    `Olá${name ? `, ${name}` : ""}!`,
+    "",
+    `Segue a nota fiscal de serviço (NFS-e)${number} emitida por ${company}, referente a ${period}, no valor de ${centsBrl(draft.amount_cents)}.`,
+    "",
+    `Chave de acesso: ${draft.access_key}`,
+    pdfNote,
+    "",
+    "Os arquivos estão em anexo.",
+    "",
+    company,
+  ].filter((line) => line !== null).join("\n");
+  const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#0f172a;line-height:1.6">
+<p>Olá${name ? `, ${htmlEscape(name)}` : ""}!</p>
+<p>Segue a nota fiscal de serviço (NFS-e)${htmlEscape(number)} emitida por <b>${htmlEscape(company)}</b>, referente a <b>${htmlEscape(period)}</b>, no valor de <b>${centsBrl(draft.amount_cents)}</b>.</p>
+<p style="color:#475569">Chave de acesso: <code>${htmlEscape(draft.access_key)}</code></p>
+${pdfNote ? `<p style="color:#92400e">${htmlEscape(pdfNote)}</p>` : ""}
+<p>Os arquivos estão em anexo.</p>
+<p>${htmlEscape(company)}</p></div>`;
+  try {
+    const sent = await sendEmail({ fromName: company, to, replyTo, subject, text, html, attachments });
+    await record({ email_status: "sent", email_to: to, email_sent_at: new Date().toISOString(), email_error: "" });
+    await logEvent(userId, draft.id, "email_sent", { to, messageId: sent.messageId, pdf: !pdfNote });
+    return { status: "sent", to };
+  } catch (err) {
+    await record({ email_status: "failed", email_to: to, email_error: String(err.message || err).slice(0, 500) });
+    await logEvent(userId, draft.id, "email_failed", { to, error: String(err.message || err).slice(0, 300) });
+    return { status: "failed", error: err.message };
+  }
+}
+
+async function sendInvoiceEmail(id, certificateInput, userId = requireUserId()) {
+  const profile = await getProfile(userId);
+  const draft = await getDraftInternal(id, userId);
+  if (draft.status !== "authorized" || !draft.access_key) throw fiscalError("Só notas autorizadas em produção podem ser enviadas por e-mail.", "INVALID_STATUS", 409);
+  const identity = readCertificate(certificateInput, profile.cnpj);
+  const result = await deliverInvoiceEmail({ userId, profile, identity, draft });
+  if (result.status === "failed") throw fiscalError(`Não foi possível enviar o e-mail: ${result.error}`, "EMAIL_FAILED", 502);
+  if (result.status === "skipped") throw fiscalError("O tomador não tem e-mail. Corrija o cadastro e tente de novo.", "EMAIL_MISSING", 422);
+  if (result.status === "pending") throw fiscalError("O envio de e-mail ainda não está configurado no servidor.", "MAIL_NOT_CONFIGURED", 503);
+  return { draft: publicDraft(await getDraftInternal(id, userId)), to: result.to };
 }
 
 const CANCEL_REASONS = { 1: "Erro na Emissão", 2: "Serviço não Prestado", 9: "Outros" };
@@ -1710,7 +1799,7 @@ async function handleFiscalRoute({ pathname, req, res, readBody, sendJson, sendT
       sendText(res, 200, await exportCompetence(competence), "text/csv; charset=utf-8", { "Content-Disposition": `attachment; filename=NFSe-${competence}.csv`, "Cache-Control": "no-store" });
       return true;
     }
-    const draftMatch = pathname.match(/^\/api\/fiscal\/drafts\/([0-9a-f-]{36})(?:\/(approve|preview-xml|emit|xml|cancel-xml|reconcile|danfse|cancel|reopen|events))?$/i);
+    const draftMatch = pathname.match(/^\/api\/fiscal\/drafts\/([0-9a-f-]{36})(?:\/(approve|preview-xml|emit|xml|cancel-xml|reconcile|danfse|cancel|reopen|events|send-email))?$/i);
     if (draftMatch) {
       const [, id, action] = draftMatch;
       if (!action && req.method === "POST") {
@@ -1746,6 +1835,11 @@ async function handleFiscalRoute({ pathname, req, res, readBody, sendJson, sendT
       if (action === "danfse" && req.method === "POST") {
         const body = await readBody(req);
         sendText(res, 200, await danfsePdf(id, body.certificate || {}), "application/pdf", { "Content-Disposition": `attachment; filename=DANFSe-${id}.pdf`, "Cache-Control": "no-store" });
+        return true;
+      }
+      if (action === "send-email" && req.method === "POST") {
+        const body = await readBody(req);
+        sendJson(res, 200, { success: true, ...(await sendInvoiceEmail(id, body.certificate || {})) });
         return true;
       }
       if (action === "events" && req.method === "GET") {

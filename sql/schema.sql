@@ -516,6 +516,10 @@ alter table if exists fiscal_drafts add column if not exists environment text;
 alter table if exists fiscal_drafts add column if not exists error_code text;
 alter table if exists fiscal_drafts add column if not exists cancel_xml text;
 alter table if exists fiscal_drafts add column if not exists cancelled_at timestamptz;
+alter table if exists fiscal_drafts add column if not exists email_status text not null default '';
+alter table if exists fiscal_drafts add column if not exists email_to text not null default '';
+alter table if exists fiscal_drafts add column if not exists email_sent_at timestamptz;
+alter table if exists fiscal_drafts add column if not exists email_error text not null default '';
 alter table if exists fiscal_drafts drop constraint if exists fiscal_drafts_status_check;
 alter table if exists fiscal_drafts add constraint fiscal_drafts_status_check
   check (status in ('pending','ready','approved','submitting','homologating','authorized','homologated','rejected','uncertain','cancelled'));

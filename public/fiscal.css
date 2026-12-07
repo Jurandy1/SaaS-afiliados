@@ -60,3 +60,10 @@ html.dark .fiscal-toolbar input,html.dark .fiscal-toolbar select,html.dark .fisc
 .fiscal-input-action { display:flex; gap:8px; }.fiscal-input-action input { flex:1; min-width:0; }.fiscal-input-action .fiscal-btn { white-space:nowrap; min-height:40px; }
 .fiscal-field-hint { color:#64748b; font-size:10.5px; font-weight:500; line-height:1.4; }.fiscal-field-hint.is-error { color:#b91c1c; }.fiscal-field-hint.is-ok { color:#047857; }
 .fiscal-form select:disabled { background:#f8fafc; color:#94a3b8; }
+
+/* Situação do e-mail da nota */
+.fiscal-email { display:inline-block; margin-left:6px; padding:2px 7px; border-radius:99px; font-size:10px; font-weight:700; white-space:nowrap; }
+.fiscal-email.sent { color:#047857; background:#d1fae5; }
+.fiscal-email.failed { color:#b91c1c; background:#fee2e2; }
+.fiscal-email.pending { color:#92400e; background:#fef3c7; }
+.fiscal-email.skipped { color:#475569; background:#f1f5f9; }

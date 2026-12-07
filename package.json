@@ -22,6 +22,7 @@
     "test:fiscal": "node test/fiscal.test.cjs"
   },
   "dependencies": {
+    "@aws-sdk/client-sesv2": "^3.1186.0",
     "@resvg/resvg-js": "^2.6.2",
     "@supabase/supabase-js": "^2.49.1",
     "@vercel/og": "^1.0.1",

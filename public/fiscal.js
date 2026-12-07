@@ -223,6 +223,13 @@
     }
   }
 
+  const emailLabels = { sent: "E-mail enviado", failed: "E-mail falhou", pending: "E-mail pendente", skipped: "Sem e-mail" };
+  function emailBadge(draft) {
+    if (!draft.emailStatus) return "";
+    const title = draft.emailStatus === "sent" ? `${draft.emailTo} · ${new Date(draft.emailSentAt).toLocaleString("pt-BR")}` : draft.emailError;
+    return `<span class="fiscal-email ${escapeHtml(draft.emailStatus)}" title="${escapeHtml(title || "")}">${escapeHtml(emailLabels[draft.emailStatus] || draft.emailStatus)}</span>`;
+  }
+
   function rowActions(draft) {
     const actions = [];
     const button = (action, label) => actions.push(`<button type="button" data-fiscal-action="${action}" data-id="${draft.id}">${label}</button>`);
@@ -232,6 +239,7 @@
     if (draft.status === "approved") button("emit", "Transmitir");
     if (["uncertain", "submitting", "homologating"].includes(draft.status)) button("reconcile", "Conciliar");
     if (["authorized", "homologated"].includes(draft.status)) { button("xml", "XML"); button("danfse", "DANFSe"); button("cancel", "Cancelar"); }
+    if (draft.status === "authorized") button("send-email", draft.emailStatus === "sent" ? "Reenviar e-mail" : "Enviar e-mail");
     if (draft.status === "cancelled") { button("xml", "XML"); button("cancel-xml", "XML do cancelamento"); }
     if (["homologated", "rejected"].includes(draft.status)) button("reopen", "Voltar para aprovada");
     button("events", "Histórico");
@@ -253,7 +261,7 @@
           <td><div class="fiscal-client"><strong>${escapeHtml(recipient.name || "Loja sem nome")}</strong><span>${foreign ? `${escapeHtml(recipient.country)} · NIF ` : ""}${escapeHtml(recipient.document || "Documento pendente")}</span>${draft.accessKey ? `<span class="fiscal-key">Chave ${escapeHtml(draft.accessKey)}</span>` : ""}${issues.length ? `<div class="fiscal-issue">${escapeHtml(issues[0])}${issues.length > 1 ? ` · +${issues.length - 1}` : ""}</div>` : ""}</div></td>
           <td>${escapeHtml(draft.competence || "—")}${recipient.serviceDate ? `<br><small>${escapeHtml(recipient.serviceDate)}</small>` : ""}</td>
           <td><strong>${money(draft.amountCents)}</strong></td>
-          <td><span class="fiscal-state ${escapeHtml(draft.status)}">${escapeHtml(statusLabels[draft.status] || draft.status)}</span></td>
+          <td><span class="fiscal-state ${escapeHtml(draft.status)}">${escapeHtml(statusLabels[draft.status] || draft.status)}</span>${emailBadge(draft)}</td>
           <td><div class="fiscal-row-actions">${rowActions(draft)}</div></td>
         </tr>`;
       }).join("");
@@ -464,6 +472,11 @@
       if (action === "reopen") { await api(`/api/fiscal/drafts/${id}/reopen`, { method: "POST", body: "{}" }); return load(true); }
       if (action === "xml") return download(`/api/fiscal/drafts/${id}/xml`, `NFSe-${id}.xml`);
       if (action === "cancel-xml") return download(`/api/fiscal/drafts/${id}/cancel-xml`, `Cancelamento-${id}.xml`);
+      if (action === "send-email") {
+        const result = await api(`/api/fiscal/drafts/${id}/send-email`, { method: "POST", body: JSON.stringify({ certificate: await certificatePayload() }) });
+        setStatus(status, `Nota enviada por e-mail para ${result.to}.`, "ok");
+        return load(true);
+      }
       if (action === "danfse") return download(`/api/fiscal/drafts/${id}/danfse`, `DANFSe-${id}.pdf`, { method: "POST", body: JSON.stringify({ certificate: await certificatePayload() }) });
       if (action === "events") {
         const { events } = await api(`/api/fiscal/drafts/${id}/events`);
