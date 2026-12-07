@@ -199,6 +199,19 @@ async function magazineVoceLink() {
   return link;
 }
 
+// Etiqueta em uso no programa de afiliados do ML (mesma chamada da página "Administrar etiquetas").
+async function mercadoLivreTag() {
+  const csrf = document.querySelector("meta[name='csrf-token']")?.content || "";
+  const response = await fetch("/affiliate-program/api/v2/stripe/user/tags", {
+    credentials: "include",
+    headers: { accept: "application/json", ...(csrf ? { "x-csrf-token": csrf } : {}) },
+  });
+  if (!response.ok) return "";
+  const data = await response.json().catch(() => ({}));
+  const tags = Array.isArray(data?.tags) ? data.tags : [];
+  return (tags.find((t) => t.in_use) || tags[0])?.tag || "";
+}
+
 async function captureAffiliateLink() {
   if (location.hostname.includes("mercadolivre.com.br")) return mercadoLivreLink();
   if (location.hostname.includes("amazon.com.br")) return amazonLink();
@@ -214,6 +227,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       sendResponse({ status: "error", reason: `Erro ao ler a página: ${error?.message || error}`, url: location.href });
     }
     return false;
+  }
+  if (message?.type === "SHOPYLITCS_ML_TAG") {
+    mercadoLivreTag()
+      .then((tag) => sendResponse({ tag }))
+      .catch(() => sendResponse({ tag: "" }));
+    return true;
   }
   if (message?.type === "SHOPYLITCS_CAPTURE_AFFILIATE") {
     captureAffiliateLink()

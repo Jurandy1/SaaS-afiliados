@@ -5934,6 +5934,8 @@
       note = awin?.configured
         ? `Usa o seu ID de publisher da Awin (${escapeHtml(awin.config.publisherId)}). Só ative ou desative aqui.`
         : `Esta loja usa a Awin. Configure primeiro a loja <b>Awin</b> com o seu ID de publisher.`;
+    } else if (store.id === "mercadolivre") {
+      note = "Mais fácil: logado no Mercado Livre, abra a extensão Shopylitcs e clique em <b>Conectar</b> no aviso do Mercado Livre. Ela preenche o token e a etiqueta sozinha. O token fica criptografado e dá acesso à sua sessão do ML.";
     } else if (store.id === "shopee") {
       note = "É a mesma API usada no dashboard. Trocar o App ID apaga os dados sincronizados da Shopee desta conta.";
     } else if (store.linkMode !== "auto") {

@@ -11,10 +11,10 @@ const { requireUserId } = require("./auth");
 const STORES = [
   {
     id: "mercadolivre", name: "Mercado Livre", domains: ["mercadolivre.com.br", "mercadolivre.com", "meli.la", "mercadolibre.com"],
-    linkMode: "manual",
+    linkMode: "auto",
     fields: [
-      { key: "token", label: "Token", placeholder: "Informe o token do Mercado Livre", secret: true, required: true },
-      { key: "tag", label: "Etiqueta de uso", placeholder: "Nome ou identificação (ex.: minha-conta-ml)", required: true },
+      { key: "token", label: "Token", placeholder: "Use \"Conectar Mercado Livre\" na extensão ou cole o token", secret: true, required: true },
+      { key: "tag", label: "Etiqueta de uso", placeholder: "A etiqueta em uso em Afiliados → Administrar etiquetas", required: true },
       { key: "listLink", label: "Link da lista (encurtado)", placeholder: "https://mercadolivre.com/sec/1875RPh ou https://meli.la/1875RPh" },
     ],
   },
@@ -122,6 +122,47 @@ const STORES = [
 ];
 
 const STORE_BY_ID = new Map(STORES.map((s) => [s.id, s]));
+const ENC_PREFIX = "enc:v1.";
+
+// Campos secretos (tokens, senhas) ficam criptografados no banco com AES-256-GCM.
+function encryptionKey() {
+  const source = String(
+    process.env.STORES_ENCRYPTION_KEY || process.env.WHATSAPP_TOKEN_ENCRYPTION_KEY || process.env.WUZAPI_ADMIN_TOKEN || "",
+  ).trim();
+  if (source.length < 16) {
+    const err = new Error("Configure STORES_ENCRYPTION_KEY (ou WHATSAPP_TOKEN_ENCRYPTION_KEY) no servidor");
+    err.code = "ENCRYPTION_NOT_CONFIGURED";
+    throw err;
+  }
+  return crypto.createHash("sha256").update(`affiliate-stores:${source}`).digest();
+}
+
+function encryptSecret(value) {
+  const text = String(value || "");
+  if (!text || text.startsWith(ENC_PREFIX)) return text;
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", encryptionKey(), iv);
+  const data = Buffer.concat([cipher.update(text, "utf8"), cipher.final()]);
+  return `${ENC_PREFIX}${iv.toString("base64url")}.${cipher.getAuthTag().toString("base64url")}.${data.toString("base64url")}`;
+}
+
+function decryptSecret(value) {
+  const text = String(value || "");
+  if (!text.startsWith(ENC_PREFIX)) return text;
+  const [ivRaw, tagRaw, dataRaw] = text.slice(ENC_PREFIX.length).split(".");
+  const decipher = crypto.createDecipheriv("aes-256-gcm", encryptionKey(), Buffer.from(ivRaw, "base64url"));
+  decipher.setAuthTag(Buffer.from(tagRaw, "base64url"));
+  return Buffer.concat([decipher.update(Buffer.from(dataRaw, "base64url")), decipher.final()]).toString("utf8");
+}
+
+function decryptConfig(def, config = {}) {
+  const out = { ...config };
+  for (const f of def.fields) {
+    if (!f.secret || !out[f.key]) continue;
+    try { out[f.key] = decryptSecret(out[f.key]); } catch (_) { out[f.key] = ""; }
+  }
+  return out;
+}
 const MASK_PREFIX = "••••";
 
 function maskValue(value) {
@@ -171,7 +212,10 @@ async function loadRows(userId) {
     .select("store,config,active,updated_at")
     .eq("user_id", userId);
   if (error) throw new Error(error.message);
-  return new Map((data || []).map((r) => [r.store, r]));
+  return new Map((data || []).map((r) => {
+    const def = STORE_BY_ID.get(r.store);
+    return [r.store, def ? { ...r, config: decryptConfig(def, r.config || {}) } : r];
+  }));
 }
 
 async function listStores(userId = requireUserId()) {
@@ -210,6 +254,7 @@ async function saveStore(storeId, input = {}, userId = requireUserId()) {
     if (f.secret && isMasked(value)) continue;
     next[f.key] = value;
   }
+  if (def.id === "mercadolivre" && next.token) next.token = normalizeMlToken(next.token);
   const active = input.active === undefined ? true : Boolean(input.active);
 
   let shopeeResult = null;
@@ -230,10 +275,12 @@ async function saveStore(storeId, input = {}, userId = requireUserId()) {
   const missing = def.fields.filter((f) => f.required && !(def.id === "shopee" && ["appId", "secret"].includes(f.key)) && !String(next[f.key] || "").trim());
   if (missing.length) throw new Error(`Preencha: ${missing.map((f) => f.label).join(", ")}`);
 
+  const stored = { ...next };
+  for (const f of def.fields) if (f.secret && stored[f.key]) stored[f.key] = encryptSecret(stored[f.key]);
   const { error } = await getSupabase().from("affiliate_stores").upsert({
     user_id: userId,
     store: def.id,
-    config: next,
+    config: stored,
     active,
     updated_at: new Date().toISOString(),
   }, { onConflict: "user_id,store" });
@@ -279,6 +326,74 @@ async function expandShortLink(url) {
   } catch (_) {
     return url;
   }
+}
+
+// Token do Mercado Livre: aceita o formato do Afiliado Inteligente (base64 de "ssid=…; x-meli-session-id=…"),
+// o texto do cookie já decodificado ou só o valor do ssid. Guarda sempre como "ssid=…[; x-meli-session-id=…]".
+function normalizeMlToken(raw) {
+  let text = String(raw || "").trim();
+  if (!/ssid=/.test(text) && /^[A-Za-z0-9+/=_-]+$/.test(text)) {
+    try {
+      const decoded = Buffer.from(text.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
+      if (/(^|;\s*)ssid=/.test(decoded)) text = decoded;
+    } catch (_) { /* não era base64 */ }
+  }
+  if (!/ssid=/.test(text)) text = `ssid=${text}`;
+  const wanted = ["ssid", "x-meli-session-id"];
+  const parts = text.split(";").map((p) => p.trim()).filter((p) => wanted.includes(p.split("=")[0]));
+  if (!parts.some((p) => p.startsWith("ssid=") && p.length > 10)) {
+    const err = new Error("Token do Mercado Livre inválido. Use \"Conectar Mercado Livre\" na extensão logado no ML.");
+    err.code = "ML_TOKEN_INVALID";
+    throw err;
+  }
+  return parts.join("; ");
+}
+
+const ML_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+
+function mlSessionExpired() {
+  const err = new Error("A sessão do Mercado Livre expirou. Conecte de novo pela extensão.");
+  err.code = "ML_SESSION_EXPIRED";
+  return err;
+}
+
+// Gera o meli.la pela mesma chamada da barra de afiliados do ML: abre a página do produto
+// (para pegar o csrf da sessão) e pede o link com a etiqueta do usuário.
+async function mercadoLivreLink(url, cfg, fetchImpl = fetch) {
+  const cookie = normalizeMlToken(cfg.token);
+  const target = new URL(url);
+  target.hash = "";
+  const page = await fetchImpl(target.toString(), {
+    redirect: "manual",
+    headers: { "user-agent": ML_UA, "accept-language": "pt-BR,pt;q=0.9", accept: "text/html", cookie },
+  });
+  const location = page.headers.get("location") || "";
+  if (page.status >= 300 && page.status < 400 && /login|account-verification|jms\/mlb\/lgz/i.test(location)) throw mlSessionExpired();
+  const html = await page.text();
+  const csrf = (html.match(/<meta name="csrf-token" content="([^"]+)"/) || [])[1];
+  const setCookies = typeof page.headers.getSetCookie === "function" ? page.headers.getSetCookie() : [];
+  const csrfCookie = setCookies.map((c) => c.split(";")[0]).find((c) => c.startsWith("_csrf="));
+  if (!csrf || !csrfCookie) {
+    if (/account-verification|Para continuar, acesse/i.test(html)) throw mlSessionExpired();
+    throw new Error("O Mercado Livre não abriu a página do produto para gerar o link.");
+  }
+  const res = await fetchImpl("https://www.mercadolivre.com.br/affiliate-program/api/v2/stripe/user/links", {
+    method: "POST",
+    headers: {
+      "user-agent": ML_UA,
+      accept: "application/json",
+      "content-type": "application/json",
+      origin: "https://www.mercadolivre.com.br",
+      referer: target.toString(),
+      "x-csrf-token": csrf,
+      cookie: `${cookie}; ${csrfCookie}`,
+    },
+    body: JSON.stringify({ url: target.toString(), tag: cfg.tag }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 || res.status === 403) throw mlSessionExpired();
+  if (!res.ok || !data.short_url) throw new Error(data.message || data.error || `Mercado Livre recusou o link (HTTP ${res.status})`);
+  return data.short_url;
 }
 
 function amazonLink(url, cfg) {
@@ -366,7 +481,8 @@ async function buildAffiliateLink(productUrl, { userId = requireUserId(), subIds
     }
     if (!isConfigured(def, cfg, rows)) return { url, store, affiliated: false, reason: "loja_nao_configurada" };
     let out = null;
-    if (store === "amazon") out = amazonLink(url, cfg);
+    if (store === "mercadolivre") out = await mercadoLivreLink(url, cfg);
+    else if (store === "amazon") out = amazonLink(url, cfg);
     else if (store === "magalu") out = magaluLink(url, cfg);
     else if (store === "insider") out = insiderLink(url, cfg);
     else if (store === "aliexpress") out = await aliexpressLink(url, cfg);
@@ -386,5 +502,6 @@ module.exports = {
   detectStore,
   buildAffiliateLink,
   expandShortLink,
-  _test: { amazonLink, magaluLink, awinLink, insiderLink, maskValue, isMasked },
+  normalizeMlToken,
+  _test: { mercadoLivreLink, encryptSecret, decryptSecret, amazonLink, magaluLink, awinLink, insiderLink, maskValue, isMasked },
 };

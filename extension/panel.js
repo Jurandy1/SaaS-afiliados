@@ -62,9 +62,51 @@ function showEmpty(reason = "") {
   panelState("#empty");
 }
 
+function isMercadoLivre(url) {
+  try { return /(^|\.)mercadolivre\.com\.br$/.test(new URL(url).hostname); } catch (_) { return false; }
+}
+
+function mlStatus(message, kind = "") {
+  const el = $("#ml-connect-text");
+  el.className = kind;
+  el.textContent = message;
+}
+
+// Lê a sessão do ML deste navegador (cookies ssid e x-meli-session-id) e a etiqueta em uso,
+// e salva em Lojas → Mercado Livre no Shopylitcs (o servidor guarda criptografado).
+async function connectMercadoLivre() {
+  const button = $("#ml-connect-btn");
+  const tab = await activeTab();
+  if (!tab?.id || !isMercadoLivre(tab.url)) return mlStatus("Abra o site do Mercado Livre logado na sua conta.", "error");
+  button.disabled = true;
+  mlStatus("Conectando…");
+  try {
+    const cookies = await chrome.cookies.getAll({ url: "https://www.mercadolivre.com.br/" });
+    const pick = (name) => cookies.find((c) => c.name === name)?.value || "";
+    const ssid = pick("ssid");
+    if (!ssid) throw new Error("Faça login no Mercado Livre neste navegador e tente de novo.");
+    const session = pick("x-meli-session-id");
+    const token = [`ssid=${ssid}`, session ? `x-meli-session-id=${session}` : ""].filter(Boolean).join("; ");
+    let tagResponse = await messageTab(tab.id, { type: "SHOPYLITCS_ML_TAG" });
+    if (!tagResponse) {
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] }).catch(() => {});
+      tagResponse = await messageTab(tab.id, { type: "SHOPYLITCS_ML_TAG" });
+    }
+    const tag = tagResponse?.tag || "";
+    await api("/extension/store-connect", { method: "POST", body: JSON.stringify({ store: "mercadolivre", token, tag }) });
+    mlStatus(tag ? `Conectado com a etiqueta "${tag}".` : "Conectado. Confira a etiqueta em Lojas → Mercado Livre.", "ok");
+    button.textContent = "Reconectar";
+  } catch (error) {
+    mlStatus(error.message || "Não foi possível conectar.", "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function capture() {
   panelState("#loading");
   const tab = await activeTab();
+  $("#ml-connect").classList.toggle("hidden", !isMercadoLivre(tab?.url || ""));
   if (!tab?.id) return showEmpty();
   if (!/^https?:/i.test(tab.url || "")) {
     return showEmpty(tab.url ? "Esta aba não é uma página de loja." : "Sem acesso a esta aba. Abra a página do produto em uma loja compatível.");
@@ -293,6 +335,7 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
 document.addEventListener("DOMContentLoaded", async () => {
   $("#login").addEventListener("click", login);
   $("#login-site").addEventListener("click", loginWithSite);
+  $("#ml-connect-btn").addEventListener("click", connectMercadoLivre);
   $("#token").addEventListener("keydown", (event) => { if (event.key === "Enter") login(); });
   $("#logout").addEventListener("click", () => logout({ manual: true }));
   $("#retry").addEventListener("click", capture);

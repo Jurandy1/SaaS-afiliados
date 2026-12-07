@@ -77,6 +77,13 @@ legend, .groups > span { margin-bottom: 8px; color: #cbd5e1; font-size: 11px; fo
 #groups small { margin-left: auto; color: var(--muted); font-weight: 500; }
 .empty-reason { margin: -8px 0 18px !important; padding: 10px 12px; border-radius: 12px; color: #fbbf24 !important; background: rgba(251,191,36,.08); border: 1px solid rgba(251,191,36,.2); font-size: 12px !important; text-align: left; }
 .empty-reason.hidden { display: none; }
+.store-connect { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; padding: 12px 13px; border-radius: 14px; background: rgba(255,230,0,.08); border: 1px solid rgba(255,230,0,.22); }
+.store-connect div { display: grid; gap: 3px; flex: 1; min-width: 0; }
+.store-connect strong { font-size: 12px; }
+.store-connect span { color: var(--muted); font-size: 11px; line-height: 1.4; }
+.store-connect span.ok { color: #34d399; }
+.store-connect span.error { color: #f87171; }
+.store-connect button { flex-shrink: 0; width: auto; padding: 0 14px; }
 .manual-token { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(148,163,184,.18); }
 .manual-token summary { cursor: pointer; color: var(--muted); font-size: 12px; font-weight: 700; }
 .manual-token[open] summary { margin-bottom: 12px; }

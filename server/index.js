@@ -520,7 +520,7 @@ async function requestHandler(req, res) {
     }
 
     // A extensão usa um token persistente e revogável, separado da sessão curta do painel.
-    if (["/api/extension/session", "/api/extension/data", "/api/extension/product"].includes(pathname)) {
+    if (["/api/extension/session", "/api/extension/data", "/api/extension/product", "/api/extension/store-connect"].includes(pathname)) {
       const extensionUser = await verifyExtensionToken(bearer(req));
       if (!extensionUser) {
         sendJson(res, 401, { success: false, error: "Token da extensão inválido ou revogado", code: "UNAUTHORIZED" });
@@ -535,6 +535,17 @@ async function requestHandler(req, res) {
           }
           if (pathname === "/api/extension/data" && req.method === "GET") {
             sendJson(res, 200, { success: true, ...(await getExtensionData()) });
+            return;
+          }
+          if (pathname === "/api/extension/store-connect" && req.method === "POST") {
+            // A extensão conecta a conta de afiliado da loja (ex.: token e etiqueta do Mercado Livre).
+            const body = await readBody(req);
+            const storeId = String(body.store || "");
+            if (!["mercadolivre"].includes(storeId)) throw new Error("Loja não suportada pela conexão da extensão");
+            const config = { token: body.token };
+            if (body.tag) config.tag = body.tag;
+            const saved = await saveStore(storeId, { config, active: true });
+            sendJson(res, 200, { success: true, store: saved.store, message: "Mercado Livre conectado ao Shopylitcs." });
             return;
           }
           if (pathname === "/api/extension/product" && req.method === "POST") {
