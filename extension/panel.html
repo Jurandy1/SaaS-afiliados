@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Shopylitcs</title>
+  <link rel="stylesheet" href="panel.css" />
+</head>
+<body>
+  <header class="brandbar">
+    <img src="icons/icon128.png" alt="" />
+    <div><strong>Shopylitcs</strong><span>Captura de ofertas</span></div>
+    <button id="logout" class="icon-button hidden" type="button" aria-label="Sair">↗</button>
+  </header>
+
+  <main>
+    <section id="login-view" class="login-card hidden">
+      <div class="eyebrow">CONECTAR EXTENSÃO</div>
+      <h1>Seu fluxo de ofertas, dentro do navegador.</h1>
+      <p>Gere o token em Configurações → Conexões no Shopylitcs e cole abaixo.</p>
+      <label>Token de acesso
+        <input id="token" type="password" autocomplete="off" placeholder="shx_…" />
+      </label>
+      <button id="login" class="primary" type="button">Conectar ao Shopylitcs</button>
+      <div id="login-status" class="status"></div>
+    </section>
+
+    <section id="app-view" class="hidden">
+      <div id="empty" class="empty hidden">
+        <div class="empty-icon">↗</div>
+        <h2>Abra um produto</h2>
+        <p>Navegue até a página de uma oferta compatível. A captura acontece automaticamente.</p>
+        <button id="retry" class="secondary" type="button">Tentar novamente</button>
+      </div>
+
+      <div id="loading" class="loading hidden"><span></span><p>Lendo a oferta…</p></div>
+
+      <form id="product-form" class="product-card hidden">
+        <div class="product-visual">
+          <img id="product-image" alt="Imagem do produto" />
+          <div><span id="store" class="store-pill"></span><small>Dados capturados da página</small></div>
+        </div>
+
+        <label>Título<textarea id="name" rows="2" required></textarea></label>
+        <div class="price-grid">
+          <label>Preço anterior<input id="original-price" inputmode="decimal" placeholder="0,00" /></label>
+          <label>Preço da oferta<input id="price" inputmode="decimal" placeholder="0,00" required /></label>
+        </div>
+        <label>Link de afiliado
+          <div class="inline-field"><input id="affiliate-url" type="url" placeholder="Cole ou gere o seu link" /><button id="generate-link" type="button">Gerar</button></div>
+        </label>
+        <div id="link-help" class="hint"></div>
+        <div class="price-grid">
+          <label>Cupom<input id="coupon" placeholder="Opcional" /></label>
+          <label>CTA<input id="cta" placeholder="Ex.: Garanta o seu" /></label>
+        </div>
+        <label>Informações adicionais<textarea id="info" rows="2" placeholder="Frete, validade, observações…"></textarea></label>
+
+        <fieldset>
+          <legend>Destino</legend>
+          <label class="choice"><input type="radio" name="send-mode" value="save" checked /><span><b>Salvar no SaaS</b><small>Também cria um rascunho se o WhatsApp estiver conectado</small></span></label>
+          <label class="choice"><input type="radio" name="send-mode" value="whatsapp" /><span><b>Enviar pelo WhatsApp</b><small>Cria um disparo nos grupos selecionados</small></span></label>
+        </fieldset>
+        <div id="groups-wrap" class="groups hidden"><span>Grupos do WhatsApp</span><div id="groups"></div></div>
+
+        <button id="submit" class="primary" type="submit">Salvar oferta</button>
+        <div id="form-status" class="status"></div>
+      </form>
+    </section>
+  </main>
+  <script src="panel.js"></script>
+</body>
+</html>

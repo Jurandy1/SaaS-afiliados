@@ -1,0 +1,238 @@
+"use strict";
+
+const crypto = require("crypto");
+const { getSupabaseAdmin, requireUserId } = require("./auth");
+const { listGroups, createCampaign } = require("./whatsapp");
+
+const TOKEN_PREFIX = "shx_";
+
+function tokenHash(token) {
+  return crypto.createHash("sha256").update(String(token || "")).digest("hex");
+}
+
+function tokenHint(token) {
+  const value = String(token || "");
+  return value.length > 12 ? `${value.slice(0, 8)}…${value.slice(-4)}` : "";
+}
+
+async function getExtensionTokenStatus(userId = requireUserId()) {
+  const { data, error } = await getSupabaseAdmin()
+    .from("extension_tokens")
+    .select("id,token_hint,created_at,last_used_at")
+    .eq("user_id", userId)
+    .is("revoked_at", null)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return {
+    configured: Boolean(data),
+    hint: data?.token_hint || "",
+    createdAt: data?.created_at || null,
+    lastUsedAt: data?.last_used_at || null,
+  };
+}
+
+async function rotateExtensionToken() {
+  const userId = requireUserId();
+  const db = getSupabaseAdmin();
+  const now = new Date().toISOString();
+  const token = `${TOKEN_PREFIX}${crypto.randomBytes(32).toString("base64url")}`;
+  const id = crypto.randomUUID();
+  const { error } = await db.from("extension_tokens").insert({
+    id,
+    user_id: userId,
+    token_hash: tokenHash(token),
+    token_hint: tokenHint(token),
+    created_at: now,
+  });
+  if (error) throw new Error(error.message);
+  await db.from("extension_tokens")
+    .update({ revoked_at: now })
+    .eq("user_id", userId)
+    .is("revoked_at", null)
+    .neq("id", id);
+  return { token, ...(await getExtensionTokenStatus(userId)) };
+}
+
+async function revokeExtensionToken() {
+  const userId = requireUserId();
+  const { error } = await getSupabaseAdmin()
+    .from("extension_tokens")
+    .update({ revoked_at: new Date().toISOString() })
+    .eq("user_id", userId)
+    .is("revoked_at", null);
+  if (error) throw new Error(error.message);
+  return { configured: false, hint: "", createdAt: null, lastUsedAt: null };
+}
+
+async function verifyExtensionToken(token) {
+  const raw = String(token || "").trim();
+  if (!raw.startsWith(TOKEN_PREFIX) || raw.length < 40) return null;
+  const db = getSupabaseAdmin();
+  const { data, error } = await db
+    .from("extension_tokens")
+    .select("id,user_id")
+    .eq("token_hash", tokenHash(raw))
+    .is("revoked_at", null)
+    .maybeSingle();
+  if (error || !data?.user_id) return null;
+
+  db.from("extension_tokens")
+    .update({ last_used_at: new Date().toISOString() })
+    .eq("id", data.id)
+    .then(() => {}, () => {});
+
+  let email = "";
+  try {
+    const result = await db.auth.admin.getUserById(data.user_id);
+    email = result?.data?.user?.email || "";
+  } catch (_) { /* o ID já foi validado pelo token persistido */ }
+  return { id: data.user_id, email, extension: true };
+}
+
+async function getExtensionData() {
+  const groups = (await listGroups()).filter((group) => group.active && !group.archived);
+  return {
+    groups: groups.map((group) => ({
+      id: group.id,
+      name: group.name,
+      participants: Number(group.participants_count || 0),
+    })),
+  };
+}
+
+function cleanText(value, max) {
+  return String(value || "").trim().slice(0, max);
+}
+
+function cleanPrice(value) {
+  const normalized = String(value ?? "").replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(?:\D|$))/g, "").replace(",", ".");
+  const number = Number(normalized);
+  return Number.isFinite(number) && number >= 0 ? number : 0;
+}
+
+function buildMessage(product) {
+  const rows = [`*${product.name}*`];
+  if (product.originalPrice > product.price) rows.push(`De: ~R$ ${product.originalPrice.toFixed(2).replace(".", ",")}~`);
+  rows.push(`Por: *R$ ${product.price.toFixed(2).replace(".", ",")}*`);
+  if (product.coupon) rows.push(`Cupom: *${product.coupon}*`);
+  if (product.info) rows.push(product.info);
+  if (product.cta) rows.push(product.cta);
+  rows.push(product.affiliateUrl || product.url);
+  return rows.filter(Boolean).join("\n");
+}
+
+async function saveExtensionProduct(input = {}) {
+  const userId = requireUserId();
+  const product = {
+    name: cleanText(input.name, 300),
+    price: cleanPrice(input.price),
+    originalPrice: cleanPrice(input.originalPrice),
+    coupon: cleanText(input.coupon, 100),
+    info: cleanText(input.info, 1200),
+    cta: cleanText(input.cta, 500),
+    image: cleanText(input.image, 1500),
+    url: cleanText(input.url, 1500),
+    affiliateUrl: cleanText(input.affiliateUrl, 1500),
+    store: cleanText(input.store, 120),
+  };
+  if (!product.name) throw new Error("Informe o título do produto");
+  if (!product.price) throw new Error("Informe um preço válido");
+  if (!product.url) throw new Error("A página do produto não foi identificada");
+  if (!product.affiliateUrl) throw new Error("Informe ou gere o link de afiliado");
+
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const sendMode = input.sendMode === "whatsapp" ? "whatsapp" : "save";
+  const groupIds = [...new Set((Array.isArray(input.groupIds) ? input.groupIds : []).map(String).filter(Boolean))];
+  if (sendMode === "whatsapp" && !groupIds.length) throw new Error("Selecione ao menos um grupo do WhatsApp");
+  const record = {
+    id,
+    user_id: userId,
+    store: product.store,
+    name: product.name,
+    price: product.price,
+    original_price: product.originalPrice,
+    coupon: product.coupon,
+    info: product.info,
+    cta: product.cta,
+    image_url: product.image,
+    product_url: product.url,
+    affiliate_url: product.affiliateUrl,
+    send_mode: sendMode,
+    group_ids: groupIds,
+    payload: input,
+    created_at: now,
+    updated_at: now,
+  };
+  const { error } = await getSupabaseAdmin().from("extension_products").insert(record);
+  if (error) throw new Error(error.message);
+
+  let campaign = null;
+  if (sendMode === "whatsapp") {
+    campaign = await createCampaign({
+      title: product.name,
+      message: buildMessage(product),
+      link: product.affiliateUrl,
+      mediaType: product.image ? "image" : "text",
+      mediaUrl: product.image || undefined,
+      groupIds,
+      product: {
+        itemId: id,
+        nome: product.name,
+        preco: product.price,
+        precoOriginal: product.originalPrice,
+        desconto_pct: product.originalPrice > product.price
+          ? Math.round((1 - product.price / product.originalPrice) * 100)
+          : 0,
+        imagem: product.image,
+        loja: product.store,
+      },
+    });
+  } else {
+    // Quando há WhatsApp conectado, o produto também aparece como rascunho no editor do SaaS.
+    try {
+      campaign = await createCampaign({
+        draft: true,
+        title: product.name,
+        message: buildMessage(product),
+        link: product.affiliateUrl,
+        mediaType: product.image ? "image" : "text",
+        mediaUrl: product.image || undefined,
+        groupIds: [],
+        product: {
+          itemId: id,
+          nome: product.name,
+          preco: product.price,
+          precoOriginal: product.originalPrice,
+          imagem: product.image,
+          loja: product.store,
+        },
+      });
+    } catch (_) { /* salvar o produto não depende de uma conexão ativa do WhatsApp */ }
+  }
+  if (campaign?.campaignId) {
+    await getSupabaseAdmin().from("extension_products")
+      .update({ campaign_id: campaign.campaignId, updated_at: new Date().toISOString() })
+      .eq("id", id);
+  }
+
+  return {
+    productId: id,
+    campaignId: campaign?.campaignId || null,
+    sent: sendMode === "whatsapp" && Boolean(campaign),
+    message: sendMode === "whatsapp"
+      ? "Divulgação adicionada à fila do WhatsApp"
+      : (campaign ? "Oferta salva como rascunho no WhatsApp" : "Produto salvo no Shopylitcs"),
+  };
+}
+
+module.exports = {
+  getExtensionTokenStatus,
+  rotateExtensionToken,
+  revokeExtensionToken,
+  verifyExtensionToken,
+  getExtensionData,
+  saveExtensionProduct,
+};

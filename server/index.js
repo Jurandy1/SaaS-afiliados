@@ -90,6 +90,14 @@ const {
 const { clampDashRange, shopeeEndDate } = require("./brtDates");
 const { handleFiscalRoute } = require("./fiscal");
 const {
+  getExtensionTokenStatus,
+  rotateExtensionToken,
+  revokeExtensionToken,
+  verifyExtensionToken,
+  getExtensionData,
+  saveExtensionProduct,
+} = require("./extension");
+const {
   connectInstance: connectWhatsApp,
   getInstanceStatus: getWhatsAppStatus,
   getQrCode: getWhatsAppQr,
@@ -509,6 +517,41 @@ async function requestHandler(req, res) {
       return;
     }
 
+    // A extensão usa um token persistente e revogável, separado da sessão curta do painel.
+    if (["/api/extension/session", "/api/extension/data", "/api/extension/product"].includes(pathname)) {
+      const extensionUser = await verifyExtensionToken(bearer(req));
+      if (!extensionUser) {
+        sendJson(res, 401, { success: false, error: "Token da extensão inválido ou revogado", code: "UNAUTHORIZED" });
+        return;
+      }
+      await runWithUser(extensionUser, async () => {
+        try {
+          await requireApprovedUser();
+          if (pathname === "/api/extension/session" && req.method === "GET") {
+            sendJson(res, 200, { success: true, valid: true, user: extensionUser });
+            return;
+          }
+          if (pathname === "/api/extension/data" && req.method === "GET") {
+            sendJson(res, 200, { success: true, ...(await getExtensionData()) });
+            return;
+          }
+          if (pathname === "/api/extension/product" && req.method === "POST") {
+            const body = await readBody(req);
+            sendJson(res, 200, { success: true, ...(await saveExtensionProduct(body)) });
+            return;
+          }
+          sendJson(res, 405, { success: false, error: "Método não permitido" });
+        } catch (err) {
+          sendJson(res, err.code === "ACCOUNT_BLOCKED" ? 403 : 400, {
+            success: false,
+            error: err.message || String(err),
+            code: err.code || "EXTENSION_ERROR",
+          });
+        }
+      });
+      return;
+    }
+
     if (pathname.startsWith("/api/") && !PUBLIC_API.has(pathname)) {
       const token = bearer(req);
       const user = await verifyAccessToken(token);
@@ -521,6 +564,27 @@ async function requestHandler(req, res) {
         if (pathname === "/api/auth/me" && req.method === "GET") {
           sendJson(res, 200, { success: true, user: getUser() });
           return;
+        }
+
+        if (pathname === "/api/extension/token") {
+          try {
+            await requireApprovedUser();
+            if (req.method === "GET") {
+              sendJson(res, 200, { success: true, ...(await getExtensionTokenStatus()) });
+              return;
+            }
+            if (req.method === "POST") {
+              sendJson(res, 200, { success: true, ...(await rotateExtensionToken()) });
+              return;
+            }
+            if (req.method === "DELETE") {
+              sendJson(res, 200, { success: true, ...(await revokeExtensionToken()) });
+              return;
+            }
+          } catch (err) {
+            sendJson(res, 400, { success: false, error: err.message || String(err), code: err.code || "EXTENSION_TOKEN_ERROR" });
+            return;
+          }
         }
 
         if (pathname.startsWith("/api/fiscal")) {

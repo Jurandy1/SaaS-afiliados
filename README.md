@@ -8,6 +8,7 @@ Painel de afiliados com dados reais (Open API Shopee, Meta Ads, Pinterest) e per
 api/          entrada Vercel
 gcp/          sync no Cloud Run
 public/       frontend (landing em /, painel em /app)
+extension/    extensão Chrome para capturar e divulgar ofertas
 scripts/      setup do banco e seed demo
 server/       backend Node
 sql/          schema.sql (único arquivo SQL)

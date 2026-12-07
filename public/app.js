@@ -5625,6 +5625,30 @@
     }
   }
 
+  async function loadExtensionTokenStatus() {
+    try {
+      const data = await api("/api/extension/token");
+      const input = $("#extension-token");
+      if (input && !input.value) input.placeholder = data.configured ? data.hint : "Gere um token para conectar";
+      setStateChip("#cfg-extension-state", data.configured, "Conectada", "Pendente");
+      if ($("#btn-extension-revoke")) $("#btn-extension-revoke").disabled = !data.configured;
+      const status = $("#extension-token-status");
+      if (status && data.configured && !input?.value) {
+        const last = data.lastUsedAt ? new Date(data.lastUsedAt).toLocaleString("pt-BR") : "ainda não utilizada";
+        status.className = "form-status ok";
+        status.textContent = `Token ativo · último uso: ${last}`;
+      }
+      return data;
+    } catch (err) {
+      const status = $("#extension-token-status");
+      if (status) {
+        status.className = "form-status err";
+        status.textContent = err.message;
+      }
+      return null;
+    }
+  }
+
   // ======================= WhatsApp (WuzAPI) =======================
   function waSetStatus(selector, message = "", kind = "") {
     const el = $(selector);
@@ -8199,6 +8223,56 @@
       }
     });
 
+    $("#btn-extension-token")?.addEventListener("click", async () => {
+      const status = $("#extension-token-status");
+      const button = $("#btn-extension-token");
+      button.disabled = true;
+      status.className = "form-status";
+      status.textContent = "Gerando token seguro…";
+      try {
+        const data = await api("/api/extension/token", { method: "POST", body: "{}" });
+        $("#extension-token").value = data.token;
+        $("#btn-extension-copy").disabled = false;
+        $("#btn-extension-revoke").disabled = false;
+        setStateChip("#cfg-extension-state", true, "Conectada", "Pendente");
+        status.className = "form-status ok";
+        status.textContent = "Token criado. Copie agora e cole na extensão; ele não será mostrado novamente.";
+      } catch (err) {
+        status.className = "form-status err";
+        status.textContent = err.message;
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    $("#btn-extension-copy")?.addEventListener("click", async () => {
+      const input = $("#extension-token");
+      if (!input?.value) return;
+      await navigator.clipboard.writeText(input.value);
+      const status = $("#extension-token-status");
+      status.className = "form-status ok";
+      status.textContent = "Token copiado. Cole-o na extensão Shopylitcs.";
+    });
+
+    $("#btn-extension-revoke")?.addEventListener("click", async () => {
+      const status = $("#extension-token-status");
+      status.className = "form-status";
+      status.textContent = "Revogando…";
+      try {
+        await api("/api/extension/token", { method: "DELETE" });
+        $("#extension-token").value = "";
+        $("#extension-token").placeholder = "Gere um token para conectar";
+        $("#btn-extension-copy").disabled = true;
+        $("#btn-extension-revoke").disabled = true;
+        setStateChip("#cfg-extension-state", false, "Conectada", "Pendente");
+        status.className = "form-status ok";
+        status.textContent = "Token revogado. A extensão foi desconectada.";
+      } catch (err) {
+        status.className = "form-status err";
+        status.textContent = err.message;
+      }
+    });
+
     $("#ia-chat-form")?.addEventListener("submit", (e) => {
       e.preventDefault();
       sendIaChat($("#ia-chat-input")?.value || "");
@@ -8442,6 +8516,7 @@
       loadCredentials(),
       loadMetaCreds(),
       loadSettingsUi(),
+      loadExtensionTokenStatus(),
     ]);
   }
 

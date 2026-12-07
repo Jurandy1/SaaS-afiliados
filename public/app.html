@@ -1285,6 +1285,31 @@
                     <div id="claude-status" class="form-status"></div>
                   </form>
                 </article>
+
+                <article class="settings-card">
+                  <header class="settings-card-head">
+                    <div class="settings-card-brand">
+                      <img class="is-square rounded" src="/assets/SHOPLUTICS.png" alt="" width="22" height="22" />
+                      <div>
+                        <div class="settings-card-title">Extensão Shopylitcs</div>
+                        <div class="settings-card-sub">Captura de ofertas no navegador</div>
+                      </div>
+                    </div>
+                    <span class="state-chip" id="cfg-extension-state">Pendente</span>
+                  </header>
+                  <div class="form">
+                    <label>Token da extensão
+                      <input type="text" id="extension-token" readonly autocomplete="off" placeholder="Gere um token para conectar" />
+                    </label>
+                    <p class="hint">O token completo aparece somente ao gerar. Um novo token revoga imediatamente o anterior.</p>
+                    <div class="form-actions">
+                      <button type="button" class="btn primary sm" id="btn-extension-token">Gerar novo token</button>
+                      <button type="button" class="btn ghost sm" id="btn-extension-copy" disabled>Copiar</button>
+                      <button type="button" class="btn ghost sm" id="btn-extension-revoke" disabled>Revogar</button>
+                    </div>
+                    <div id="extension-token-status" class="form-status"></div>
+                  </div>
+                </article>
               </div>
             </div>
           </div>

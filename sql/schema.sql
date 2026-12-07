@@ -224,6 +224,44 @@ create table if not exists product_backup_grupos (
 create index if not exists idx_product_backup_grupos_user
   on product_backup_grupos (user_id, atualizado_em desc);
 
+-- Integração da extensão Chrome. O token bruto nunca é persistido: somente SHA-256.
+create table if not exists extension_tokens (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null,
+  token_hash text not null unique,
+  token_hint text not null default '',
+  created_at timestamptz not null default now(),
+  last_used_at timestamptz,
+  revoked_at timestamptz
+);
+create index if not exists idx_extension_tokens_user
+  on extension_tokens (user_id, created_at desc);
+
+create table if not exists extension_products (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null,
+  store text not null default '',
+  name text not null default '',
+  price numeric not null default 0,
+  original_price numeric not null default 0,
+  coupon text not null default '',
+  info text not null default '',
+  cta text not null default '',
+  image_url text not null default '',
+  product_url text not null default '',
+  affiliate_url text not null default '',
+  send_mode text not null default 'save',
+  group_ids jsonb not null default '[]'::jsonb,
+  campaign_id uuid,
+  payload jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists idx_extension_products_user
+  on extension_products (user_id, created_at desc);
+alter table extension_tokens enable row level security;
+alter table extension_products enable row level security;
+
 -- Reset só dos dados Shopee do usuário (não apaga Meta credentials)
 create or replace function reset_shopee_data_for_user(p_user_id uuid)
 returns void
@@ -465,6 +503,7 @@ create table if not exists push_subscriptions (
 create index if not exists idx_push_sub_user on push_subscriptions(user_id);
 
 alter table push_subscriptions enable row level security;
+drop policy if exists "Users manage own push subs" on push_subscriptions;
 create policy "Users manage own push subs" on push_subscriptions
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
