@@ -805,6 +805,7 @@
     divulgador: "Radar de Ofertas",
     achadinhos: "Achadinhos Shopee",
     lojas: "Lojas",
+    automatico: "Disparo automático",
     "analise-ia": "Análise IA",
     canais: "Canais e status",
     config: "Configurações",
@@ -1377,6 +1378,7 @@
     $("#view-whatsapp")?.classList.toggle("hidden", view !== "whatsapp");
     $("#view-catalogo")?.classList.toggle("hidden", view !== "catalogo");
     $("#view-lojas")?.classList.toggle("hidden", view !== "lojas");
+    $("#view-automatico")?.classList.toggle("hidden", view !== "automatico");
     $("#view-config").classList.toggle("hidden", view !== "config");
     $("#view-fiscal")?.classList.toggle("hidden", view !== "fiscal");
     $("#view-data").classList.toggle("hidden", !isData);
@@ -1405,6 +1407,7 @@
     if (view === "whatsapp") loadWhatsAppView();
     if (view === "catalogo") loadCatalogView(navKey, { force: true });
     if (view === "lojas") loadStoresView({ force: true });
+    if (view === "automatico") loadAutoPostView();
     if (view === "config") {
       setCfgTab(navKey === "integracoes" ? "conexoes" : state.cfgTab || "conexoes");
       if (state.cfgTab === "indefinidos") renderIndefinidos();
@@ -6059,6 +6062,167 @@
     });
   }
 
+  // ---------- Disparo automático ----------
+  const autoPost = { data: null, groups: [], search: "", previewTimer: null };
+  const AP_STORES = [["", "Todas as ofertas"], ["ach", "Só achadinhos"], ["shopee", "Só Shopee"], ["mercadolivre", "Só Mercado Livre"], ["amazon", "Só Amazon"], ["aliexpress", "Só AliExpress"]];
+  const AP_REASONS = {
+    loja_nao_configurada: "loja não configurada em Lojas",
+    integracao_desativada: "integração desativada em Lojas",
+    shopee_sem_link: "a Shopee não gerou o link",
+    loja_desativada: "loja indisponível",
+  };
+
+  function apGroupMode(g) {
+    if (g.onlyAchadinhos) return "ach";
+    return g.stores?.length === 1 ? g.stores[0] : "";
+  }
+
+  function renderAutoPostState() {
+    const on = $("#ap-enabled").checked;
+    $("#ap-state-label").textContent = on ? "Ligado" : "Desligado";
+    const s = autoPost.data?.settings || {};
+    $("#ap-state-sub").textContent = on
+      ? (s.lastRunAt ? `Última checagem: ${new Date(s.lastRunAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}` : "Salve para o robô começar")
+      : "Ligue e salve para começar a postar";
+    $("#nav-count-automatico").textContent = autoPost.data?.settings?.enabled ? "ON" : "";
+  }
+
+  function renderAutoPostGroups() {
+    const term = autoPost.search.toLowerCase();
+    const rows = autoPost.groups.filter((g) => !term || g.name.toLowerCase().includes(term))
+      .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "pt-BR"));
+    const box = $("#ap-groups");
+    if (!autoPost.groups.length) {
+      box.innerHTML = `<p class="catalog-sources-empty">Nenhum grupo. Conecte o WhatsApp e sincronize os grupos no menu WhatsApp.</p>`;
+      return;
+    }
+    box.innerHTML = rows.map((g) => `<div class="catalog-source${g.active ? " is-on" : ""}">
+        <label class="ap-group-check"><input type="checkbox" data-ap-on="${escapeHtml(g.id)}" ${g.active ? "checked" : ""} /><span><strong>${escapeHtml(g.name)}</strong><small>${Number(g.participants || 0).toLocaleString("pt-BR")} participantes</small></span></label>
+        <select data-ap-mode="${escapeHtml(g.id)}" ${g.active ? "" : "disabled"}>${AP_STORES.map(([v, l]) => `<option value="${v}" ${apGroupMode(g) === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+      </div>`).join("") || `<p class="catalog-sources-empty">Nenhum grupo com esse nome.</p>`;
+    box.querySelectorAll("[data-ap-on]").forEach((input) => input.addEventListener("change", () => {
+      const g = autoPost.groups.find((x) => x.id === input.dataset.apOn);
+      g.active = input.checked;
+      renderAutoPostGroups();
+    }));
+    box.querySelectorAll("[data-ap-mode]").forEach((select) => select.addEventListener("change", () => {
+      const g = autoPost.groups.find((x) => x.id === select.dataset.apMode);
+      g.onlyAchadinhos = select.value === "ach";
+      g.stores = select.value && select.value !== "ach" ? [select.value] : [];
+    }));
+  }
+
+  function renderAutoPostLog() {
+    const log = autoPost.data?.log || [];
+    $("#ap-log").innerHTML = log.length ? log.map((row) => {
+      const when = new Date(row.created_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+      const status = row.status === "sent"
+        ? `<span class="ap-badge is-ok">Enviado · ${row.groups_count} grupo(s)</span>`
+        : row.status === "skipped"
+          ? `<span class="ap-badge is-skip">Pulado · ${escapeHtml(AP_REASONS[row.reason] || row.reason)}</span>`
+          : `<span class="ap-badge is-err" title="${escapeHtml(row.reason)}">Erro</span>`;
+      return `<div class="ap-log-row"><span class="ap-log-when">${when}</span><span class="offer-store">${escapeHtml(catalogStoreLabel(row.store))}</span><strong>${escapeHtml(row.title)}</strong>${status}</div>`;
+    }).join("") : `<p class="catalog-sources-empty">Nenhum envio automático ainda.</p>`;
+  }
+
+  function insertAutoPostVar(key) {
+    const area = $("#ap-template");
+    const token = `{${key}}`;
+    const start = area.selectionStart ?? area.value.length;
+    area.value = area.value.slice(0, start) + token + area.value.slice(area.selectionEnd ?? start);
+    area.focus();
+    area.selectionStart = area.selectionEnd = start + token.length;
+    scheduleAutoPostPreview();
+  }
+
+  function scheduleAutoPostPreview() {
+    clearTimeout(autoPost.previewTimer);
+    autoPost.previewTimer = setTimeout(async () => {
+      try {
+        const r = await api("/api/auto-post/preview", { method: "POST", body: JSON.stringify({ template: $("#ap-template").value }) });
+        $("#ap-preview").textContent = r.text || "";
+      } catch (_) { /* prévia é opcional */ }
+    }, 300);
+  }
+
+  function fillAutoPost(data) {
+    autoPost.data = data;
+    autoPost.groups = (data.groups || []).map((g) => ({ ...g }));
+    const s = data.settings;
+    $("#ap-enabled").checked = Boolean(s.enabled);
+    $("#ap-interval").value = String(s.intervalMinutes);
+    if (!$("#ap-interval").value) $("#ap-interval").value = "5";
+    $("#ap-turn-on").value = s.turnOn;
+    $("#ap-turn-off").value = s.turnOff;
+    $("#ap-template").value = s.template;
+    $("#ap-vars").innerHTML = (data.variables || []).map((v) => `<button type="button" class="ap-var" data-ap-var="${escapeHtml(v.key)}" title="${escapeHtml(v.label)}">{${escapeHtml(v.key)}}</button>`).join("");
+    $("#ap-vars").querySelectorAll("[data-ap-var]").forEach((b) => b.addEventListener("click", () => insertAutoPostVar(b.dataset.apVar)));
+    const alert = $("#ap-alert");
+    const warn = data.whatsappStatus !== "connected"
+      ? "Seu WhatsApp não está conectado. O robô só posta com ele conectado (menu WhatsApp)."
+      : s.lastError ? `Último erro: ${s.lastError}` : "";
+    alert.textContent = warn;
+    alert.classList.toggle("hidden", !warn);
+    renderAutoPostState();
+    renderAutoPostGroups();
+    renderAutoPostLog();
+    scheduleAutoPostPreview();
+  }
+
+  async function loadAutoPostView() {
+    const status = $("#ap-status");
+    status.className = "form-status";
+    status.textContent = autoPost.data ? "" : "Carregando…";
+    try {
+      fillAutoPost(await api("/api/auto-post"));
+      status.textContent = "";
+    } catch (err) {
+      status.className = "form-status is-err";
+      status.textContent = err.message || "Não foi possível carregar o disparo automático.";
+    }
+  }
+
+  async function saveAutoPostView() {
+    const status = $("#ap-status");
+    const button = $("#ap-save");
+    button.disabled = true;
+    status.className = "form-status";
+    status.textContent = "Salvando…";
+    try {
+      const data = await api("/api/auto-post", {
+        method: "POST",
+        body: JSON.stringify({
+          enabled: $("#ap-enabled").checked,
+          intervalMinutes: Number($("#ap-interval").value),
+          turnOn: $("#ap-turn-on").value,
+          turnOff: $("#ap-turn-off").value,
+          template: $("#ap-template").value,
+          groups: autoPost.groups.map((g) => ({ id: g.id, active: g.active, onlyAchadinhos: g.onlyAchadinhos, stores: g.stores })),
+        }),
+      });
+      fillAutoPost(data);
+      status.className = "form-status is-ok";
+      status.textContent = data.settings.enabled ? "Salvo. O robô vai postar as ofertas novas nos grupos marcados." : "Salvo. O disparo automático está desligado.";
+    } catch (err) {
+      status.className = "form-status is-err";
+      status.textContent = err.message || "Não foi possível salvar.";
+      loadAutoPostView().catch(() => {});
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function wireAutoPostUi() {
+    $("#ap-save")?.addEventListener("click", saveAutoPostView);
+    $("#ap-enabled")?.addEventListener("change", renderAutoPostState);
+    $("#ap-template")?.addEventListener("input", scheduleAutoPostPreview);
+    $("#ap-group-search")?.addEventListener("input", (event) => { autoPost.search = event.target.value.trim(); renderAutoPostGroups(); });
+    $("#ap-template-reset")?.addEventListener("click", () => {
+      $("#ap-template").value = autoPost.data?.defaultTemplate || "";
+      scheduleAutoPostPreview();
+    });
+  }
+
   // ---------- Admin: grupos que alimentam o catálogo global ----------
   const catalogSources = { groups: [], search: "" };
 
@@ -8516,6 +8680,7 @@
     $$(".nav-item").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
     wireCatalogUi();
     wireStoresUi();
+    wireAutoPostUi();
     wireWhatsAppUi();
     document.body.addEventListener("click", (e) => {
       const t = e.target.closest("[data-goto]");

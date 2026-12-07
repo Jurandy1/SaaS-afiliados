@@ -7005,3 +7005,53 @@ html.dark .catalog-source { border-color:#334155; }
 html.dark .catalog-source.is-on { border-color:#065f46; background:rgba(6,95,70,.18); }
 html.dark .catalog-source-info strong { color:#e2e8f0; }
 html.dark .catalog-sources-empty { background:#0f172a; color:#94a3b8; }
+
+/* Disparo automático */
+.ap-nav-icon { display:inline-flex; align-items:center; justify-content:center; color:#fff; background:linear-gradient(135deg,#059669,#0ea5e9); font-size:11px; }
+.ap-shell { display:grid; gap:16px; }
+.ap-head { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+.ap-head h1 { margin:4px 0; color:#0f172a; font-size:24px; font-weight:800; }
+.ap-head p { margin:0; color:#64748b; font-size:13px; max-width:560px; }
+.ap-main-toggle { min-width:260px; background:#fff; }
+.ap-alert { padding:12px 14px; border:1px solid #fde68a; border-radius:12px; color:#92400e; background:#fffbeb; font-size:12px; font-weight:600; }
+.ap-alert.hidden { display:none; }
+.ap-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.ap-card { display:grid; gap:12px; align-content:start; padding:18px; border:1px solid #e2e8f0; border-radius:16px; background:#fff; }
+.ap-card--wide { grid-column:1 / -1; }
+.ap-card h2 { display:flex; align-items:center; gap:8px; margin:0; color:#0f172a; font-size:14px; font-weight:800; }
+.ap-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.ap-hint { margin:0; color:#64748b; font-size:11px; line-height:1.5; }
+.ap-groups { display:grid; gap:8px; max-height:340px; overflow:auto; }
+.ap-groups .catalog-source { justify-content:space-between; }
+.ap-group-check { display:flex; align-items:center; gap:10px; min-width:0; flex:1; cursor:pointer; }
+.ap-group-check span { display:grid; gap:2px; min-width:0; }
+.ap-group-check strong { overflow:hidden; color:#0f172a; font-size:13px; text-overflow:ellipsis; white-space:nowrap; }
+.ap-group-check small { color:#64748b; font-size:11px; }
+.ap-groups select { max-width:150px; padding:6px 8px; border:1px solid #e2e8f0; border-radius:9px; background:#fff; font-size:11px; }
+.ap-groups select:disabled { opacity:.45; }
+.ap-vars { display:flex; flex-wrap:wrap; gap:6px; }
+.ap-var { padding:5px 9px; border:1px solid #c7d2fe; border-radius:99px; color:#4338ca; background:#eef2ff; font:600 11px ui-monospace,SFMono-Regular,Menlo,monospace; }
+.ap-var:hover { background:#e0e7ff; }
+.ap-editor { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.ap-editor textarea { width:100%; padding:12px; border:1px solid #e2e8f0; border-radius:12px; color:#0f172a; font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace; resize:vertical; }
+.ap-preview { display:grid; align-content:start; gap:6px; padding:12px; border-radius:12px; background:#e7f8ee; }
+.ap-preview span { color:#047857; font-size:10px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; }
+.ap-preview pre { margin:0; color:#0f172a; font:12px/1.55 system-ui,sans-serif; white-space:pre-wrap; word-break:break-word; }
+.ap-link-btn { justify-self:start; border:0; color:#4f46e5; background:none; font-size:12px; font-weight:700; }
+.ap-save-bar { display:flex; align-items:center; justify-content:flex-end; gap:12px; }
+.ap-log { display:grid; gap:6px; }
+.ap-log-row { display:flex; align-items:center; gap:10px; padding:9px 12px; border:1px solid #f1f5f9; border-radius:11px; font-size:12px; }
+.ap-log-row strong { flex:1; overflow:hidden; color:#0f172a; text-overflow:ellipsis; white-space:nowrap; }
+.ap-log-row .offer-store { position:static; }
+.ap-log-when { color:#64748b; white-space:nowrap; }
+.ap-badge { padding:3px 8px; border-radius:99px; font-size:10px; font-weight:700; white-space:nowrap; }
+.ap-badge.is-ok { color:#047857; background:#d1fae5; }
+.ap-badge.is-skip { color:#92400e; background:#fef3c7; }
+.ap-badge.is-err { color:#b91c1c; background:#fee2e2; }
+@media(max-width:900px){.ap-grid,.ap-editor{grid-template-columns:1fr}.ap-row{grid-template-columns:1fr}}
+html.dark .ap-card, html.dark .ap-main-toggle { border-color:#334155; background:#0f172a; }
+html.dark .ap-card h2, html.dark .ap-head h1, html.dark .ap-group-check strong, html.dark .ap-log-row strong { color:#e2e8f0; }
+html.dark .ap-editor textarea, html.dark .ap-groups select { border-color:#334155; color:#e2e8f0; background:#020617; }
+html.dark .ap-preview { background:rgba(4,120,87,.18); }
+html.dark .ap-preview pre { color:#e2e8f0; }
+html.dark .ap-log-row { border-color:#1e293b; }

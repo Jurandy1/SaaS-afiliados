@@ -18,7 +18,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="/tailwind.css" />
-  <link rel="stylesheet" href="/gemini-app.css?v=catalog-1" />
+  <link rel="stylesheet" href="/gemini-app.css?v=autopost-1" />
   <link rel="stylesheet" href="/fiscal.css?v=3" />
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen antialiased selection:bg-brand-500 selection:text-white font-sans transition-colors duration-200">
@@ -167,6 +167,10 @@
               <button type="button" class="nav-item" data-view="achadinhos">
                 <span class="nav-left"><img class="nav-logo is-square" src="/assets/shopee.png" alt="Shopee" /><span class="nav-label">Achadinhos Shopee</span></span>
                 <span class="nav-badge" id="nav-count-achadinhos"></span>
+              </button>
+              <button type="button" class="nav-item" data-view="automatico">
+                <span class="nav-left"><span class="nav-logo is-square ap-nav-icon"><i class="fa-solid fa-robot" aria-hidden="true"></i></span><span class="nav-label">Disparo automático</span></span>
+                <span class="nav-badge" id="nav-count-automatico"></span>
               </button>
               <button type="button" class="nav-item" data-view="produtos">
                 <span class="nav-left"><img class="nav-logo is-square" src="/assets/produtos.png" alt="" /><span class="nav-label">Backup</span></span>
@@ -1136,6 +1140,63 @@
           </div>
         </section>
 
+        <section id="view-automatico" class="view hidden ap-shell">
+          <header class="ap-head">
+            <div>
+              <span class="stores-eyebrow">ROBÔ DE OFERTAS</span>
+              <h1>Disparo automático</h1>
+              <p>O robô pega as ofertas novas do catálogo e posta sozinho nos seus grupos, com o seu link de afiliado.</p>
+            </div>
+            <label class="store-toggle ap-main-toggle">
+              <span><strong id="ap-state-label">Desligado</strong><small id="ap-state-sub">Ligue para começar a postar</small></span>
+              <input type="checkbox" id="ap-enabled" />
+              <i aria-hidden="true"></i>
+            </label>
+          </header>
+          <div id="ap-alert" class="ap-alert hidden"></div>
+
+          <div class="ap-grid">
+            <section class="ap-card">
+              <h2><i class="fa-regular fa-clock"></i> Quando postar</h2>
+              <div class="ap-row">
+                <label class="store-field"><span>Uma oferta a cada</span>
+                  <select id="ap-interval"><option value="2">2 minutos</option><option value="3">3 minutos</option><option value="5">5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60">1 hora</option></select>
+                </label>
+                <label class="store-field"><span>Começa às</span><input type="time" id="ap-turn-on" value="08:00" /></label>
+                <label class="store-field"><span>Para às</span><input type="time" id="ap-turn-off" value="23:00" /></label>
+              </div>
+              <p class="ap-hint">Horário de Brasília. Só posta ofertas que chegaram ao catálogo depois que você ligou (e das 2 horas anteriores), e nunca repete a mesma oferta no mesmo dia.</p>
+            </section>
+
+            <section class="ap-card">
+              <h2><i class="fa-brands fa-whatsapp"></i> Grupos que recebem</h2>
+              <label class="catalog-search"><i class="fa-solid fa-magnifying-glass"></i><input id="ap-group-search" type="search" placeholder="Buscar grupo" autocomplete="off" /></label>
+              <div id="ap-groups" class="ap-groups"></div>
+            </section>
+
+            <section class="ap-card ap-card--wide">
+              <h2><i class="fa-solid fa-pen-to-square"></i> Texto de disparo</h2>
+              <p class="ap-hint">Clique numa variável para inserir. Se a oferta não tiver aquele dado (ex.: sem cupom), a linha inteira some.</p>
+              <div id="ap-vars" class="ap-vars"></div>
+              <div class="ap-editor">
+                <textarea id="ap-template" rows="14" spellcheck="false"></textarea>
+                <div class="ap-preview"><span>Prévia</span><pre id="ap-preview"></pre></div>
+              </div>
+              <button type="button" class="ap-link-btn" id="ap-template-reset"><i class="fa-solid fa-rotate-left"></i> Voltar ao texto padrão</button>
+            </section>
+          </div>
+
+          <div class="ap-save-bar">
+            <div class="form-status" id="ap-status"></div>
+            <button type="button" class="store-btn store-btn--primary" id="ap-save"><i class="fa-solid fa-check"></i> Salvar</button>
+          </div>
+
+          <section class="ap-card ap-card--wide">
+            <h2><i class="fa-solid fa-clock-rotate-left"></i> Últimos envios automáticos</h2>
+            <div id="ap-log" class="ap-log"></div>
+          </section>
+        </section>
+
         <section id="view-lojas" class="view hidden stores-shell">
           <header class="stores-head">
             <div>
@@ -2002,6 +2063,6 @@
   </div>
 
   <script src="/fiscal.js?v=4"></script>
-  <script src="/app.js?v=catalog-2"></script>
+  <script src="/app.js?v=autopost-1"></script>
 </body>
 </html>

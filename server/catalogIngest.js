@@ -251,6 +251,7 @@ async function ingestCatalogMessage(instance, payload, { downloadImage } = {}) {
     old_price: offer.oldPrice || 0,
     coupon: parsed.coupon,
     free_shipping: parsed.freeShipping,
+    payment_option: parsed.paymentOption || "",
     product_url: product.url,
     source_text: text.slice(0, 4000),
     is_achadinho: Boolean(source.is_achadinho && product.store === "shopee"),

@@ -330,6 +330,48 @@ create or replace view catalog_feed with (security_invoker = true) as
          caption, is_achadinho, source, status, created_at, updated_at
     from extension_products;
 revoke all on catalog_feed from anon, authenticated;
+-- Disparo automático: o robô posta as ofertas novas do catálogo nos grupos de cada cliente.
+alter table if exists catalog_offers add column if not exists payment_option text not null default '';
+create table if not exists auto_post_settings (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  enabled boolean not null default false,
+  interval_minutes integer not null default 5,
+  turn_on text not null default '08:00',
+  turn_off text not null default '23:00',
+  template text not null default '',
+  cursor_at timestamptz,
+  last_run_at timestamptz,
+  last_error text not null default '',
+  updated_at timestamptz not null default now()
+);
+alter table auto_post_settings enable row level security;
+create table if not exists auto_post_groups (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  group_id uuid not null references whatsapp_groups(id) on delete cascade,
+  only_achadinhos boolean not null default false,
+  stores text[] not null default '{}',
+  active boolean not null default true,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, group_id)
+);
+alter table auto_post_groups enable row level security;
+create table if not exists auto_post_log (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  offer_id uuid,
+  title text not null default '',
+  store text not null default '',
+  link text not null default '',
+  groups_count integer not null default 0,
+  campaign_id uuid,
+  status text not null default 'sent',
+  reason text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_auto_post_log_user on auto_post_log (user_id, created_at desc);
+create index if not exists idx_auto_post_log_offer on auto_post_log (user_id, offer_id, created_at desc);
+alter table auto_post_log enable row level security;
+
 
 -- Reset só dos dados Shopee do usuário (não apaga Meta credentials)
 create or replace function reset_shopee_data_for_user(p_user_id uuid)

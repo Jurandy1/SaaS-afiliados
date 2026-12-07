@@ -98,6 +98,7 @@ const {
   saveExtensionProduct,
 } = require("./extension");
 const { listCatalogOffers, catalogAffiliateLink, listCatalogSources, saveCatalogSource } = require("./catalog");
+const { getAutoPost, saveAutoPost, previewAutoPost, startAutoPostWorker } = require("./autoPost");
 const { listStores, saveStore, clearStore } = require("./affiliateStores");
 const {
   connectInstance: connectWhatsApp,
@@ -657,6 +658,26 @@ async function requestHandler(req, res) {
             sendJson(res, 200, { success: true, ...(await catalogAffiliateLink(catalogLinkMatch[1])) });
           } catch (err) {
             sendJson(res, 400, { success: false, error: err.message || String(err), code: err.code || "CATALOG_LINK_ERROR" });
+          }
+          return;
+        }
+
+        if (pathname === "/api/auto-post" && (req.method === "GET" || req.method === "POST")) {
+          try {
+            await requireApprovedUser();
+            sendJson(res, 200, { success: true, ...(req.method === "GET" ? await getAutoPost() : await saveAutoPost(await readBody(req))) });
+          } catch (err) {
+            sendJson(res, 400, { success: false, error: err.message || String(err), code: err.code || "AUTO_POST_ERROR" });
+          }
+          return;
+        }
+
+        if (pathname === "/api/auto-post/preview" && req.method === "POST") {
+          try {
+            await requireApprovedUser();
+            sendJson(res, 200, { success: true, ...previewAutoPost(await readBody(req)) });
+          } catch (err) {
+            sendJson(res, 400, { success: false, error: err.message || String(err), code: err.code || "AUTO_POST_ERROR" });
           }
           return;
         }
@@ -1633,6 +1654,7 @@ if (!process.env.VERCEL) {
     console.log(`  Cada usuário: Shopee + Meta + dados isolados\n`);
     startLocalAutoSync();
     startWhatsAppWorker();
+    startAutoPostWorker();
     // ── FIM TESTE TEMPORÁRIO ──
 
   });
