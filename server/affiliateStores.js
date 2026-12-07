@@ -122,6 +122,8 @@ const STORES = [
 ];
 
 const STORE_BY_ID = new Map(STORES.map((s) => [s.id, s]));
+// Lojas liberadas por enquanto. As outras continuam definidas acima para religar depois.
+const ENABLED_STORES = new Set(["mercadolivre", "amazon", "shopee", "aliexpress"]);
 const ENC_PREFIX = "enc:v1.";
 
 // Campos secretos (tokens, senhas) ficam criptografados no banco com AES-256-GCM.
@@ -181,7 +183,7 @@ function cleanValue(value, max = 600) {
 
 function getStoreDef(storeId) {
   const def = STORE_BY_ID.get(String(storeId || "").toLowerCase());
-  if (!def) {
+  if (!def || !ENABLED_STORES.has(def.id)) {
     const err = new Error("Loja desconhecida");
     err.code = "UNKNOWN_STORE";
     throw err;
@@ -221,7 +223,7 @@ async function loadRows(userId) {
 async function listStores(userId = requireUserId()) {
   const rows = await loadRows(userId);
   const shopee = await loadShopeeConfig(userId);
-  return STORES.map((def) => {
+  return STORES.filter((def) => ENABLED_STORES.has(def.id)).map((def) => {
     const row = rows.get(def.id);
     const config = def.id === "shopee" ? { ...(row?.config || {}), ...shopee } : row?.config || {};
     const configured = isConfigured(def, config, rows);
@@ -477,6 +479,7 @@ async function buildAffiliateLink(productUrl, { userId = requireUserId(), subIds
   const store = detectStore(url);
   if (store && store !== "shopee") url = await expandShortLink(url);
   if (!store) return { url, store: null, affiliated: false, reason: "loja_nao_suportada" };
+  if (!ENABLED_STORES.has(store)) return { url, store, affiliated: false, reason: "loja_desativada" };
   const def = STORE_BY_ID.get(store);
   const rows = await loadRows(userId);
   const row = rows.get(store);
