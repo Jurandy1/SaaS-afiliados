@@ -18,7 +18,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="/tailwind.css" />
-  <link rel="stylesheet" href="/gemini-app.css?v=wa-10" />
+  <link rel="stylesheet" href="/gemini-app.css?v=catalog-1" />
   <link rel="stylesheet" href="/fiscal.css?v=3" />
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen antialiased selection:bg-brand-500 selection:text-white font-sans transition-colors duration-200">
@@ -159,6 +159,14 @@
               <button type="button" class="nav-item" data-view="whatsapp">
                 <span class="nav-left"><span class="nav-logo is-square wa-nav-icon"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i></span><span class="nav-label">WhatsApp</span></span>
                 <span class="nav-badge" id="nav-count-whatsapp"></span>
+              </button>
+              <button type="button" class="nav-item" data-view="divulgador">
+                <span class="nav-left"><span class="nav-logo is-square catalog-nav-icon"><i class="fa-solid fa-satellite-dish" aria-hidden="true"></i></span><span class="nav-label">Radar de Ofertas</span></span>
+                <span class="nav-badge" id="nav-count-divulgador"></span>
+              </button>
+              <button type="button" class="nav-item" data-view="achadinhos">
+                <span class="nav-left"><img class="nav-logo is-square" src="/assets/shopee.png" alt="Shopee" /><span class="nav-label">Achadinhos Shopee</span></span>
+                <span class="nav-badge" id="nav-count-achadinhos"></span>
               </button>
               <button type="button" class="nav-item" data-view="produtos">
                 <span class="nav-left"><img class="nav-logo is-square" src="/assets/produtos.png" alt="" /><span class="nav-label">Backup</span></span>
@@ -1086,6 +1094,29 @@
         </section>
 
         <!-- CONFIG -->
+        <section id="view-catalogo" class="view hidden catalog-shell">
+          <header class="catalog-hero">
+            <div>
+              <span class="catalog-eyebrow" id="catalog-eyebrow">CATÁLOGO DA SUA CONTA</span>
+              <h1 id="catalog-title">Radar de Ofertas</h1>
+              <p id="catalog-subtitle">Ofertas capturadas pela extensão, prontas para divulgar.</p>
+            </div>
+            <button type="button" class="catalog-refresh" id="catalog-refresh"><i class="fa-solid fa-rotate"></i> Atualizar</button>
+          </header>
+
+          <div class="catalog-toolbar">
+            <label class="catalog-search"><i class="fa-solid fa-magnifying-glass"></i><input id="catalog-search" type="search" placeholder="Buscar por produto ou loja" autocomplete="off" /></label>
+            <label class="catalog-size"><span>Exibir</span><select id="catalog-page-size"><option>12</option><option>24</option><option>36</option><option>48</option><option>60</option></select></label>
+          </div>
+
+          <div id="catalog-status" class="catalog-status"></div>
+          <div id="catalog-grid" class="catalog-grid"></div>
+          <footer id="catalog-pagination" class="catalog-pagination hidden">
+            <span id="catalog-total">0 ofertas</span>
+            <div><button type="button" id="catalog-prev"><i class="fa-solid fa-chevron-left"></i> Anterior</button><strong id="catalog-page-label">Página 1</strong><button type="button" id="catalog-next">Próxima <i class="fa-solid fa-chevron-right"></i></button></div>
+          </footer>
+        </section>
+
         <section id="view-config" class="view hidden space-y-6">
           <div>
             <div class="text-[10px] font-extrabold tracking-wider text-slate-400 uppercase mb-1">Sistema</div>

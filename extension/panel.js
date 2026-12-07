@@ -80,6 +80,8 @@ function renderProduct(product) {
   $("#coupon").value = "";
   $("#cta").value = "Garanta o seu antes que acabe";
   $("#info").value = "";
+  $("#is-achadinho").checked = false;
+  $("#achadinho-wrap").classList.toggle("hidden", product.store !== "shopee");
   const automated = ["mercado-livre", "amazon", "magazine-voce", "shopee", "shein"].includes(product.store);
   $("#generate-link").disabled = !automated;
   $("#link-help").textContent = automated
@@ -216,6 +218,7 @@ async function submitProduct(event) {
     image: currentProduct?.image || "",
     url: currentProduct?.url || "",
     store: currentProduct?.store || "",
+    isAchadinho: currentProduct?.store === "shopee" && $("#is-achadinho").checked,
     sendMode,
     groupIds
   };

@@ -97,6 +97,7 @@ const {
   getExtensionData,
   saveExtensionProduct,
 } = require("./extension");
+const { listCatalogOffers } = require("./catalog");
 const {
   connectInstance: connectWhatsApp,
   getInstanceStatus: getWhatsAppStatus,
@@ -585,6 +586,24 @@ async function requestHandler(req, res) {
             sendJson(res, 400, { success: false, error: err.message || String(err), code: err.code || "EXTENSION_TOKEN_ERROR" });
             return;
           }
+        }
+
+        if (pathname === "/api/catalog/offers" && req.method === "GET") {
+          try {
+            await requireApprovedUser();
+            sendJson(res, 200, {
+              success: true,
+              ...(await listCatalogOffers({
+                search: url.searchParams.get("search"),
+                page: url.searchParams.get("page"),
+                limit: url.searchParams.get("limit"),
+                achadinhos: url.searchParams.get("achadinhos"),
+              })),
+            });
+          } catch (err) {
+            sendJson(res, 400, { success: false, error: err.message || String(err), code: err.code || "CATALOG_ERROR" });
+          }
+          return;
         }
 
         if (pathname.startsWith("/api/fiscal")) {

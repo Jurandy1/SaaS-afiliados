@@ -22,6 +22,17 @@ alter table if exists product_backups add column if not exists campanhas jsonb n
 alter table if exists app_settings add column if not exists claude_api_key text not null default '';
 alter table if exists app_settings add column if not exists claude_model text not null default 'claude-sonnet-4-20250514';
 
+-- Catálogo de ofertas capturado pela extensão (o link de afiliado permanece por usuário).
+alter table if exists extension_products add column if not exists caption text not null default '';
+alter table if exists extension_products add column if not exists is_achadinho boolean not null default false;
+alter table if exists extension_products add column if not exists source text not null default 'extension';
+alter table if exists extension_products add column if not exists status text not null default 'active';
+alter table if exists extension_products add column if not exists external_key text;
+create index if not exists idx_extension_products_catalog
+  on extension_products (user_id, status, is_achadinho, created_at desc);
+create index if not exists idx_extension_products_external_key
+  on extension_products (user_id, external_key);
+
 alter table if exists subid_ops drop constraint if exists subid_ops_canal_check;
 alter table if exists subid_ops add constraint subid_ops_canal_check
   check (canal is null or canal in ('meta', 'pinterest', 'organico', 'indefinido'));

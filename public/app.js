@@ -800,6 +800,8 @@
     "campanhas-pinterest": "Campanhas Pinterest",
     "campanhas-organicas": "Campanhas orgânicas",
     whatsapp: "WhatsApp",
+    divulgador: "Radar de Ofertas",
+    achadinhos: "Achadinhos Shopee",
     "analise-ia": "Análise IA",
     canais: "Canais e status",
     config: "Configurações",
@@ -903,6 +905,19 @@
       expandedCampaign: null,
       modalOk: null,
       editor: { mediaType: "text", mediaData: null, mediaUrl: null, mediaName: "", mediaSize: 0, product: null, draftId: null },
+    },
+    catalog: {
+      mode: "divulgador",
+      offers: [],
+      total: 0,
+      page: 1,
+      limit: 12,
+      totalPages: 1,
+      search: "",
+      loading: false,
+      searchTimer: null,
+      refreshTimer: null,
+      requestSeq: 0,
     },
   };
 
@@ -1324,6 +1339,7 @@
   function setView(navKey) {
     if (navKey === "supercomissoes") navKey = "produtos";
     let view = navKey === "integracoes" ? "config" : navKey;
+    if (["divulgador", "achadinhos"].includes(navKey)) view = "catalogo";
     if (view === "subids") view = "dashboard";
 
     if (CHANNEL_VIEWS[navKey] != null) {
@@ -1355,6 +1371,7 @@
     $("#view-analise-ia")?.classList.toggle("hidden", view !== "analise-ia");
     $("#view-canais")?.classList.toggle("hidden", view !== "canais");
     $("#view-whatsapp")?.classList.toggle("hidden", view !== "whatsapp");
+    $("#view-catalogo")?.classList.toggle("hidden", view !== "catalogo");
     $("#view-config").classList.toggle("hidden", view !== "config");
     $("#view-fiscal")?.classList.toggle("hidden", view !== "fiscal");
     $("#view-data").classList.toggle("hidden", !isData);
@@ -1381,6 +1398,7 @@
       renderOpsTable();
     }
     if (view === "whatsapp") loadWhatsAppView();
+    if (view === "catalogo") loadCatalogView(navKey, { force: true });
     if (view === "config") {
       setCfgTab(navKey === "integracoes" ? "conexoes" : state.cfgTab || "conexoes");
       if (state.cfgTab === "indefinidos") renderIndefinidos();
@@ -5649,6 +5667,205 @@
     }
   }
 
+  // ======================= Catálogo de ofertas da extensão =======================
+  const CATALOG_STORE_LABELS = {
+    "mercado-livre": "Mercado Livre",
+    amazon: "Amazon",
+    shopee: "Shopee",
+    magalu: "Magalu",
+    "magazine-voce": "Magazine Você",
+    aliexpress: "AliExpress",
+    terabyte: "Terabyte",
+    shein: "Shein",
+    samsung: "Clube Samsung",
+    "casas-bahia": "Casas Bahia",
+    natura: "Natura",
+    boticario: "O Boticário",
+    "pague-menos": "Pague Menos",
+    epoca: "Época Cosméticos",
+    insider: "Insider",
+  };
+
+  function catalogStoreLabel(store) {
+    return CATALOG_STORE_LABELS[String(store || "").toLowerCase()] || String(store || "Loja").replace(/[-_]/g, " ");
+  }
+
+  function catalogWhen(value) {
+    const time = new Date(value).getTime();
+    if (!Number.isFinite(time)) return "Agora";
+    const minutes = Math.max(0, Math.floor((Date.now() - time) / 60000));
+    if (minutes < 1) return "Agora";
+    if (minutes < 60) return `Há ${minutes} min`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `Há ${hours}h`;
+    const days = Math.floor(hours / 24);
+    return days === 1 ? "Há 1 dia" : `Há ${days} dias`;
+  }
+
+  function catalogMessage(offer) {
+    if (offer.caption) return offer.caption;
+    const rows = [`*${offer.title}*`];
+    if (offer.oldPrice > offer.price) rows.push(`De: ~${fmtMoney(offer.oldPrice)}~`);
+    rows.push(`Por: *${fmtMoney(offer.price)}*`);
+    if (offer.coupon) rows.push(`Cupom: *${offer.coupon}*`);
+    if (offer.info) rows.push(offer.info);
+    if (offer.cta) rows.push(offer.cta);
+    rows.push(offer.affiliateUrl || offer.productUrl);
+    return rows.filter(Boolean).join("\n");
+  }
+
+  function renderCatalog() {
+    const root = $("#catalog-grid");
+    const pager = $("#catalog-pagination");
+    if (!root) return;
+    if (!state.catalog.offers.length) {
+      const ach = state.catalog.mode === "achadinhos";
+      root.innerHTML = `<div class="catalog-empty"><i class="fa-solid ${ach ? "fa-bag-shopping" : "fa-satellite-dish"}"></i><strong>${ach ? "Nenhum achadinho salvo" : "Nenhuma oferta capturada"}</strong><span>${ach ? "Na extensão, marque uma oferta da Shopee como Achadinho." : "Abra um produto em uma loja compatível e salve pela extensão."}</span></div>`;
+      pager?.classList.add("hidden");
+      return;
+    }
+    root.innerHTML = state.catalog.offers.map((offer) => {
+      const old = Number(offer.oldPrice || 0);
+      const price = Number(offer.price || 0);
+      const link = offer.affiliateUrl || offer.productUrl || "#";
+      return `<article class="offer-card">
+        <div class="offer-card-media">
+          <img src="${escapeHtml(offer.imageUrl || "/assets/SHOPLUTICS.png")}" alt="" loading="lazy" decoding="async" />
+          <span class="offer-store">${escapeHtml(catalogStoreLabel(offer.store))}</span>
+          ${offer.isAchadinho ? '<span class="offer-achadinho"><i class="fa-solid fa-fire"></i> Achadinho</span>' : ""}
+        </div>
+        <div class="offer-card-body">
+          <p class="offer-card-time">${escapeHtml(catalogWhen(offer.createdAt))}</p>
+          <h3 class="offer-card-title" title="${escapeHtml(offer.title)}">${escapeHtml(offer.title)}</h3>
+          ${offer.coupon ? `<span class="offer-coupon"><i class="fa-solid fa-ticket"></i> ${escapeHtml(offer.coupon)}</span>` : ""}
+          <div class="offer-prices">${old > price ? `<del>${fmtMoney(old)}</del>` : ""}<strong>${fmtMoney(price)}</strong></div>
+          <div class="offer-actions">
+            <a class="offer-open" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" title="Abrir produto"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+            <button type="button" class="offer-send" data-catalog-send="${escapeHtml(offer.id)}"><i class="fa-brands fa-whatsapp"></i> Divulgar agora</button>
+          </div>
+        </div>
+      </article>`;
+    }).join("");
+    root.querySelectorAll("[data-catalog-send]").forEach((button) => button.addEventListener("click", () => sendCatalogOffer(button.dataset.catalogSend)));
+    $("#catalog-total").textContent = `${state.catalog.total.toLocaleString("pt-BR")} ${state.catalog.total === 1 ? "oferta" : "ofertas"}`;
+    $("#catalog-page-label").textContent = `Página ${state.catalog.page} de ${state.catalog.totalPages}`;
+    $("#catalog-prev").disabled = state.catalog.page <= 1;
+    $("#catalog-next").disabled = state.catalog.page >= state.catalog.totalPages;
+    pager?.classList.remove("hidden");
+  }
+
+  async function loadCatalogView(mode = state.catalog.mode, options = {}) {
+    const nextMode = mode === "achadinhos" ? "achadinhos" : "divulgador";
+    if (state.catalog.mode !== nextMode) {
+      state.catalog.mode = nextMode;
+      state.catalog.page = 1;
+    }
+    const ach = nextMode === "achadinhos";
+    $("#catalog-title").textContent = ach ? "Achadinhos Shopee" : "Radar de Ofertas";
+    $("#catalog-eyebrow").textContent = ach ? "CURADORIA DA SUA CONTA" : "CATÁLOGO DA SUA CONTA";
+    $("#catalog-subtitle").textContent = ach
+      ? "Produtos da Shopee marcados como achadinhos na extensão."
+      : "Ofertas capturadas pela extensão, prontas para divulgar.";
+    if (state.catalog.loading && !options.force) return;
+    state.catalog.loading = true;
+    const requestSeq = ++state.catalog.requestSeq;
+    const requestMode = nextMode;
+    const refresh = $("#catalog-refresh");
+    if (refresh) refresh.disabled = true;
+    if (!options.silent) $("#catalog-status").textContent = "Atualizando ofertas…";
+    try {
+      const qs = new URLSearchParams({
+        search: state.catalog.search,
+        page: String(state.catalog.page),
+        limit: String(state.catalog.limit),
+        achadinhos: ach ? "1" : "0",
+      });
+      const result = await api(`/api/catalog/offers?${qs}`);
+      if (state.catalog.mode !== requestMode || requestSeq !== state.catalog.requestSeq) return;
+      state.catalog.offers = result.offers || [];
+      state.catalog.total = Number(result.total || 0);
+      state.catalog.page = Number(result.page || 1);
+      state.catalog.totalPages = Number(result.totalPages || 1);
+      $(ach ? "#nav-count-achadinhos" : "#nav-count-divulgador").textContent = state.catalog.total ? state.catalog.total.toLocaleString("pt-BR") : "";
+      $("#catalog-status").className = "catalog-status";
+      $("#catalog-status").textContent = state.catalog.total
+        ? `${state.catalog.total.toLocaleString("pt-BR")} ofertas encontradas`
+        : "Catálogo pronto para receber ofertas da extensão.";
+      renderCatalog();
+    } catch (err) {
+      $("#catalog-status").className = "catalog-status is-error";
+      $("#catalog-status").textContent = err.message || "Não foi possível carregar o catálogo.";
+    } finally {
+      if (requestSeq === state.catalog.requestSeq) {
+        state.catalog.loading = false;
+        if (refresh) refresh.disabled = false;
+      }
+    }
+    if (!state.catalog.refreshTimer) {
+      state.catalog.refreshTimer = setInterval(() => {
+        if (state.view === "catalogo") loadCatalogView(state.catalog.mode, { silent: true, force: true });
+      }, 60000);
+    }
+  }
+
+  async function sendCatalogOffer(id) {
+    const offer = state.catalog.offers.find((item) => String(item.id) === String(id));
+    if (!offer) return;
+    await loadWhatsAppView();
+    setView("whatsapp");
+    openWhatsAppEditor({
+      keepTitle: true,
+      campaign: {
+        title: offer.title,
+        message: catalogMessage(offer),
+        link: offer.affiliateUrl || offer.productUrl,
+        media_type: offer.imageUrl ? "image" : "text",
+        media_url: offer.imageUrl || null,
+        product: {
+          itemId: offer.id,
+          nome: offer.title,
+          preco: offer.price,
+          precoOriginal: offer.oldPrice,
+          imagem: offer.imageUrl,
+          loja: offer.store,
+        },
+      },
+    });
+  }
+
+  function wireCatalogUi() {
+    $("#catalog-refresh")?.addEventListener("click", () => loadCatalogView(state.catalog.mode, { force: true }));
+    $("#catalog-search")?.addEventListener("input", (event) => {
+      clearTimeout(state.catalog.searchTimer);
+      state.catalog.searchTimer = setTimeout(() => {
+        state.catalog.search = event.target.value.trim();
+        state.catalog.page = 1;
+        loadCatalogView(state.catalog.mode, { force: true });
+      }, 350);
+    });
+    $("#catalog-page-size")?.addEventListener("change", (event) => {
+      state.catalog.limit = Number(event.target.value || 12);
+      state.catalog.page = 1;
+      try { localStorage.setItem("catalog_page_size", String(state.catalog.limit)); } catch (_) {}
+      loadCatalogView(state.catalog.mode, { force: true });
+    });
+    $("#catalog-prev")?.addEventListener("click", () => {
+      if (state.catalog.page <= 1) return;
+      state.catalog.page -= 1;
+      loadCatalogView(state.catalog.mode, { force: true });
+    });
+    $("#catalog-next")?.addEventListener("click", () => {
+      if (state.catalog.page >= state.catalog.totalPages) return;
+      state.catalog.page += 1;
+      loadCatalogView(state.catalog.mode, { force: true });
+    });
+    try {
+      const saved = Number(localStorage.getItem("catalog_page_size"));
+      if ([12, 24, 36, 48, 60].includes(saved)) state.catalog.limit = saved;
+    } catch (_) {}
+    if ($("#catalog-page-size")) $("#catalog-page-size").value = String(state.catalog.limit);
+  }
+
   // ======================= WhatsApp (WuzAPI) =======================
   function waSetStatus(selector, message = "", kind = "") {
     const el = $(selector);
@@ -8004,6 +8221,7 @@
     else if (mqMobile.addListener) mqMobile.addListener(onMobileChange);
 
     $$(".nav-item").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
+    wireCatalogUi();
     wireWhatsAppUi();
     document.body.addEventListener("click", (e) => {
       const t = e.target.closest("[data-goto]");

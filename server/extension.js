@@ -112,6 +112,16 @@ function cleanPrice(value) {
   return Number.isFinite(number) && number >= 0 ? number : 0;
 }
 
+function cleanUrl(value, max = 1500) {
+  const text = cleanText(value, max);
+  try {
+    const url = new URL(text);
+    return ["http:", "https:"].includes(url.protocol) ? url.toString() : "";
+  } catch (_) {
+    return "";
+  }
+}
+
 function buildMessage(product) {
   const rows = [`*${product.name}*`];
   if (product.originalPrice > product.price) rows.push(`De: ~R$ ${product.originalPrice.toFixed(2).replace(".", ",")}~`);
@@ -123,6 +133,15 @@ function buildMessage(product) {
   return rows.filter(Boolean).join("\n");
 }
 
+function canonicalProductUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    return `${url.origin}${url.pathname}`.replace(/\/$/, "");
+  } catch (_) {
+    return String(value || "").split(/[?#]/)[0];
+  }
+}
+
 async function saveExtensionProduct(input = {}) {
   const userId = requireUserId();
   const product = {
@@ -132,10 +151,11 @@ async function saveExtensionProduct(input = {}) {
     coupon: cleanText(input.coupon, 100),
     info: cleanText(input.info, 1200),
     cta: cleanText(input.cta, 500),
-    image: cleanText(input.image, 1500),
-    url: cleanText(input.url, 1500),
-    affiliateUrl: cleanText(input.affiliateUrl, 1500),
+    image: cleanUrl(input.image),
+    url: cleanUrl(input.url),
+    affiliateUrl: cleanUrl(input.affiliateUrl),
     store: cleanText(input.store, 120),
+    isAchadinho: input.isAchadinho === true || input.isAchadinho === "true",
   };
   if (!product.name) throw new Error("Informe o título do produto");
   if (!product.price) throw new Error("Informe um preço válido");
@@ -144,6 +164,11 @@ async function saveExtensionProduct(input = {}) {
 
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
+  product.isAchadinho = product.store === "shopee" && product.isAchadinho;
+  const caption = buildMessage(product);
+  const externalKey = crypto.createHash("sha256")
+    .update(`${product.store}|${canonicalProductUrl(product.url)}`)
+    .digest("hex");
   const sendMode = input.sendMode === "whatsapp" ? "whatsapp" : "save";
   const groupIds = [...new Set((Array.isArray(input.groupIds) ? input.groupIds : []).map(String).filter(Boolean))];
   if (sendMode === "whatsapp" && !groupIds.length) throw new Error("Selecione ao menos um grupo do WhatsApp");
@@ -160,26 +185,46 @@ async function saveExtensionProduct(input = {}) {
     image_url: product.image,
     product_url: product.url,
     affiliate_url: product.affiliateUrl,
+    caption,
+    is_achadinho: product.isAchadinho,
+    source: "extension",
+    status: "active",
+    external_key: externalKey,
     send_mode: sendMode,
     group_ids: groupIds,
     payload: input,
     created_at: now,
     updated_at: now,
   };
-  const { error } = await getSupabaseAdmin().from("extension_products").insert(record);
-  if (error) throw new Error(error.message);
+  const db = getSupabaseAdmin();
+  const { data: existing } = await db.from("extension_products")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("external_key", externalKey)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (existing?.id) {
+    record.id = existing.id;
+    delete record.created_at;
+    const { error } = await db.from("extension_products").update(record).eq("id", existing.id).eq("user_id", userId);
+    if (error) throw new Error(error.message);
+  } else {
+    const { error } = await db.from("extension_products").insert(record);
+    if (error) throw new Error(error.message);
+  }
 
   let campaign = null;
   if (sendMode === "whatsapp") {
     campaign = await createCampaign({
       title: product.name,
-      message: buildMessage(product),
+      message: caption,
       link: product.affiliateUrl,
       mediaType: product.image ? "image" : "text",
       mediaUrl: product.image || undefined,
       groupIds,
       product: {
-        itemId: id,
+        itemId: record.id,
         nome: product.name,
         preco: product.price,
         precoOriginal: product.originalPrice,
@@ -196,13 +241,13 @@ async function saveExtensionProduct(input = {}) {
       campaign = await createCampaign({
         draft: true,
         title: product.name,
-        message: buildMessage(product),
+        message: caption,
         link: product.affiliateUrl,
         mediaType: product.image ? "image" : "text",
         mediaUrl: product.image || undefined,
         groupIds: [],
         product: {
-          itemId: id,
+          itemId: record.id,
           nome: product.name,
           preco: product.price,
           precoOriginal: product.originalPrice,
@@ -215,11 +260,11 @@ async function saveExtensionProduct(input = {}) {
   if (campaign?.campaignId) {
     await getSupabaseAdmin().from("extension_products")
       .update({ campaign_id: campaign.campaignId, updated_at: new Date().toISOString() })
-      .eq("id", id);
+      .eq("id", record.id);
   }
 
   return {
-    productId: id,
+    productId: record.id,
     campaignId: campaign?.campaignId || null,
     sent: sendMode === "whatsapp" && Boolean(campaign),
     message: sendMode === "whatsapp"

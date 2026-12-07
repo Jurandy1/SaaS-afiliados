@@ -250,6 +250,11 @@ create table if not exists extension_products (
   image_url text not null default '',
   product_url text not null default '',
   affiliate_url text not null default '',
+  caption text not null default '',
+  is_achadinho boolean not null default false,
+  source text not null default 'extension',
+  status text not null default 'active',
+  external_key text,
   send_mode text not null default 'save',
   group_ids jsonb not null default '[]'::jsonb,
   campaign_id uuid,
@@ -259,6 +264,10 @@ create table if not exists extension_products (
 );
 create index if not exists idx_extension_products_user
   on extension_products (user_id, created_at desc);
+create index if not exists idx_extension_products_catalog
+  on extension_products (user_id, status, is_achadinho, created_at desc);
+create index if not exists idx_extension_products_external_key
+  on extension_products (user_id, external_key);
 alter table extension_tokens enable row level security;
 alter table extension_products enable row level security;
 
