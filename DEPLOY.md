@@ -10,7 +10,7 @@ Após `npm run seed:demo` (local) ou seed no ambiente:
 
 ## Railway (recomendado)
 
-1. Em [railway.app](https://railway.app) → **New Project** → **Deploy from GitHub** → repo `mestreafil-lgtm/SaaS-afiliados`.
+1. Em [railway.app](https://railway.app) → **New Project** → **Deploy from GitHub** → repo `Jurandy1/SaaS-afiliados`.
 2. O `railway.toml` já define:
    - **Build:** `npm run build`
    - **Start:** `npm start` (Node escuta `PORT` do Railway)

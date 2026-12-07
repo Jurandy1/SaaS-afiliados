@@ -1,6 +1,6 @@
 "use strict";
 
-const API_ROOT = "https://saa-s-afiliados.vercel.app/api";
+const API_ROOT = "https://www.shoplytics.com.br/api";
 const TOKEN_KEY = "shopylitcs_extension_token";
 const $ = (selector) => document.querySelector(selector);
 

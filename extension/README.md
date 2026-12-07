@@ -23,4 +23,5 @@ Há captura dedicada para Mercado Livre, Amazon, Shopee, Shein, Magalu/Magazine 
 
 Awin e Rakuten são redes de afiliação, não páginas de produto. Nessas campanhas, capture o produto na loja anunciante e cole no painel da extensão o link gerado pela rede.
 
-O endereço de produção está em `panel.js` (`API_ROOT`) e no `host_permissions` do `manifest.json`.
+O endereço de produção Railway é `https://www.shoplytics.com.br` e está em
+`panel.js` (`API_ROOT`) e no `host_permissions` do `manifest.json`.
