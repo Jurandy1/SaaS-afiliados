@@ -5708,7 +5708,7 @@
     return days === 1 ? "Há 1 dia" : `Há ${days} dias`;
   }
 
-  function catalogMessage(offer, link = offer.affiliateUrl || offer.productUrl) {
+  function catalogMessage(offer, link = offer.affiliateUrl || offer.productUrl, couponUrl = "") {
     if (offer.caption) return offer.caption;
     const rows = [`*${offer.title}*`];
     if (offer.oldPrice > offer.price) rows.push(`De: ~${fmtMoney(offer.oldPrice)}~`);
@@ -5717,6 +5717,7 @@
     if (offer.info) rows.push(offer.info);
     if (offer.cta) rows.push(offer.cta);
     rows.push(link);
+    if (couponUrl) rows.push("", `🎟️ Pegue os cupons da Shopee: ${couponUrl}`);
     return rows.filter(Boolean).join("\n");
   }
 
@@ -5825,12 +5826,14 @@
     const offer = state.catalog.offers.find((item) => String(item.id) === String(id));
     if (!offer) return;
     const button = document.querySelector(`[data-catalog-send="${CSS.escape(String(id))}"]`);
-    let link = offer.affiliateUrl || "";
-    if (!link) {
+    let link = "";
+    let couponUrl = "";
+    {
       if (button) button.disabled = true;
       try {
         const result = await api(`/api/catalog/offers/${encodeURIComponent(offer.id)}/link`, { method: "POST" });
         link = result.url || offer.productUrl;
+        couponUrl = result.couponUrl || "";
         if (!result.affiliated) {
           const why = CATALOG_LINK_REASONS[result.reason] || result.reason || "não foi possível gerar o link";
           const go = confirm(`O link desta oferta não vai sair com o seu afiliado: ${why}.\n\nOK para divulgar mesmo assim, Cancelar para configurar em Lojas.`);
@@ -5850,7 +5853,7 @@
       keepTitle: true,
       campaign: {
         title: offer.title,
-        message: catalogMessage(offer, link),
+        message: catalogMessage(offer, link, couponUrl),
         link,
         media_type: offer.imageUrl ? "image" : "text",
         media_url: offer.imageUrl || null,
@@ -5971,7 +5974,7 @@
     } else if (store.id === "mercadolivre") {
       note = "Mais fácil: logado no Mercado Livre, abra a extensão Shopylitcs e clique em <b>Conectar</b> no aviso do Mercado Livre. Ela preenche o token e a etiqueta sozinha. O token fica criptografado e dá acesso à sua sessão do ML.";
     } else if (store.id === "shopee") {
-      note = "É a mesma API usada no dashboard. Trocar o App ID apaga os dados sincronizados da Shopee desta conta.";
+      note = "É a mesma API usada no dashboard. Trocar o App ID apaga os dados sincronizados da Shopee desta conta.<br><br><b>Link da página de cupons:</b> vai no fim das ofertas da Shopee para o cliente pegar os cupons pelo seu link. Deixe em branco e o sistema gera sozinho com o seu afiliado. Se quiser, gere em affiliate.shopee.com.br → Link personalizado com a página shopee.com.br/m/cupom-de-desconto e cole aqui.";
     } else if (store.linkMode !== "auto") {
       note = "Os dados ficam salvos. A geração automática do link desta loja chega em breve.";
     }

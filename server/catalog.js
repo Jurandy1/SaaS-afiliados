@@ -84,10 +84,12 @@ async function catalogAffiliateLink(offerId) {
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) throw new Error("Oferta não encontrada");
-  if (data.affiliate_url) return { url: data.affiliate_url, affiliated: true };
-  const { buildAffiliateLink } = require("./affiliateStores");
-  const result = await buildAffiliateLink(data.product_url, { userId });
-  return { url: result.url, affiliated: Boolean(result.affiliated), store: result.store, reason: result.reason || "" };
+  const { buildAffiliateLink, shopeeCouponLink } = require("./affiliateStores");
+  const result = data.affiliate_url
+    ? { url: data.affiliate_url, affiliated: true, store: "" }
+    : await buildAffiliateLink(data.product_url, { userId });
+  const couponUrl = /shopee\.com\.br|shope\.ee/.test(data.product_url || "") ? await shopeeCouponLink(userId) : "";
+  return { url: result.url, affiliated: Boolean(result.affiliated), store: result.store, reason: result.reason || "", couponUrl };
 }
 
 // ---------- Admin: grupos do WhatsApp do admin que alimentam o catálogo ----------

@@ -32,7 +32,7 @@ const STORES = [
     fields: [
       { key: "appId", label: "App ID", placeholder: "App ID da API de afiliados Shopee", required: true },
       { key: "secret", label: "Secret", placeholder: "Secret da API de afiliados Shopee", secret: true, required: true },
-      { key: "couponLink", label: "Link da página de cupons (opcional)", placeholder: "Link convertido da página de cupom da Shopee" },
+      { key: "couponLink", label: "Link da página de cupons", placeholder: "Deixe em branco: geramos com o seu afiliado" },
     ],
   },
   {
@@ -474,6 +474,36 @@ async function aliexpressLink(url, cfg) {
  * Retorna { url, store, affiliated, reason }. Nunca devolve o link de afiliado de outra pessoa:
  * se não der para afiliar, volta o link limpo recebido.
  */
+// Link de afiliado da página de cupons da Shopee: vai junto nas ofertas para o cliente pegar os cupons
+// pelo link do afiliado. Usa o que ele colou em Lojas ou gera uma vez pela API e guarda.
+const SHOPEE_COUPON_PAGE = "https://shopee.com.br/m/cupom-de-desconto";
+
+async function shopeeCouponLink(userId = requireUserId()) {
+  const db = getSupabase();
+  const { data: row } = await db.from("affiliate_stores").select("config,active").eq("user_id", userId).eq("store", "shopee").maybeSingle();
+  if (row && row.active === false) return "";
+  const saved = String(row?.config?.couponLink || "").trim();
+  if (saved) return saved;
+  try {
+    const { generateAffiliateShortLink } = require("./backup");
+    const out = await generateAffiliateShortLink(SHOPEE_COUPON_PAGE);
+    const link = out?.shortLink || out?.longLink || "";
+    if (link) {
+      await db.from("affiliate_stores").upsert({
+        user_id: userId,
+        store: "shopee",
+        config: { ...(row?.config || {}), couponLink: link },
+        active: row ? row.active : true,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "user_id,store" });
+    }
+    return link;
+  } catch (err) {
+    console.warn("[shopee cupons]", err.message || err);
+    return "";
+  }
+}
+
 async function buildAffiliateLink(productUrl, { userId = requireUserId(), subIds = [] } = {}) {
   let url = String(productUrl || "").trim();
   const store = detectStore(url);
@@ -514,6 +544,7 @@ module.exports = {
   clearStore,
   detectStore,
   buildAffiliateLink,
+  shopeeCouponLink,
   expandShortLink,
   normalizeMlToken,
   ENABLED_STORES,
