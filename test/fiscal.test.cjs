@@ -148,10 +148,10 @@ async function main() {
   assert(xmls.presumido.includes("<vPis>0.16</vPis>") && xmls.presumido.includes("<vRetIRRF>0.38</vRetIRRF>") && !xmls.presumido.includes("vRetCP"));
   assert(xmls.real.includes("<tpRetPisCofins>1</tpRetPisCofins>") && xmls.real.includes("<indTotTrib>0</indTotTrib>"));
 
-  // Sem data da prestação, a regra "último dia" é aplicada só se escolhida.
+  // Sem data da prestação, vale o último dia do mês da competência em qualquer regra.
   const noDate = { ...brDraft, recipient: { ...brDraft.recipient, serviceDate: undefined } };
   assert(fiscal.buildDpsXml(profiles.mei, noDate, { number: 1 }).xml.includes("<dCompet>2026-10-31</dCompet>"));
-  expectError(() => fiscal.buildDpsXml({ ...profiles.mei, competenceRule: "per_import" }, noDate, { number: 1 }), "DRAFT_HAS_ISSUES");
+  assert(fiscal.buildDpsXml({ ...profiles.mei, competenceRule: "per_import" }, noDate, { number: 1 }).xml.includes("<dCompet>2026-10-31</dCompet>"));
 
   // Tomador estrangeiro: termos de comércio exterior vêm do perfil.
   const foreignRecipient = { ...csv.drafts[1].recipient, postalCode: "518000", stateProvince: "Guangdong", city: "Shenzhen", street: "Futian Road", number: "1", district: "Futian" };
@@ -161,7 +161,7 @@ async function main() {
   assert.deepEqual(fiscal.draftEmissionIssues(exportProfile, foreignDraft), []);
   const foreignXml = fiscal.buildDpsXml(exportProfile, foreignDraft, { number: 8 }).xml;
   assert(foreignXml.includes("<NIF>91310000MA1FL0000X</NIF>") && foreignXml.includes("<endExt><cPais>CN</cPais>"));
-  assert(foreignXml.includes("<tribISSQN>3</tribISSQN><cPaisResult>CN</cPaisResult>") && foreignXml.includes("<vServMoeda>40.00</vServMoeda>"));
+  assert(foreignXml.includes("<tribISSQN>3</tribISSQN><cPaisResult>CN</cPaisResult>") && foreignXml.includes("<vFatura>40.00</vFatura>"));
   assert(foreignXml.includes("<cLocPrestacao>3550308</cLocPrestacao>"), "o afiliado presta o serviço no Brasil");
   xmls.foreign = foreignXml;
 
@@ -180,6 +180,14 @@ async function main() {
   const draftForReceipt = { recipient: brDraft.recipient, amount_cents: 2500 };
   const dpsId = signed.match(/Id="(DPS\d+)"/)[1];
   assert.equal(fiscal.validateAuthorizedXml(authorized, profiles.simples, draftForReceipt, { chaveAcesso: accessKey }, { dpsId, environment: "restricted" }), accessKey);
+  // Compatibilidade observada na Sefin: a chave pode trazer letras fora do
+  // trecho previsto pelo XSD. Só passa se XML assinado e recibo coincidirem.
+  const sefinCompatibleKey = "420830222251179590001320000000000001261249999DZH45";
+  const compatibleNfse = `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infNFSe Id="NFS${sefinCompatibleKey}"><xLocEmi>Sao Paulo</xLocEmi>${dpsBody}</infNFSe></NFSe>`;
+  const compatibleAuthorized = fiscal.signXml(compatibleNfse, sefin, { referenceTag: "infNFSe", rootTag: "NFSe" });
+  assert.equal(fiscal.validateAuthorizedXml(compatibleAuthorized, profiles.simples, draftForReceipt, { chaveAcesso: sefinCompatibleKey }, { dpsId, environment: "restricted" }), sefinCompatibleKey);
+  assert.throws(() => fiscal.validateAuthorizedXml(compatibleAuthorized, profiles.simples, draftForReceipt, {}, { dpsId, environment: "restricted" }), /chave de acesso válida/);
+  assert.throws(() => fiscal.validateAuthorizedXml(compatibleAuthorized, profiles.simples, draftForReceipt, { chaveAcesso: `${sefinCompatibleKey.slice(0, -1)}6` }, { dpsId, environment: "restricted" }), /chave de acesso válida/);
   assert.throws(() => fiscal.validateAuthorizedXml(nfse, profiles.simples, draftForReceipt, {}, { dpsId }), /assinatura da Sefin/);
   assert.throws(() => fiscal.validateAuthorizedXml(authorized, profiles.simples, { ...draftForReceipt, amount_cents: 2600 }, {}, { dpsId }), /valor/);
   assert.throws(() => fiscal.validateAuthorizedXml(authorized, profiles.simples, draftForReceipt, {}, { dpsId, environment: "production" }), /ambiente/);
@@ -188,7 +196,8 @@ async function main() {
   let xsdChecked = false;
   try {
     for (const [name, xml] of Object.entries(xmls)) {
-      await fiscal.validateDpsXsd(fiscal.signDpsXml(xml, identity)).catch((err) => { throw new Error(`${name}: ${err.message}`); });
+      // As prévias são de homologação (tpAmb 2): validam no pacote da produção restrita.
+      await fiscal.validateDpsXsd(fiscal.signDpsXml(xml, identity), "restricted").catch((err) => { throw new Error(`${name}: ${err.message}`); });
     }
     await fiscal.validateXsd(cancelXml, "event");
     xsdChecked = true;
@@ -199,7 +208,7 @@ async function main() {
   // Um XML com totTrib vazio precisa ser rejeitado pelo XSD (regressão do bug original).
   if (xsdChecked) {
     const broken = fiscal.signDpsXml(xmls.mei.replace("<totTrib><indTotTrib>0</indTotTrib></totTrib>", ""), identity);
-    await assert.rejects(() => fiscal.validateDpsXsd(broken), (err) => err.code === "DPS_XSD_INVALID");
+    await assert.rejects(() => fiscal.validateDpsXsd(broken, "restricted"), (err) => err.code === "DPS_XSD_INVALID");
   }
 
   console.log(`Fiscal: importação, certificado ICP (OID/cadeia), 5 regimes, exterior, assinatura e cancelamento validados${xsdChecked ? " contra o XSD oficial 1.01" : " (sem XSD)"}.`);

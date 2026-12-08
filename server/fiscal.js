@@ -769,7 +769,7 @@ function buildDpsXml(profile, draft, { environment = "2", series, number } = {})
   let resultCountry = "";
   if (isForeign) {
     const { terms } = foreignTerms(profile, recipient, cents);
-    commerce = `<comExt><mdPrestacao>${Number(terms.foreignServiceMode)}</mdPrestacao><vincPrest>${Number(terms.foreignRelationship)}</vincPrest><tpMoeda>${escapeXml(terms.foreignCurrency)}</tpMoeda><vServMoeda>${money2(terms.foreignAmount)}</vServMoeda><mecAFComexP>${escapeXml(terms.foreignSupportProvider)}</mecAFComexP><mecAFComexT>${escapeXml(terms.foreignSupportRecipient)}</mecAFComexT><movTempBens>${Number(terms.foreignTemporaryGoods)}</movTempBens><mdic>${Number(terms.foreignShareMdic)}</mdic></comExt>`;
+    commerce = `<comExt><mdPrestacao>${Number(terms.foreignServiceMode)}</mdPrestacao><vincPrest>${Number(terms.foreignRelationship)}</vincPrest><tpMoeda>${escapeXml(terms.foreignCurrency)}</tpMoeda>${rtc ? `<vFatura>${money2(terms.foreignAmount)}</vFatura>` : `<vServMoeda>${money2(terms.foreignAmount)}</vServMoeda>`}<mecAFComexP>${escapeXml(terms.foreignSupportProvider)}</mecAFComexP><mecAFComexT>${escapeXml(terms.foreignSupportRecipient)}</mecAFComexT><movTempBens>${Number(terms.foreignTemporaryGoods)}</movTempBens><mdic>${Number(terms.foreignShareMdic)}</mdic></comExt>`;
     issTaxation = Number(recipient.issTaxation || terms.foreignIssTaxation);
     if (issTaxation === 3) resultCountry = terms.resultCountry;
   }
@@ -1354,16 +1354,17 @@ function validateAuthorizedXml(xml, profile, draft, receipt, { dpsId, environmen
   const verifier = new SignedXml({ publicCert });
   verifier.loadSignature(signature);
   if (!verifier.checkSignature(xml)) throw fiscalError("A assinatura do XML autorizado é inválida.", "INVALID_FISCAL_RECEIPT");
-  // Chave de 50 posições (aceita CNPJ alfanumérico): 6 dígitos + 14 alfanuméricos +
-  // 30 dígitos. A do Id vem assinada pela Sefin e prevalece; a do recibo, se vier,
-  // precisa ser a mesma.
+  // A chave oficial tem 50 posições. O XSD vigente ainda restringe as letras ao
+  // trecho do CNPJ, mas a Sefin já devolveu chaves com letras em outro trecho.
+  // Essa variação só é aceita quando o Id assinado e o recibo oficial coincidem.
   const normalizeKey = (value) => String(value ?? "").trim().toUpperCase().replace(/^NFS/, "").replace(/[^0-9A-Z]/g, "");
-  // O XSD descreve a chave como 6+14+30 e o Id como 9+14+27; aceita as duas leituras.
-  const validKey = (value) => /^(?:[0-9]{6}[0-9A-Z]{14}[0-9]{30}|[0-9]{9}[0-9A-Z]{14}[0-9]{27})$/.test(value);
+  const xsdKey = (value) => /^(?:[0-9]{6}[0-9A-Z]{14}[0-9]{30}|[0-9]{9}[0-9A-Z]{14}[0-9]{27})$/.test(value);
+  const compatibleKey = (value) => /^[0-9A-Z]{50}$/.test(value);
   const keyFromId = normalizeKey(infId);
   const keyFromReceipt = typeof receipt?.chaveAcesso === "string" || typeof receipt?.chaveAcesso === "number" ? normalizeKey(receipt.chaveAcesso) : "";
-  const accessKey = validKey(keyFromId) ? keyFromId : keyFromReceipt;
-  if (!validKey(accessKey) || (keyFromReceipt && validKey(keyFromReceipt) && keyFromReceipt !== accessKey)) {
+  const exactOfficialMatch = compatibleKey(keyFromId) && keyFromReceipt === keyFromId;
+  const accessKey = xsdKey(keyFromId) || exactOfficialMatch ? keyFromId : "";
+  if (!accessKey || (keyFromReceipt && keyFromReceipt !== accessKey)) {
     throw fiscalError(`A API não retornou uma chave de acesso válida (Id: ${infId.slice(0, 60) || "vazio"}; recibo: ${String(receipt?.chaveAcesso ?? "sem chave").slice(0, 60)}).`, "INVALID_FISCAL_RECEIPT");
   }
   return accessKey;
