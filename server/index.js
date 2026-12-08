@@ -88,7 +88,7 @@ const {
   ADMIN_EMAIL,
 } = require("./profiles");
 const { clampDashRange, shopeeEndDate } = require("./brtDates");
-const { handleFiscalRoute } = require("./fiscal");
+const { handleFiscalRoute, handlePublicInvoice } = require("./fiscal");
 const {
   getExtensionTokenStatus,
   rotateExtensionToken,
@@ -305,6 +305,11 @@ async function requestHandler(req, res) {
       });
       res.end();
       return;
+    }
+
+    // Link público da nota fiscal (enviado por e-mail ao tomador).
+    if (pathname.startsWith("/nota/") && req.method === "GET") {
+      if (await handlePublicInvoice(pathname, res, sendText)) return;
     }
 
     if (pathname === "/api/health") {

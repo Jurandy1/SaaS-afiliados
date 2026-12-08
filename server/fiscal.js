@@ -1498,11 +1498,56 @@ function htmlEscape(value) {
   return String(value || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
+const FISCAL_BUCKET = "fiscal-docs";
+let fiscalBucketReady = false;
+
+function publicBaseUrl() {
+  return String(process.env.PUBLIC_APP_URL || "https://www.shoplytics.com.br").replace(/\/+$/, "");
+}
+
+async function ensureFiscalBucket() {
+  if (fiscalBucketReady) return;
+  const storage = getSupabaseAdmin().storage;
+  const { data } = await storage.getBucket(FISCAL_BUCKET);
+  if (!data) {
+    const { error } = await storage.createBucket(FISCAL_BUCKET, { public: false });
+    if (error && !/exist/i.test(error.message)) throw new Error(error.message);
+  }
+  fiscalBucketReady = true;
+}
+
+// Guarda o DANFSe (PDF) da nota no armazenamento privado e cria o link público de download.
+// O PDF precisa do certificado para ser baixado da Receita, por isso é salvo na hora da emissão.
+async function prepareInvoiceDownload({ userId, identity, draft }) {
+  const sb = getSupabaseAdmin();
+  const changes = {};
+  let pdfPath = draft.danfse_path || "";
+  if (!pdfPath && identity) {
+    try {
+      const response = await officialRequest({ method: "GET", path: `/danfse/${encodeURIComponent(draft.access_key)}`, identity, environment: draft.environment, service: "adn", binary: true });
+      if (response.status === 200 && response.buffer?.subarray(0, 4).toString() === "%PDF") {
+        await ensureFiscalBucket();
+        const path = `${userId}/${draft.id}.pdf`;
+        const { error } = await sb.storage.from(FISCAL_BUCKET).upload(path, response.buffer, { contentType: "application/pdf", upsert: true });
+        if (!error) { pdfPath = path; changes.danfse_path = path; }
+      }
+    } catch (_) { /* sem PDF: o link ainda entrega o XML */ }
+  }
+  let token = draft.download_token || "";
+  if (!token) { token = crypto.randomBytes(24).toString("base64url"); changes.download_token = token; }
+  if (Object.keys(changes).length) {
+    await sb.from("fiscal_drafts").update({ ...changes, updated_at: new Date().toISOString() }).eq("user_id", userId).eq("id", draft.id);
+  }
+  return { url: `${publicBaseUrl()}/nota/${token}`, hasPdf: Boolean(pdfPath) };
+}
+
 async function deliverInvoiceEmail({ userId, profile, identity, draft }) {
   const { sendEmail, isMailConfigured } = require("./mailer");
   const sb = getSupabaseAdmin();
   const to = String(draft.recipient?.email || "").trim();
   const record = (changes) => sb.from("fiscal_drafts").update({ ...changes, updated_at: new Date().toISOString() }).eq("user_id", userId).eq("id", draft.id);
+  // Mesmo sem e-mail, deixa o PDF guardado e o link pronto.
+  const download = await prepareInvoiceDownload({ userId, identity, draft }).catch(() => null);
   if (!to) {
     await record({ email_status: "skipped", email_error: "Tomador sem e-mail." });
     return { status: "skipped" };
@@ -1511,23 +1556,14 @@ async function deliverInvoiceEmail({ userId, profile, identity, draft }) {
     await record({ email_status: "pending", email_to: to, email_error: "Envio de e-mail ainda não configurado no servidor." });
     return { status: "pending" };
   }
+  if (!download) {
+    await record({ email_status: "failed", email_to: to, email_error: "Não foi possível preparar o link da nota." });
+    return { status: "failed", error: "Não foi possível preparar o link da nota." };
+  }
   const company = profile?.trade_name || profile?.legal_name || "Shoplytics";
   const [year, month] = String(draft.competence || "").split("-");
   const period = month && year ? `${month}/${year}` : draft.competence || "";
   const number = draft.dps_number ? ` nº ${draft.dps_number}` : "";
-  const attachments = [];
-  if (draft.authorized_xml) attachments.push({ filename: `NFSe-${draft.access_key || draft.id}.xml`, contentType: "application/xml", content: Buffer.from(draft.authorized_xml, "utf8") });
-  let pdfNote = "";
-  try {
-    const response = await officialRequest({ method: "GET", path: `/danfse/${encodeURIComponent(draft.access_key)}`, identity, environment: draft.environment, service: "adn", binary: true });
-    if (response.status === 200 && response.buffer?.subarray(0, 4).toString() === "%PDF") {
-      attachments.unshift({ filename: `DANFSe-${draft.access_key}.pdf`, contentType: "application/pdf", content: response.buffer });
-    } else {
-      pdfNote = "O PDF (DANFSe) não ficou disponível agora; ele pode ser consultado pela chave de acesso no portal da NFS-e.";
-    }
-  } catch (_) {
-    pdfNote = "O PDF (DANFSe) não ficou disponível agora; ele pode ser consultado pela chave de acesso no portal da NFS-e.";
-  }
   let replyTo = "";
   try { replyTo = (await sb.auth.admin.getUserById(userId)).data?.user?.email || ""; } catch (_) { /* sem resposta-para */ }
   const name = draft.recipient?.name || "";
@@ -1535,26 +1571,25 @@ async function deliverInvoiceEmail({ userId, profile, identity, draft }) {
   const text = [
     `Olá${name ? `, ${name}` : ""}!`,
     "",
-    `Segue a nota fiscal de serviço (NFS-e)${number} emitida por ${company}, referente a ${period}, no valor de ${centsBrl(draft.amount_cents)}.`,
+    `A nota fiscal de serviço (NFS-e)${number} emitida por ${company}, referente a ${period}, no valor de ${centsBrl(draft.amount_cents)}, está disponível.`,
+    "",
+    `Baixe a nota aqui: ${download.url}`,
     "",
     `Chave de acesso: ${draft.access_key}`,
-    pdfNote,
-    "",
-    "Os arquivos estão em anexo.",
     "",
     company,
-  ].filter((line) => line !== null).join("\n");
-  const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#0f172a;line-height:1.6">
+  ].join("\n");
+  const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#0f172a;line-height:1.6;max-width:560px">
 <p>Olá${name ? `, ${htmlEscape(name)}` : ""}!</p>
-<p>Segue a nota fiscal de serviço (NFS-e)${htmlEscape(number)} emitida por <b>${htmlEscape(company)}</b>, referente a <b>${htmlEscape(period)}</b>, no valor de <b>${centsBrl(draft.amount_cents)}</b>.</p>
-<p style="color:#475569">Chave de acesso: <code>${htmlEscape(draft.access_key)}</code></p>
-${pdfNote ? `<p style="color:#92400e">${htmlEscape(pdfNote)}</p>` : ""}
-<p>Os arquivos estão em anexo.</p>
+<p>A nota fiscal de serviço (NFS-e)${htmlEscape(number)} emitida por <b>${htmlEscape(company)}</b>, referente a <b>${htmlEscape(period)}</b>, no valor de <b>${centsBrl(draft.amount_cents)}</b>, está disponível.</p>
+<p style="margin:24px 0"><a href="${htmlEscape(download.url)}" style="display:inline-block;padding:12px 22px;border-radius:10px;background:#059669;color:#fff;font-weight:bold;text-decoration:none">Baixar nota fiscal</a></p>
+<p style="color:#64748b;font-size:12px">Se o botão não abrir, copie este endereço no navegador:<br>${htmlEscape(download.url)}</p>
+<p style="color:#475569;font-size:12px">Chave de acesso: ${htmlEscape(draft.access_key)}</p>
 <p>${htmlEscape(company)}</p></div>`;
   try {
-    const sent = await sendEmail({ fromName: company, to, replyTo, subject, text, html, attachments });
+    const sent = await sendEmail({ fromName: company, to, replyTo, subject, text, html });
     await record({ email_status: "sent", email_to: to, email_sent_at: new Date().toISOString(), email_error: "" });
-    await logEvent(userId, draft.id, "email_sent", { to, messageId: sent.messageId, pdf: !pdfNote });
+    await logEvent(userId, draft.id, "email_sent", { to, messageId: sent.messageId, pdf: download.hasPdf });
     return { status: "sent", to };
   } catch (err) {
     await record({ email_status: "failed", email_to: to, email_error: String(err.message || err).slice(0, 500) });
@@ -1562,6 +1597,60 @@ ${pdfNote ? `<p style="color:#92400e">${htmlEscape(pdfNote)}</p>` : ""}
     return { status: "failed", error: err.message };
   }
 }
+
+// ---------- Página pública da nota (link do e-mail) ----------
+async function draftByDownloadToken(token) {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(String(token || ""))) return null;
+  const { data } = await getSupabaseAdmin().from("fiscal_drafts")
+    .select("id,user_id,recipient,competence,amount_cents,status,dps_number,access_key,authorized_xml,danfse_path,authorized_at,cancelled_at")
+    .eq("download_token", token).maybeSingle();
+  if (!data || !data.access_key || !["authorized", "cancelled"].includes(data.status)) return null;
+  return data;
+}
+
+async function handlePublicInvoice(pathname, res, sendText) {
+  const m = pathname.match(/^\/nota\/([A-Za-z0-9_-]{20,64})(?:\/(pdf|xml))?\/?$/);
+  if (!m) return false;
+  const html = (status, body) => sendText(res, status, `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Nota fiscal</title></head><body style="margin:0;background:#f1f5f9;font-family:Arial,sans-serif;color:#0f172a"><div style="max-width:520px;margin:40px auto;padding:28px;background:#fff;border-radius:16px;box-shadow:0 8px 30px rgba(15,23,42,.08)">${body}</div></body></html>`, "text/html; charset=utf-8", { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
+  const draft = await draftByDownloadToken(m[1]);
+  if (!draft) {
+    html(404, "<h1 style=\"font-size:20px\">Nota não encontrada</h1><p style=\"color:#64748b\">O link está incorreto ou a nota não está mais disponível.</p>");
+    return true;
+  }
+  const fileName = `NFSe-${draft.dps_number || draft.access_key}`;
+  if (m[2] === "xml") {
+    sendText(res, 200, draft.authorized_xml || "", "application/xml; charset=utf-8", { "Content-Disposition": `attachment; filename=${fileName}.xml`, "Cache-Control": "no-store" });
+    return true;
+  }
+  if (m[2] === "pdf") {
+    if (!draft.danfse_path) {
+      html(404, "<h1 style=\"font-size:20px\">PDF indisponível</h1><p style=\"color:#64748b\">Baixe o XML ou consulte a nota pela chave de acesso no portal da NFS-e.</p>");
+      return true;
+    }
+    const { data, error } = await getSupabaseAdmin().storage.from(FISCAL_BUCKET).download(draft.danfse_path);
+    if (error || !data) {
+      html(503, "<h1 style=\"font-size:20px\">PDF indisponível no momento</h1><p style=\"color:#64748b\">Tente novamente em alguns minutos.</p>");
+      return true;
+    }
+    sendText(res, 200, Buffer.from(await data.arrayBuffer()), "application/pdf", { "Content-Disposition": `attachment; filename=${fileName}.pdf`, "Cache-Control": "no-store" });
+    return true;
+  }
+  const { data: profile } = await getSupabaseAdmin().from("fiscal_profiles").select("trade_name,legal_name").eq("user_id", draft.user_id).maybeSingle();
+  const company = profile?.trade_name || profile?.legal_name || "";
+  const [year, month] = String(draft.competence || "").split("-");
+  const base = `/nota/${m[1]}`;
+  const cancelled = draft.status === "cancelled";
+  const button = (href, label, primary) => `<a href="${href}" style="display:block;margin-top:10px;padding:13px;border-radius:11px;text-align:center;font-weight:bold;text-decoration:none;${primary ? "background:#059669;color:#fff" : "background:#f1f5f9;color:#0f172a"}">${label}</a>`;
+  html(200, `<p style="margin:0;color:#059669;font-size:11px;font-weight:bold;letter-spacing:.08em">NOTA FISCAL DE SERVIÇO (NFS-e)</p>
+<h1 style="margin:6px 0 4px;font-size:22px">${htmlEscape(company || "Nota fiscal")}</h1>
+<p style="margin:0;color:#64748b">${draft.dps_number ? `Nº ${htmlEscape(draft.dps_number)} · ` : ""}${htmlEscape(month && year ? `${month}/${year}` : draft.competence)} · <b style="color:#0f172a">${centsBrl(draft.amount_cents)}</b></p>
+${draft.recipient?.name ? `<p style="margin:14px 0 0;color:#475569">Tomador: ${htmlEscape(draft.recipient.name)}</p>` : ""}
+${cancelled ? `<p style="margin:16px 0 0;padding:10px 12px;border-radius:10px;background:#fee2e2;color:#b91c1c;font-weight:bold">Esta nota foi cancelada.</p>` : ""}
+<div style="margin-top:18px">${draft.danfse_path ? button(`${base}/pdf`, "Baixar PDF (DANFSe)", true) : ""}${button(`${base}/xml`, "Baixar XML", !draft.danfse_path)}</div>
+<p style="margin:18px 0 0;color:#94a3b8;font-size:11px;word-break:break-all">Chave de acesso: ${htmlEscape(draft.access_key)}</p>`);
+  return true;
+}
+
 
 async function sendInvoiceEmail(id, certificateInput, userId = requireUserId()) {
   const profile = await getProfile(userId);
@@ -1863,6 +1952,7 @@ async function handleFiscalRoute({ pathname, req, res, readBody, sendJson, sendT
 
 module.exports = {
   handleFiscalRoute,
+  handlePublicInvoice,
   prepareImport,
   validateProfile,
   validDocument,

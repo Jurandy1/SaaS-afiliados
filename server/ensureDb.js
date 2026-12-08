@@ -392,6 +392,9 @@ alter table if exists fiscal_drafts add column if not exists email_status text n
 alter table if exists fiscal_drafts add column if not exists email_to text not null default '';
 alter table if exists fiscal_drafts add column if not exists email_sent_at timestamptz;
 alter table if exists fiscal_drafts add column if not exists email_error text not null default '';
+alter table if exists fiscal_drafts add column if not exists download_token text;
+alter table if exists fiscal_drafts add column if not exists danfse_path text;
+create unique index if not exists uq_fiscal_drafts_download_token on fiscal_drafts(download_token) where download_token is not null;
 alter table if exists fiscal_drafts drop constraint if exists fiscal_drafts_status_check;
 alter table if exists fiscal_drafts add constraint fiscal_drafts_status_check
   check (status in ('pending','ready','approved','submitting','homologating','authorized','homologated','rejected','uncertain','cancelled'));
