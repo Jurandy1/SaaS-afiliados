@@ -425,3 +425,17 @@ html.dark .fx-side button,html.dark .fx-field,html.dark .fx-filters > label,html
 html.dark .fx-side button.is-active,html.dark .fx-menu button:hover { background:#1a120b; }
 html.dark .fx-steps b { background:#0f172a; border-color:#334155; }
 html.dark .fx-check-item.warn,html.dark .fx-view-issues { background:#1f1708; border-color:#78350f; }
+
+/* Correção da nota: todas as pendências à vista e campos que faltam destacados */
+.fx-edit-issues { padding:11px 13px; border:1px solid #fcd34d; border-radius:12px; background:#fffbeb; color:#92400e; font-size:12px; }
+.fx-edit-issues strong { display:block; margin-bottom:5px; font-weight:800; }
+.fx-edit-issues ul { margin:0; padding-left:18px; display:grid; gap:2px; }
+.fiscal-edit-form label.is-missing { color:#b45309; }
+.fiscal-edit-form label.is-missing input { border-color:#f59e0b; background:#fffbeb; }
+.fx-edit-lookup { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:10px 12px; border:1px dashed #cbd5e1; border-radius:12px; background:#f8fafc; }
+.fx-edit-lookup small { flex:1 1 220px; margin:0; color:#64748b; font-size:11px; font-weight:500; line-height:1.4; }
+.fx-edit-lookup small.is-error { color:#b91c1c; }
+.fx-edit-lookup small.is-ok { color:#047857; }
+html.dark .fx-edit-issues { border-color:#92400e; background:rgba(146,64,14,.18); color:#fcd34d; }
+html.dark .fiscal-edit-form label.is-missing input { border-color:#d97706; background:rgba(146,64,14,.18); }
+html.dark .fx-edit-lookup { border-color:#475569; background:#111827; }

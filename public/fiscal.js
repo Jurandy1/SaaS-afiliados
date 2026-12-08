@@ -301,7 +301,8 @@
   // ---------- emitir ----------
   function validationBadge(draft) {
     const issues = [...(draft.issues || []), ...(draft.emissionIssues || []), ...(draft.errorMessage ? [draft.errorMessage] : [])];
-    if (draft.status === "pending" || issues.length && ["ready", "approved"].includes(draft.status)) return badge("amber", `Pendência: ${issues[0] || "dados incompletos"}`, issues.join(" · "));
+    // Mostra quantas pendências faltam: corrigir só a primeira não libera a nota.
+    if (draft.status === "pending" || issues.length && ["ready", "approved"].includes(draft.status)) return badge("amber", `Pendência: ${issues[0] || "dados incompletos"}${issues.length > 1 ? ` (+${issues.length - 1})` : ""}`, issues.join(" · "));
     if (draft.status === "rejected") return badge("red", `Rejeitada${draft.errorMessage ? `: ${draft.errorMessage}` : ""}`, draft.errorMessage || "");
     if (["uncertain", "submitting", "homologating"].includes(draft.status)) return badge("red", "Em conciliação");
     if (draft.status === "approved") return badge("blue", "Aguardando emissão");
@@ -940,6 +941,30 @@
     form.querySelectorAll('[data-fiscal-edit="foreign"]').forEach((node) => node.classList.toggle("hidden", !foreign));
   }
 
+  // Qual campo do formulário de correção cada pendência do servidor aponta.
+  const ISSUE_FIELDS = [
+    [/nome ou razão social/i, "name"], [/CPF\/CNPJ/i, "document"], [/CEP/i, "zip"], [/UF válida/i, "state"],
+    [/IBGE/i, "municipalityCode"], [/logradouro/i, "street"], [/número do endereço/i, "number"], [/bairro/i, "district"],
+    [/cidade/i, "city"], [/Competência/i, "competence"], [/data da prestação/i, "serviceDate"],
+    [/identificação fiscal estrangeira/i, "document"], [/país estrangeiro/i, "country"], [/endereço estrangeiro/i, "postalCode"],
+  ];
+
+  function renderEditIssues(issues, saved = false) {
+    const form = $("#fiscal-edit-form");
+    const box = $("#fiscal-edit-issues");
+    if (!form || !box) return;
+    form.querySelectorAll("label.is-missing").forEach((label) => label.classList.remove("is-missing"));
+    const list = [...new Set(issues || [])];
+    for (const issue of list) {
+      const field = ISSUE_FIELDS.find(([re]) => re.test(issue))?.[1];
+      form.elements[field]?.closest("label")?.classList.add("is-missing");
+    }
+    box.classList.toggle("hidden", !list.length);
+    box.innerHTML = list.length
+      ? `<strong>${saved ? "Correção salva, mas ainda falta" : "Corrija tudo abaixo para liberar a emissão"} (${list.length}):</strong><ul>${list.map((issue) => `<li>${escapeHtml(issue)}</li>`).join("")}</ul>`
+      : "";
+  }
+
   function openEdit(id) {
     const draft = findDraft(id);
     const dialog = $("#fiscal-edit-dialog");
@@ -951,8 +976,33 @@
     for (const element of form.elements) if (element.name && !(element.name in values) && element.type !== "hidden") element.value = "";
     syncEditVisibility();
     setStatus($("#fiscal-edit-status"), "");
+    setStatus($("#fiscal-edit-cnpj-status"), "Busca o endereço da loja na Receita Federal e preenche os campos vazios.");
+    renderEditIssues([...(draft.issues || []), ...(draft.emissionIssues || [])]);
     $("#fx-view-dialog")?.open && $("#fx-view-dialog").close();
     dialog.showModal();
+  }
+
+  // Preenche o endereço da loja com os dados públicos do CNPJ, sem apagar o que já foi digitado.
+  async function fillEditFromCnpj() {
+    const form = $("#fiscal-edit-form");
+    const status = $("#fiscal-edit-cnpj-status");
+    const cnpj = String(form.elements.document.value || "").replace(/\D/g, "");
+    if (cnpj.length !== 14) return setStatus(status, "A busca precisa de um CNPJ com 14 números no campo CPF/CNPJ.", "error");
+    const button = $("#fiscal-edit-cnpj");
+    button.disabled = true;
+    setStatus(status, "Buscando o endereço na Receita Federal…");
+    try {
+      const { company } = await api(`/api/fiscal/cnpj/${cnpj}`);
+      const found = { street: company.street, number: company.number, district: company.district, city: company.city, zip: company.zip, state: company.state, municipalityCode: company.municipalityCode };
+      let filled = 0;
+      for (const [name, value] of Object.entries(found)) {
+        const input = form.elements[name];
+        if (input && value && !String(input.value || "").trim()) { input.value = value; input.closest("label")?.classList.remove("is-missing"); filled += 1; }
+      }
+      if (!String(form.elements.name.value || "").trim() && company.legalName) { form.elements.name.value = company.legalName; filled += 1; }
+      setStatus(status, filled ? `${filled} campo${filled === 1 ? "" : "s"} preenchido${filled === 1 ? "" : "s"}${company.city ? ` · ${company.city}/${company.state}` : ""}. Confira e clique em Salvar correção.` : "Os campos de endereço já estavam preenchidos.", "ok");
+    } catch (err) { setStatus(status, err.message, "error"); }
+    finally { button.disabled = false; }
   }
 
   async function saveEdit(event) {
@@ -964,9 +1014,17 @@
     recipient.country = String(recipient.country || "BR").toUpperCase();
     recipient.foreignAmount = String(recipient.foreignAmount || "").replace(/\./g, "").replace(",", ".");
     try {
-      await api(`/api/fiscal/drafts/${data.draftId}`, { method: "POST", body: JSON.stringify({ recipient, competence: data.competence, amountCents }) });
-      $("#fiscal-edit-dialog").close();
+      const { draft } = await api(`/api/fiscal/drafts/${data.draftId}`, { method: "POST", body: JSON.stringify({ recipient, competence: data.competence, amountCents }) });
       await load(true);
+      const remaining = draft?.issues || [];
+      if (remaining.length) {
+        // Continua aberto mostrando o que falta: antes fechava e a nota seguia pendente sem explicar o motivo.
+        renderEditIssues(remaining, true);
+        setStatus($("#fiscal-edit-status"), "Salvo. Complete os campos destacados para a nota ficar pronta para emitir.", "error");
+        return;
+      }
+      $("#fiscal-edit-dialog").close();
+      setStatus($("#fiscal-notes-status"), "Nota corrigida e pronta para emitir. Marque a nota na lista e clique em Emitir selecionadas.", "ok");
     } catch (err) { setStatus($("#fiscal-edit-status"), err.message, "error"); }
   }
 
@@ -1298,6 +1356,11 @@
     $("#fiscal-cert-test")?.addEventListener("click", testCertificate);
     $("#fiscal-municipality-check")?.addEventListener("click", checkMunicipality);
     $("#fiscal-edit-form")?.addEventListener("submit", saveEdit);
+    $("#fiscal-edit-cnpj")?.addEventListener("click", fillEditFromCnpj);
+    // Ao digitar num campo destacado, tira o destaque dele.
+    $("#fiscal-edit-form")?.addEventListener("input", (event) => {
+      if (String(event.target.value || "").trim()) event.target.closest("label.is-missing")?.classList.remove("is-missing");
+    });
     $("#fiscal-edit-form")?.elements.country?.addEventListener("input", syncEditVisibility);
     $("#fiscal-edit-cancel")?.addEventListener("click", () => $("#fiscal-edit-dialog")?.close());
     $("#fiscal-edit-x")?.addEventListener("click", () => $("#fiscal-edit-dialog")?.close());

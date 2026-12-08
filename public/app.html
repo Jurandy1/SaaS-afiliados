@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="/tailwind.css" />
   <link rel="stylesheet" href="/gemini-app.css?v=menu-lateral-5" />
-  <link rel="stylesheet" href="/fiscal.css?v=5" />
+  <link rel="stylesheet" href="/fiscal.css?v=6" />
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen antialiased selection:bg-brand-500 selection:text-white font-sans transition-colors duration-200">
 
@@ -2023,6 +2023,7 @@
             <form method="dialog" id="fiscal-edit-form" class="fiscal-edit-form">
               <div class="fiscal-dialog-head"><div><h2>Corrigir dados da loja</h2><p>Complete as pendências antes de emitir.</p></div><button type="button" id="fiscal-edit-x" aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button></div>
               <input type="hidden" name="draftId" />
+              <div class="span-2 fx-edit-issues hidden" id="fiscal-edit-issues" role="status" aria-live="polite"></div>
               <label class="span-2">Nome / razão social<input name="name" required /></label>
               <label>País (ISO2)<input name="country" maxlength="2" placeholder="BR" /></label>
               <label>CPF/CNPJ ou NIF<input name="document" required /></label>
@@ -2030,6 +2031,10 @@
               <label>Competência<input name="competence" placeholder="AAAA-MM" required /></label>
               <label>Data da prestação<input name="serviceDate" type="date" /></label>
               <label>Valor (R$)<input name="amount" inputmode="decimal" required /></label>
+              <div class="span-2 fx-edit-lookup" data-fiscal-edit="br">
+                <button type="button" class="fx-btn" id="fiscal-edit-cnpj"><i class="fa-solid fa-magnifying-glass"></i> Preencher endereço pelo CNPJ</button>
+                <small id="fiscal-edit-cnpj-status">Busca o endereço da loja na Receita Federal e preenche os campos vazios.</small>
+              </div>
               <label class="span-2">Logradouro<input name="street" /></label>
               <label>Número<input name="number" /></label>
               <label>Bairro / distrito<input name="district" /></label>
@@ -2400,7 +2405,7 @@
     </div>
   </div>
 
-  <script src="/fiscal.js?v=10"></script>
+  <script src="/fiscal.js?v=11"></script>
   <script src="/app.js?v=menu-lateral-2"></script>
 </body>
 </html>
