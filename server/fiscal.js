@@ -774,7 +774,10 @@ function buildDpsXml(profile, draft, { environment = "2", series, number } = {})
     if (issTaxation === 3) resultCountry = terms.resultCountry;
   }
   const issRetention = Number(recipient.issRetention || profile.issRetention || 1);
-  const issRate = issTaxation === 1 && profile.issRate !== "" && profile.issRate != null ? `<pAliq>${Number(profile.issRate).toFixed(2)}</pAliq>` : "";
+  // E0625: ME/EPP do Simples (opSimpNac 3) com ISS apurado no Simples (regApTribSN 1)
+  // e sem retenção (tpRetISSQN 1) não pode informar alíquota; o ISS vai no DAS.
+  const issInSimples = simpleOptionFor(profile.taxRegime) === 3 && Number(profile.simpleAssessmentRegime || 1) === 1 && issRetention === 1;
+  const issRate = issTaxation === 1 && !issInSimples && profile.issRate !== "" && profile.issRate != null ? `<pAliq>${Number(profile.issRate).toFixed(2)}</pAliq>` : "";
   const tribMun = `<tribMun><tribISSQN>${issTaxation}</tribISSQN>${resultCountry ? `<cPaisResult>${escapeXml(resultCountry)}</cPaisResult>` : ""}<tpRetISSQN>${issRetention}</tpRetISSQN>${issRate}</tribMun>`;
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<DPS xmlns="${NFSE_NS}" versao="1.01"><infDPS Id="${dpsId}"><tpAmb>${environment}</tpAmb><dhEmi>${saoPauloIso()}</dhEmi><verAplic>Shoplytics_1.0</verAplic><serie>${escapeXml(cleanSeries)}</serie><nDPS>${dpsNumber}</nDPS><dCompet>${serviceDate}</dCompet><tpEmit>1</tpEmit>${rtc ? "<finNFSe>0</finNFSe>" : ""}<cLocEmi>${onlyDigits(profile.municipalityCode)}</cLocEmi><prest><CNPJ>${cleanCnpj}</CNPJ>${profile.municipalRegistration && profile.imInDps !== false ? `<IM>${escapeXml(profile.municipalRegistration)}</IM>` : ""}${regime}</prest>${recipientXml}${rtc ? "<indDest>0</indDest>" : ""}<serv><locPrest>${serviceLocation}</locPrest>${serviceCode}${commerce}</serv><valores><vServPrest><vServ>${amount}</vServ></vServPrest><trib>${tribMun}${federalTaxesXml(profile, cents)}${totalsXml(profile)}</trib></valores></infDPS></DPS>`;
   return { xml, dpsId, description, amount };
