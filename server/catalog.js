@@ -44,7 +44,6 @@ async function listCatalogOffers(params = {}) {
   const limit = clamp(params.limit, 12, 120, 12);
   const from = (page - 1) * limit;
   const search = safeSearch(params.search);
-  const achadinhos = [true, "true", "1", 1].includes(params.achadinhos);
 
   // Catálogo global (raspador) + o que o próprio usuário salvou pela extensão.
   let query = getSupabaseAdmin()
@@ -55,7 +54,6 @@ async function listCatalogOffers(params = {}) {
     .order("created_at", { ascending: false })
     .range(from, from + limit - 1);
 
-  if (achadinhos) query = query.eq("store", "shopee").eq("is_achadinho", true);
   if (search) query = query.or(`name.ilike.%${search}%,store.ilike.%${search}%`);
 
   const { data, error, count } = await query;
@@ -67,7 +65,7 @@ async function listCatalogOffers(params = {}) {
     page,
     limit,
     totalPages: Math.max(1, Math.ceil(total / limit)),
-    achadinhos,
+    achadinhos: false,
   };
 }
 

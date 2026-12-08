@@ -9,6 +9,7 @@ const { requireUserId, runWithUser } = require("./auth");
 const TICK_MS = 60_000;
 const MAX_TRIES_PER_TICK = 5;
 const REPOST_AFTER_MS = 24 * 3600_000;
+const ACHADINHO_REPOST_MS = 7 * 24 * 3600_000;
 const FIRST_LOOKBACK_MS = 2 * 3600_000;
 
 const DEFAULT_TEMPLATE = [
@@ -64,17 +65,25 @@ function offerVariables(offer, link, couponUrl) {
   };
 }
 
-// Linhas com alguma variável vazia somem (ex.: sem cupom, a linha do cupom não aparece).
+// Variáveis que só complementam a linha: vazias, somem sem derrubar a linha (ex.: "Por: R$ 10 {pagamento}").
+const OPTIONAL_VARS = new Set(["pagamento", "desconto"]);
+
+// Linhas com alguma variável principal vazia somem (ex.: sem cupom, a linha do cupom não aparece).
 function renderTemplate(template, vars) {
   const lines = String(template || DEFAULT_TEMPLATE).split(/\r?\n/);
   const out = [];
   for (const line of lines) {
     let empty = false;
+    let filled = 0;
+    let known = 0;
     const rendered = line.replace(/\{([a-z_]+)\}/g, (match, key) => {
       if (!(key in vars)) return match;
-      if (!vars[key]) empty = true;
+      known += 1;
+      if (vars[key]) filled += 1;
+      else if (!OPTIONAL_VARS.has(key)) empty = true;
       return vars[key];
-    });
+    }).replace(/([^ \t])[ \t]{2,}/g, "$1 ");
+    if (known && !filled) empty = true;
     if (!empty) out.push(rendered.replace(/[ \t]+$/, ""));
   }
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
@@ -200,7 +209,8 @@ function previewAutoPost(input = {}) {
 // ---------- Robô ----------
 function groupsForOffer(offer, rules) {
   return rules.filter((r) => {
-    if (r.only_achadinhos && !offer.is_achadinho) return false;
+    // Grupos "só achadinhos" recebem os achadinhos da API da Shopee, não as ofertas raspadas.
+    if (r.only_achadinhos) return false;
     if (r.stores?.length && !r.stores.includes(offer.store)) return false;
     return true;
   });
@@ -216,11 +226,56 @@ async function logPost(userId, offer, fields) {
   });
 }
 
+// Um achadinho da API da Shopee (link já com o afiliado do usuário) para os grupos "só achadinhos".
+async function postAchadinho(settings, achRules) {
+  const db = getSupabase();
+  const userId = settings.user_id;
+  const { data: sentRows } = await db.from("auto_post_log").select("external_id").eq("user_id", userId).eq("status", "sent")
+    .not("external_id", "is", null).gt("created_at", new Date(Date.now() - ACHADINHO_REPOST_MS).toISOString()).limit(2000);
+  const { pickAchadinhoForAutoPost } = require("./shopeeAchadinhos");
+  let offer;
+  try {
+    offer = await runWithUser({ id: userId }, () => pickAchadinhoForAutoPost(userId, new Set((sentRows || []).map((r) => r.external_id))));
+  } catch (err) {
+    return { error: err.code === "SHOPEE_CREDS_MISSING" ? "Configure a API da Shopee para postar achadinhos." : String(err.message || err) };
+  }
+  if (!offer) return { skipped: "sem_achadinhos" };
+  const { shopeeCouponLink } = require("./affiliateStores");
+  const { createCampaign } = require("./whatsapp");
+  const couponUrl = await runWithUser({ id: userId }, () => shopeeCouponLink(userId)).catch(() => "");
+  const row = { title: offer.title, store: "shopee", price: offer.price, old_price: offer.oldPrice, image_url: offer.imageUrl };
+  const message = renderTemplate(settings.template, offerVariables(row, offer.affiliateUrl, couponUrl));
+  const logRow = { title: offer.title, store: "shopee" };
+  try {
+    const campaign = await runWithUser({ id: userId }, () => createCampaign({
+      title: `Automático: ${String(offer.title).slice(0, 90)}`,
+      message,
+      link: offer.affiliateUrl,
+      mediaType: offer.imageUrl ? "image" : "text",
+      mediaUrl: offer.imageUrl || undefined,
+      groupIds: achRules.map((r) => r.group_id),
+      product: { itemId: offer.id, nome: offer.title, preco: offer.price, precoOriginal: offer.oldPrice, imagem: offer.imageUrl, loja: "shopee" },
+    }));
+    await logPost(userId, logRow, { status: "sent", external_id: offer.id, link: offer.affiliateUrl, groups_count: achRules.length, campaign_id: campaign.campaignId });
+    return { sent: true, title: offer.title, groups: achRules.length };
+  } catch (err) {
+    await logPost(userId, logRow, { status: "error", external_id: offer.id, reason: String(err.message || err).slice(0, 300) });
+    return { error: err.message };
+  }
+}
+
 async function runUser(settings) {
   const db = getSupabase();
   const userId = settings.user_id;
-  const { data: rules } = await db.from("auto_post_groups").select("*").eq("user_id", userId).eq("active", true);
-  if (!rules?.length) return { skipped: "sem_grupos" };
+  const { data: allRules } = await db.from("auto_post_groups").select("*").eq("user_id", userId).eq("active", true);
+  if (!allRules?.length) return { skipped: "sem_grupos" };
+  const achRules = allRules.filter((r) => r.only_achadinhos);
+  const rules = allRules.filter((r) => !r.only_achadinhos);
+  const achResult = achRules.length ? await postAchadinho(settings, achRules) : null;
+  if (!rules.length) {
+    await db.from("auto_post_settings").update({ last_run_at: new Date().toISOString(), last_error: achResult?.error || "" }).eq("user_id", userId);
+    return achResult;
+  }
 
   const since = settings.cursor_at || new Date(Date.now() - FIRST_LOOKBACK_MS).toISOString();
   const { data: offers, error } = await db.from("catalog_offers")
@@ -275,9 +330,9 @@ async function runUser(settings) {
   await db.from("auto_post_settings").update({
     cursor_at: cursor,
     last_run_at: new Date().toISOString(),
-    last_error: result.error || "",
+    last_error: result.error || achResult?.error || "",
   }).eq("user_id", userId);
-  return result;
+  return achResult?.sent && !result.sent ? achResult : result;
 }
 
 let running = false;

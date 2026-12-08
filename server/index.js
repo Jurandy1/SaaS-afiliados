@@ -98,6 +98,7 @@ const {
   saveExtensionProduct,
 } = require("./extension");
 const { listCatalogOffers, catalogAffiliateLink, listCatalogSources, saveCatalogSource } = require("./catalog");
+const { listShopeeAchadinhos } = require("./shopeeAchadinhos");
 const { getAutoPost, saveAutoPost, previewAutoPost, startAutoPostWorker } = require("./autoPost");
 const { listStores, saveStore, clearStore } = require("./affiliateStores");
 const {
@@ -641,14 +642,17 @@ async function requestHandler(req, res) {
         if (pathname === "/api/catalog/offers" && req.method === "GET") {
           try {
             await requireApprovedUser();
+            const catalogParams = {
+              search: url.searchParams.get("search"),
+              page: url.searchParams.get("page"),
+              limit: url.searchParams.get("limit"),
+              category: url.searchParams.get("category"),
+            };
+            // Achadinhos vêm da API da Shopee do usuário; o Radar é o catálogo raspado de todas as lojas.
+            const achadinhos = url.searchParams.get("achadinhos") === "1";
             sendJson(res, 200, {
               success: true,
-              ...(await listCatalogOffers({
-                search: url.searchParams.get("search"),
-                page: url.searchParams.get("page"),
-                limit: url.searchParams.get("limit"),
-                achadinhos: url.searchParams.get("achadinhos"),
-              })),
+              ...(achadinhos ? await listShopeeAchadinhos(catalogParams) : await listCatalogOffers(catalogParams)),
             });
           } catch (err) {
             sendJson(res, 400, { success: false, error: err.message || String(err), code: err.code || "CATALOG_ERROR" });

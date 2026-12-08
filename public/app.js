@@ -912,6 +912,10 @@
     },
     stores: { list: [], loading: false, search: "", editing: null },
     catalog: {
+      category: "",
+      categories: [],
+      couponUrl: "",
+      needsShopee: false,
       mode: "divulgador",
       offers: [],
       total: 0,
@@ -5729,13 +5733,41 @@
     return rows.filter(Boolean).join("\n");
   }
 
+  function catalogApiMeta(offer) {
+    const parts = [];
+    if (offer.sales) parts.push(`${Number(offer.sales).toLocaleString("pt-BR")} vendidos`);
+    if (offer.rating) parts.push(`nota ${Number(offer.rating).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}`);
+    if (offer.commissionPct) parts.push(`comissão ${Number(offer.commissionPct).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`);
+    return parts.join(" · ");
+  }
+
+  function renderCatalogCategories() {
+    const bar = $("#catalog-categories");
+    if (!bar) return;
+    const show = state.catalog.mode === "achadinhos" && state.catalog.categories.length && !state.catalog.needsShopee;
+    bar.classList.toggle("hidden", !show);
+    if (!show) return;
+    bar.innerHTML = state.catalog.categories.map((c) => `<button type="button" class="catalog-category${c.id === state.catalog.category ? " is-active" : ""}" data-catalog-category="${escapeHtml(c.id)}">${escapeHtml(c.label)}</button>`).join("");
+    bar.querySelectorAll("[data-catalog-category]").forEach((button) => button.addEventListener("click", () => {
+      state.catalog.category = button.dataset.catalogCategory;
+      state.catalog.page = 1;
+      renderCatalogCategories();
+      loadCatalogView("achadinhos", { force: true });
+    }));
+  }
+
   function renderCatalog() {
     const root = $("#catalog-grid");
     const pager = $("#catalog-pagination");
     if (!root) return;
     if (!state.catalog.offers.length) {
       const ach = state.catalog.mode === "achadinhos";
-      root.innerHTML = `<div class="catalog-empty"><strong>${ach ? "Nenhum achadinho salvo" : "Nenhuma oferta capturada"}</strong><span>${ach ? "Chegam dos grupos de achadinhos do raspador ou das ofertas da Shopee que você marcar na extensão." : "Chegam dos grupos do raspador ou do que você salvar pela extensão."}</span></div>`;
+      if (ach && state.catalog.needsShopee) {
+        root.innerHTML = `<div class="catalog-empty"><strong>Configure a API da Shopee</strong><span>Os achadinhos vêm direto da Shopee com o seu App ID e Secret de afiliado. Depois de configurar, eles aparecem aqui com o seu link.</span><button type="button" class="catalog-refresh" data-catalog-config>Configurar Shopee</button></div>`;
+        root.querySelector("[data-catalog-config]")?.addEventListener("click", () => setView("config"));
+      } else {
+        root.innerHTML = `<div class="catalog-empty"><strong>${ach ? "Nenhum achadinho encontrado" : "Nenhuma oferta capturada"}</strong><span>${ach ? "Tente outra categoria ou outra busca." : "Chegam dos grupos do raspador ou do que você salvar pela extensão."}</span></div>`;
+      }
       pager?.classList.add("hidden");
       return;
     }
@@ -5747,10 +5779,10 @@
         <div class="offer-card-media">
           <img src="${escapeHtml(offer.imageUrl || "/assets/SHOPLUTICS.png")}" alt="" loading="lazy" decoding="async" />
           <span class="offer-store">${escapeHtml(catalogStoreLabel(offer.store))}</span>
-          ${offer.isAchadinho ? '<span class="offer-achadinho">Achadinho</span>' : ""}
+          ${offer.discountPct > 0 ? `<span class="offer-achadinho">-${Math.round(offer.discountPct)}%</span>` : ""}
         </div>
         <div class="offer-card-body">
-          <p class="offer-card-time">${escapeHtml(catalogWhen(offer.createdAt))}</p>
+          <p class="offer-card-time">${offer.source === "shopee_api" ? escapeHtml(catalogApiMeta(offer)) : escapeHtml(catalogWhen(offer.createdAt))}</p>
           <h3 class="offer-card-title" title="${escapeHtml(offer.title)}">${escapeHtml(offer.title)}</h3>
           ${offer.coupon ? `<span class="offer-coupon">Cupom ${escapeHtml(offer.coupon)}</span>` : ""}
           <div class="offer-prices">${old > price ? `<del>${fmtMoney(old)}</del>` : ""}<strong>${fmtMoney(price)}</strong></div>
@@ -5779,8 +5811,11 @@
     $("#catalog-title").textContent = ach ? "Achadinhos Shopee" : "Radar de Ofertas";
     $("#catalog-eyebrow").textContent = ach ? "ACHADINHOS DA SHOPEE" : "CATÁLOGO DE OFERTAS";
     $("#catalog-subtitle").textContent = ach
-      ? "Achadinhos da Shopee garimpados nos grupos e os que você marcar na extensão. O link sai com o seu afiliado."
-      : "Ofertas garimpadas nos grupos e as que você salvar pela extensão. Ao divulgar, o link sai com o seu afiliado.";
+      ? "Produtos baratos, bem avaliados e com desconto, direto da API da Shopee. O link já sai com o seu afiliado."
+      : "Ofertas de todas as lojas garimpadas nos grupos e as que você salvar pela extensão. Ao divulgar, o link sai com o seu afiliado.";
+    $("#catalog-search").placeholder = ach ? "Buscar produto na Shopee" : "Buscar por produto ou loja";
+    if (!ach) $("#catalog-categories")?.classList.add("hidden");
+    $("#catalog-sources-btn")?.classList.toggle("hidden", ach || !state.isAdmin);
     if (state.catalog.loading && !options.force) return;
     state.catalog.loading = true;
     const requestSeq = ++state.catalog.requestSeq;
@@ -5795,17 +5830,26 @@
         limit: String(state.catalog.limit),
         achadinhos: ach ? "1" : "0",
       });
+      if (ach && state.catalog.category) qs.set("category", state.catalog.category);
       const result = await api(`/api/catalog/offers?${qs}`);
       if (state.catalog.mode !== requestMode || requestSeq !== state.catalog.requestSeq) return;
       state.catalog.offers = result.offers || [];
       state.catalog.total = Number(result.total || 0);
       state.catalog.page = Number(result.page || 1);
       state.catalog.totalPages = Number(result.totalPages || 1);
+      if (ach) {
+        state.catalog.categories = result.categories || [];
+        state.catalog.couponUrl = result.couponUrl || "";
+        state.catalog.needsShopee = Boolean(result.needsShopee);
+        renderCatalogCategories();
+      }
       $(ach ? "#nav-count-achadinhos" : "#nav-count-divulgador").textContent = state.catalog.total ? state.catalog.total.toLocaleString("pt-BR") : "";
       $("#catalog-status").className = "catalog-status";
-      $("#catalog-status").textContent = state.catalog.total
-        ? `${state.catalog.total.toLocaleString("pt-BR")} ofertas encontradas`
-        : "Ainda sem ofertas. Elas chegam dos grupos do raspador e do que você salvar pela extensão.";
+      $("#catalog-status").textContent = ach
+        ? (state.catalog.needsShopee ? "" : `${state.catalog.total.toLocaleString("pt-BR")} achadinhos da Shopee`)
+        : state.catalog.total
+          ? `${state.catalog.total.toLocaleString("pt-BR")} ofertas encontradas`
+          : "Ainda sem ofertas. Elas chegam dos grupos do raspador e do que você salvar pela extensão.";
       renderCatalog();
     } catch (err) {
       $("#catalog-status").className = "catalog-status is-error";
@@ -5818,7 +5862,7 @@
     }
     if (!state.catalog.refreshTimer) {
       state.catalog.refreshTimer = setInterval(() => {
-        if (state.view === "catalogo") loadCatalogView(state.catalog.mode, { silent: true, force: true });
+        if (state.view === "catalogo" && state.catalog.mode !== "achadinhos") loadCatalogView(state.catalog.mode, { silent: true, force: true });
       }, 60000);
     }
   }
@@ -5836,7 +5880,10 @@
     const button = document.querySelector(`[data-catalog-send="${CSS.escape(String(id))}"]`);
     let link = "";
     let couponUrl = "";
-    {
+    if (offer.source === "shopee_api") {
+      link = offer.affiliateUrl || offer.productUrl;
+      couponUrl = state.catalog.couponUrl || "";
+    } else {
       if (button) button.disabled = true;
       try {
         const result = await api(`/api/catalog/offers/${encodeURIComponent(offer.id)}/link`, { method: "POST" });
@@ -6069,7 +6116,7 @@
 
   // ---------- Disparo automático ----------
   const autoPost = { data: null, groups: [], search: "", previewTimer: null };
-  const AP_STORES = [["", "Todas as ofertas"], ["ach", "Só achadinhos"], ["shopee", "Só Shopee"], ["mercadolivre", "Só Mercado Livre"], ["amazon", "Só Amazon"], ["aliexpress", "Só AliExpress"]];
+  const AP_STORES = [["", "Todas as ofertas"], ["ach", "Só achadinhos Shopee"], ["shopee", "Só Shopee"], ["mercadolivre", "Só Mercado Livre"], ["amazon", "Só Amazon"], ["aliexpress", "Só AliExpress"]];
   const AP_REASONS = {
     loja_nao_configurada: "loja não configurada em Lojas",
     integracao_desativada: "integração desativada em Lojas",
@@ -6244,14 +6291,13 @@
     }
     list.innerHTML = rows.map((g) => `<div class="catalog-source${g.active ? " is-on" : ""}">
         <div class="catalog-source-info"><strong>${escapeHtml(g.name)}</strong><small>${Number(g.participants || 0).toLocaleString("pt-BR")} participantes${g.active ? ` · ${g.offers.toLocaleString("pt-BR")} ofertas captadas` : ""}</small></div>
-        <label class="catalog-source-check"><input type="checkbox" data-source-ach="${escapeHtml(g.jid)}" ${g.isAchadinho ? "checked" : ""} ${g.active ? "" : "disabled"} /> Achadinhos</label>
         <label class="store-toggle catalog-source-toggle" title="Raspar ofertas deste grupo"><input type="checkbox" data-source-on="${escapeHtml(g.jid)}" ${g.active ? "checked" : ""} /><i aria-hidden="true"></i></label>
       </div>`).join("");
     const save = async (jid) => {
       const group = catalogSources.groups.find((g) => g.jid === jid);
       const status = $("#catalog-sources-status");
       try {
-        await api("/api/admin/catalog-sources", { method: "POST", body: JSON.stringify({ jid, active: group.active, isAchadinho: group.isAchadinho }) });
+        await api("/api/admin/catalog-sources", { method: "POST", body: JSON.stringify({ jid, active: group.active, isAchadinho: false }) });
         status.className = "form-status is-ok";
         status.textContent = group.active ? `Raspando "${group.name}".` : `"${group.name}" não alimenta mais o catálogo.`;
       } catch (err) {
@@ -6263,11 +6309,6 @@
     list.querySelectorAll("[data-source-on]").forEach((input) => input.addEventListener("change", () => {
       const group = catalogSources.groups.find((g) => g.jid === input.dataset.sourceOn);
       group.active = input.checked;
-      save(group.jid);
-    }));
-    list.querySelectorAll("[data-source-ach]").forEach((input) => input.addEventListener("change", () => {
-      const group = catalogSources.groups.find((g) => g.jid === input.dataset.sourceAch);
-      group.isAchadinho = input.checked;
       save(group.jid);
     }));
   }

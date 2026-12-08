@@ -370,6 +370,8 @@ create table if not exists auto_post_log (
 );
 create index if not exists idx_auto_post_log_user on auto_post_log (user_id, created_at desc);
 create index if not exists idx_auto_post_log_offer on auto_post_log (user_id, offer_id, created_at desc);
+-- Achadinhos da API da Shopee não têm linha no catálogo: guardam o id da Shopee aqui.
+alter table if exists auto_post_log add column if not exists external_id text;
 alter table auto_post_log enable row level security;
 
 

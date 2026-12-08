@@ -18,7 +18,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="/tailwind.css" />
-  <link rel="stylesheet" href="/gemini-app.css?v=catalog-plain-1" />
+  <link rel="stylesheet" href="/gemini-app.css?v=achadinhos-api-2" />
   <link rel="stylesheet" href="/fiscal.css?v=4" />
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen antialiased selection:bg-brand-500 selection:text-white font-sans transition-colors duration-200">
@@ -1182,6 +1182,7 @@
             <label class="catalog-size"><span>Exibir</span><select id="catalog-page-size"><option>12</option><option>24</option><option>36</option><option>48</option><option>60</option></select></label>
           </div>
 
+          <div id="catalog-categories" class="catalog-categories hidden"></div>
           <div id="catalog-status" class="catalog-status"></div>
           <div id="catalog-grid" class="catalog-grid"></div>
           <footer id="catalog-pagination" class="catalog-pagination hidden">
@@ -1193,7 +1194,7 @@
             <div class="wa-modal-box catalog-sources-box">
               <header><h3 id="catalog-sources-title">Grupos do raspador</h3><button type="button" class="wa-icon-btn" data-catalog-sources-close aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button></header>
               <div class="wa-modal-body">
-                <p class="store-modal-note">Marque os grupos de ofertas em que o seu WhatsApp está. Cada oferta postada neles entra no catálogo de todos os clientes, sem o link de quem postou: na hora de divulgar, o link sai com o afiliado de cada cliente. Marque "Achadinhos" nos grupos de achadinhos da Shopee.</p>
+                <p class="store-modal-note">Marque os grupos de ofertas em que o seu WhatsApp está. Cada oferta postada neles entra no catálogo de todos os clientes, sem o link de quem postou: na hora de divulgar, o link sai com o afiliado de cada cliente. Os Achadinhos Shopee não vêm daqui: saem direto da API da Shopee de cada cliente.</p>
                 <label class="catalog-search catalog-sources-search"><i class="fa-solid fa-magnifying-glass"></i><input id="catalog-sources-search" type="search" placeholder="Buscar grupo" autocomplete="off" /></label>
                 <div id="catalog-sources-status" class="form-status"></div>
                 <div id="catalog-sources-list" class="catalog-sources-list"></div>
@@ -2068,6 +2069,6 @@
   </div>
 
   <script src="/fiscal.js?v=5"></script>
-  <script src="/app.js?v=catalog-plain-1"></script>
+  <script src="/app.js?v=achadinhos-api-2"></script>
 </body>
 </html>

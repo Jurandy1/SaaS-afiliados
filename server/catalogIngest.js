@@ -254,7 +254,7 @@ async function ingestCatalogMessage(instance, payload, { downloadImage } = {}) {
     payment_option: parsed.paymentOption || "",
     product_url: product.url,
     source_text: text.slice(0, 4000),
-    is_achadinho: Boolean(source.is_achadinho && product.store === "shopee"),
+    is_achadinho: false,
     source_id: source.id,
     source_label: `WhatsApp: ${source.name || "grupo"}`,
     message_id: String(info.ID || ""),
