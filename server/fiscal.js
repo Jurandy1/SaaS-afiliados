@@ -463,6 +463,8 @@ function publicProfile(row) {
     tradeName: row.trade_name || "",
     cnpj: row.cnpj || "",
     municipalRegistration: row.municipal_registration || "",
+    // false quando a Sefin recusou a IM (E0120: o CNC do município não tem dados complementares).
+    imInDps: row.im_in_dps !== false,
     municipalityCode: row.municipality_code || "",
     taxRegime,
     simpleOption: simpleOptionFor(taxRegime),
@@ -618,6 +620,8 @@ async function saveProfile(input, userId = requireUserId()) {
   row.accountant_confirmed_at = clean.accountantConfirmed
     ? (!changed && previous?.accountant_confirmed_at ? previous.accountant_confirmed_at : new Date().toISOString())
     : null;
+  // Mudou CNPJ, município ou IM: volta a mandar a IM até a Sefin dizer o contrário.
+  if (previous && ["cnpj", "municipality_code", "municipal_registration"].some((key) => previous[key] !== row[key])) row.im_in_dps = true;
   if (previous && ["cnpj", "municipality_code", "service_code"].some((key) => previous[key] !== row[key])) {
     row.municipal_params = null;
     row.municipal_params_checked_at = null;
@@ -772,7 +776,7 @@ function buildDpsXml(profile, draft, { environment = "2", series, number } = {})
   const issRetention = Number(recipient.issRetention || profile.issRetention || 1);
   const issRate = issTaxation === 1 && profile.issRate !== "" && profile.issRate != null ? `<pAliq>${Number(profile.issRate).toFixed(2)}</pAliq>` : "";
   const tribMun = `<tribMun><tribISSQN>${issTaxation}</tribISSQN>${resultCountry ? `<cPaisResult>${escapeXml(resultCountry)}</cPaisResult>` : ""}<tpRetISSQN>${issRetention}</tpRetISSQN>${issRate}</tribMun>`;
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<DPS xmlns="${NFSE_NS}" versao="1.01"><infDPS Id="${dpsId}"><tpAmb>${environment}</tpAmb><dhEmi>${saoPauloIso()}</dhEmi><verAplic>Shoplytics_1.0</verAplic><serie>${escapeXml(cleanSeries)}</serie><nDPS>${dpsNumber}</nDPS><dCompet>${serviceDate}</dCompet><tpEmit>1</tpEmit>${rtc ? "<finNFSe>0</finNFSe>" : ""}<cLocEmi>${onlyDigits(profile.municipalityCode)}</cLocEmi><prest><CNPJ>${cleanCnpj}</CNPJ>${profile.municipalRegistration ? `<IM>${escapeXml(profile.municipalRegistration)}</IM>` : ""}${regime}</prest>${recipientXml}${rtc ? "<indDest>0</indDest>" : ""}<serv><locPrest>${serviceLocation}</locPrest>${serviceCode}${commerce}</serv><valores><vServPrest><vServ>${amount}</vServ></vServPrest><trib>${tribMun}${federalTaxesXml(profile, cents)}${totalsXml(profile)}</trib></valores></infDPS></DPS>`;
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<DPS xmlns="${NFSE_NS}" versao="1.01"><infDPS Id="${dpsId}"><tpAmb>${environment}</tpAmb><dhEmi>${saoPauloIso()}</dhEmi><verAplic>Shoplytics_1.0</verAplic><serie>${escapeXml(cleanSeries)}</serie><nDPS>${dpsNumber}</nDPS><dCompet>${serviceDate}</dCompet><tpEmit>1</tpEmit>${rtc ? "<finNFSe>0</finNFSe>" : ""}<cLocEmi>${onlyDigits(profile.municipalityCode)}</cLocEmi><prest><CNPJ>${cleanCnpj}</CNPJ>${profile.municipalRegistration && profile.imInDps !== false ? `<IM>${escapeXml(profile.municipalRegistration)}</IM>` : ""}${regime}</prest>${recipientXml}${rtc ? "<indDest>0</indDest>" : ""}<serv><locPrest>${serviceLocation}</locPrest>${serviceCode}${commerce}</serv><valores><vServPrest><vServ>${amount}</vServ></vServPrest><trib>${tribMun}${federalTaxesXml(profile, cents)}${totalsXml(profile)}</trib></valores></infDPS></DPS>`;
   return { xml, dpsId, description, amount };
 }
 
@@ -1516,7 +1520,7 @@ async function precheckFailureMessage(head, dpsId, identity, environment) {
   return `A Receita recusou a consulta prévia da DPS (HTTP ${head.status})${reason ? ` – ${reason}` : ""}.`;
 }
 
-async function transmitDraft({ userId, profile, identity, draft, environment }) {
+async function transmitDraft({ userId, profile, identity, draft, environment, retried = false }) {
   if (draft.status !== "approved") throw fiscalError("A prévia precisa estar aprovada antes da emissão.", "DRAFT_NOT_APPROVED", 409);
   const isProduction = environment === "production";
   const inFlight = isProduction ? "submitting" : "homologating";
@@ -1573,6 +1577,15 @@ async function transmitDraft({ userId, profile, identity, draft, environment }) 
     }
     const { code, text: message } = apiMessage(receipt);
     const rejected = receipt.status >= 400 && receipt.status < 500;
+    // E0120: o CNC do município não tem dados complementares, então a IM não pode
+    // ir na DPS. Guarda isso no perfil e reenvia uma vez sem a IM (novo número).
+    if (rejected && code === "E0120" && !retried && built.xml.includes("<IM>")) {
+      await getSupabaseAdmin().from("fiscal_profiles").update({ im_in_dps: false }).eq("user_id", userId);
+      profile.imInDps = false; // as próximas notas do mesmo lote já saem sem a IM
+      await markDraft(userId, draft.id, [inFlight], { ...RELEASED_DPS, error_message: null, error_code: null, response_payload: receipt.json || { raw: receipt.raw } });
+      await logEvent(userId, draft.id, "im_removed_from_dps", { environment, dpsId: built.dpsId, code });
+      throw fiscalError("Reenviar sem a inscrição municipal.", "RETRY_WITHOUT_IM");
+    }
     await markDraft(userId, draft.id, [inFlight], {
       status: rejected ? "rejected" : "uncertain", error_message: `${code ? `${code}: ` : ""}${message}`.slice(0, 2000),
       error_code: code || `HTTP_${receipt.status}`, response_payload: receipt.json || { raw: receipt.raw },
@@ -1580,6 +1593,9 @@ async function transmitDraft({ userId, profile, identity, draft, environment }) 
     await logEvent(userId, draft.id, rejected ? "emission_rejected" : "emission_uncertain", { status: receipt.status, code, message: message.slice(0, 500) });
     throw fiscalError(rejected ? `Emissão rejeitada: ${code ? `${code} – ` : ""}${message}` : "A emissão ficou inconclusiva e não será reenviada automaticamente.", rejected ? "FISCAL_REJECTED" : "FISCAL_UNCERTAIN", rejected ? 422 : 503);
   } catch (err) {
+    if (err.code === "RETRY_WITHOUT_IM") {
+      return transmitDraft({ userId, profile, identity, draft: await getDraftInternal(draft.id, userId), environment, retried: true });
+    }
     if (["DPS_PRECHECK_INCONCLUSIVE", "DPS_PRECHECK_FAILED", "FISCAL_REJECTED", "FISCAL_UNCERTAIN"].includes(err.code)) throw err;
     await markDraft(userId, draft.id, [inFlight], { status: "uncertain", error_message: String(err.message || err).slice(0, 2000), error_code: err.code || "TRANSPORT_ERROR" });
     await logEvent(userId, draft.id, "emission_uncertain", { error: String(err.message || err).slice(0, 500) });

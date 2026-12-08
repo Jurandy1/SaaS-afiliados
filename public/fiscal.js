@@ -42,6 +42,7 @@
     emission_precheck_inconclusive: ["fa-triangle-exclamation", "amber", "Conferência prévia inconclusiva"],
     emission_precheck_exists: ["fa-triangle-exclamation", "amber", "Número de DPS já existente"],
     emission_precheck_failed: ["fa-circle-xmark", "red", "Receita recusou a consulta prévia"],
+    im_removed_from_dps: ["fa-id-card", "slate", "Inscrição municipal retirada da nota (exigência do cadastro nacional) e nota reenviada"],
     reconciled_not_sent: ["fa-rotate", "slate", "Nota conciliada: não chegou a ser enviada"],
     reconciled_authorized: ["fa-rotate", "green", "Nota conciliada como autorizada"],
     reconciled_not_found: ["fa-rotate", "slate", "Nota conciliada: DPS não gerada"],
@@ -781,6 +782,7 @@
     const data = state.base || {};
     if (!state.profileFilled && data.profile !== undefined) { fillProfile(data.profile || {}); state.profileFilled = true; }
     const issues = data.profileIssues || [];
+    $("#fx-im-hint")?.classList.toggle("hidden", !(data.profile?.municipalRegistration && data.profile?.imInDps === false));
     const chip = $("#fiscal-profile-chip");
     if (chip) {
       chip.textContent = issues.length ? `${issues.length} pendência${issues.length > 1 ? "s" : ""}` : "Cadastro válido";

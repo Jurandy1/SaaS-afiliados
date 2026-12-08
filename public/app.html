@@ -1884,7 +1884,7 @@
                     <label class="fx-field c-6">Razão social *<input name="legalName" maxlength="180" /></label>
                     <label class="fx-field c-3">Nome fantasia<input name="tradeName" maxlength="180" /></label>
                     <label class="fx-field c-3">CNPJ *<span class="fx-input-action"><input name="cnpj" inputmode="numeric" maxlength="18" /><button type="button" class="fx-btn sm" id="fiscal-cnpj-lookup">Buscar</button></span><small class="fiscal-field-hint" id="fiscal-cnpj-status">Preenche os dados pelo CNPJ na Receita.</small></label>
-                    <label class="fx-field c-2">Inscrição municipal<input name="municipalRegistration" maxlength="40" /></label>
+                    <label class="fx-field c-2">Inscrição municipal<input name="municipalRegistration" maxlength="40" /><small class="hidden" id="fx-im-hint">Não vai na nota: o cadastro nacional da NFS-e do seu município não tem dados complementares desta inscrição (exigência da Receita, erro E0120).</small></label>
                     <label class="fx-field c-2">Inscrição estadual<input name="stateRegistration" maxlength="30" placeholder="Isento" /></label>
                     <label class="fx-field c-4">Município *<select id="fiscal-city" disabled><option value="">Escolha a UF primeiro</option></select><input type="hidden" name="municipalityCode" /><small class="fiscal-field-hint" id="fiscal-city-code"></small></label>
                     <label class="fx-field c-2">UF *<select id="fiscal-uf"><option value="">UF</option></select></label>
@@ -2405,7 +2405,7 @@
     </div>
   </div>
 
-  <script src="/fiscal.js?v=13"></script>
+  <script src="/fiscal.js?v=14"></script>
   <script src="/app.js?v=menu-lateral-2"></script>
 </body>
 </html>

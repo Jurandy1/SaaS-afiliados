@@ -551,6 +551,8 @@ create table if not exists fiscal_certificates (
   updated_at timestamptz not null default now()
 );
 alter table fiscal_certificates enable row level security;
+-- false quando a Sefin recusou a inscrição municipal na DPS (E0120).
+alter table if exists fiscal_profiles add column if not exists im_in_dps boolean not null default true;
 
 notify pgrst, 'reload schema';
 
