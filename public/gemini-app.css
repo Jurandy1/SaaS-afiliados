@@ -6848,8 +6848,8 @@ html.dark .wa-link-btn--danger:hover{color:#fecaca}
 .offer-prices { display:flex; align-items:baseline; gap:8px; margin-top:auto; padding-top:14px; }
 .offer-prices del { color:#94a3b8; font-size:10px; }
 .offer-prices strong { color:#dc2626; font-size:19px; letter-spacing:-.03em; }
-.offer-actions { display:grid; grid-template-columns:42px 1fr; gap:8px; margin-top:13px; }
-.offer-actions button,.offer-actions a { min-height:40px; display:flex; align-items:center; justify-content:center; gap:7px; border-radius:11px; text-decoration:none; font-size:11px; font-weight:800; }
+.offer-actions { display:grid; grid-template-columns:minmax(0,.9fr) minmax(0,1.25fr); gap:10px; margin-top:13px; }
+.offer-actions button,.offer-actions a { min-width:0; min-height:42px; padding:0 10px; display:flex; align-items:center; justify-content:center; gap:7px; border-radius:11px; text-align:center; text-decoration:none; font-size:11px; font-weight:800; line-height:1.2; }
 .offer-open { border:1px solid #e2e8f0; color:#475569; background:#fff; }
 .offer-send { border:0; color:#fff; background:linear-gradient(120deg,#2563eb,#7c3aed); box-shadow:0 8px 20px rgba(79,70,229,.18); }
 .catalog-empty { grid-column:1/-1; padding:70px 25px; text-align:center; border:1px dashed #cbd5e1; border-radius:22px; color:#64748b; background:#fff; }
@@ -6862,7 +6862,7 @@ html.dark .wa-link-btn--danger:hover{color:#fecaca}
 .catalog-pagination strong { min-width:72px; text-align:center; color:#0f172a; font-size:11px; }
 @media(max-width:1180px){.catalog-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}
 @media(max-width:850px){.catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
-@media(max-width:560px){.catalog-hero{align-items:flex-start;flex-direction:column;padding:22px}.catalog-refresh{width:100%;justify-content:center}.catalog-toolbar{align-items:stretch;flex-direction:column}.catalog-size{justify-content:space-between}.catalog-grid{grid-template-columns:1fr}.catalog-pagination{align-items:stretch;flex-direction:column}.catalog-pagination>div{justify-content:space-between}}
+@media(max-width:560px){.catalog-hero{align-items:flex-start;flex-direction:column;padding:22px}.catalog-hero-actions{width:100%}.catalog-refresh{width:100%;justify-content:center}.catalog-toolbar{align-items:stretch;flex-direction:column}.catalog-size{justify-content:space-between}.catalog-grid{grid-template-columns:1fr}.offer-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.offer-actions button,.offer-actions a{min-height:46px;padding:0 8px;font-size:12px}.catalog-pagination{align-items:stretch;flex-direction:column}.catalog-pagination>div{justify-content:space-between;gap:8px}.catalog-pagination button{min-height:42px;flex:1;padding:0 8px}.catalog-pagination strong{min-width:auto}}
 
 /* ---------- Lojas de afiliado ---------- */
 .stores-nav-icon { display:grid; place-items:center; color:#fcd34d; background:rgba(251,191,36,.12); border:1px solid rgba(251,191,36,.2); }
@@ -7114,11 +7114,12 @@ html.dark .catalog-refresh { border-color:#334155; color:#e2e8f0; background:#0f
 html.dark .catalog-refresh:hover { background:#1e293b; }
 
 /* Achadinhos Shopee: categorias da API */
-.catalog-categories { display:flex; flex-wrap:wrap; gap:6px; }
-.catalog-category { min-height:30px; padding:0 12px; border:1px solid #e2e8f0; border-radius:999px; color:#475569; background:#fff; font-size:12px; font-weight:700; }
+.catalog-categories { display:flex; flex-wrap:wrap; gap:8px; }
+.catalog-category { min-height:34px; padding:0 13px; border:1px solid #e2e8f0; border-radius:999px; color:#475569; background:#fff; font-size:12px; font-weight:700; white-space:nowrap; }
 .catalog-category:hover { background:#f8fafc; }
 .catalog-category.is-active { border-color:#0f172a; color:#fff; background:#0f172a; }
 .catalog-empty .catalog-refresh { margin-top:12px; }
 html.dark .catalog-category { border-color:#334155; color:#cbd5e1; background:#0f172a; }
 html.dark .catalog-category.is-active { border-color:#e2e8f0; color:#0f172a; background:#e2e8f0; }
 .offer-open { white-space:nowrap; flex:0 0 auto; }
+@media(max-width:560px){.catalog-categories{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-inline:contain;scroll-snap-type:x proximity;padding:1px 1px 6px;scrollbar-width:thin}.catalog-category{flex:0 0 auto;min-height:38px;scroll-snap-align:start}}
