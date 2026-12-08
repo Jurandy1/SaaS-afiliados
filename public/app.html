@@ -18,7 +18,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="/tailwind.css" />
-  <link rel="stylesheet" href="/gemini-app.css?v=radar-afiliado-2" />
+  <link rel="stylesheet" href="/gemini-app.css?v=radar-afiliado-3" />
   <link rel="stylesheet" href="/fiscal.css?v=5" />
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen antialiased selection:bg-brand-500 selection:text-white font-sans transition-colors duration-200">
@@ -174,6 +174,8 @@
                 <button type="button" class="nav-sub-item" data-wa-jump="campanhas"><i class="fa-solid fa-bullhorn"></i><span>Campanhas</span></button>
                 <button type="button" class="nav-sub-item" data-wa-jump="automatico"><i class="fa-solid fa-robot"></i><span>Disparo automático</span><span class="nav-sub-badge" id="nav-count-automatico"></span></button>
                 <button type="button" class="nav-sub-item" data-wa-jump="grupos"><i class="fa-solid fa-users"></i><span>Grupos</span></button>
+                <button type="button" class="nav-sub-item" data-wa-jump="conversas"><i class="fa-regular fa-comment"></i><span>Conversas</span></button>
+                <button type="button" class="nav-sub-item" data-wa-jump="automacoes"><i class="fa-solid fa-reply-all"></i><span>Automações por palavras-chave</span></button>
                 <button type="button" class="nav-sub-item" data-wa-jump="relatorios"><i class="fa-solid fa-chart-line"></i><span>Relatórios</span></button>
                 <button type="button" class="nav-sub-item" data-wa-jump="configuracoes"><i class="fa-solid fa-gear"></i><span>Configurações</span></button>
               </div>
@@ -681,6 +683,8 @@
                   <button type="button" class="wa-tab is-active" data-wa-tab="campanhas"><i class="fa-solid fa-bullhorn"></i> Campanhas</button>
                   <button type="button" class="wa-tab" data-wa-tab="automatico"><i class="fa-solid fa-robot"></i> Disparo automático</button>
                   <button type="button" class="wa-tab" data-wa-tab="grupos"><i class="fa-solid fa-users"></i> Grupos</button>
+                  <button type="button" class="wa-tab" data-wa-tab="conversas"><i class="fa-regular fa-comment"></i> Conversas</button>
+                  <button type="button" class="wa-tab" data-wa-tab="automacoes"><i class="fa-solid fa-reply-all"></i> Automações</button>
                   <button type="button" class="wa-tab" data-wa-tab="relatorios"><i class="fa-solid fa-chart-line"></i> Relatórios</button>
                   <button type="button" class="wa-tab" data-wa-tab="configuracoes"><i class="fa-solid fa-gear"></i> Configurações</button>
                 </nav>
@@ -2228,6 +2232,8 @@
           <button type="button" class="m-sheet__item m-sheet__item--wa-sub" data-m-wa-jump="campanhas"><i class="fa-solid fa-bullhorn"></i><span>Campanhas e disparos</span></button>
           <button type="button" class="m-sheet__item m-sheet__item--wa-sub" data-m-wa-jump="automatico"><i class="fa-solid fa-robot"></i><span>Disparo automático</span></button>
           <button type="button" class="m-sheet__item m-sheet__item--wa-sub" data-m-wa-jump="grupos"><i class="fa-solid fa-users"></i><span>Grupos</span></button>
+          <button type="button" class="m-sheet__item m-sheet__item--wa-sub" data-m-wa-jump="conversas"><i class="fa-regular fa-comment"></i><span>Conversas</span></button>
+          <button type="button" class="m-sheet__item m-sheet__item--wa-sub" data-m-wa-jump="automacoes"><i class="fa-solid fa-reply-all"></i><span>Automações por palavras-chave</span></button>
           <button type="button" class="m-sheet__item m-sheet__item--wa-sub" data-m-wa-jump="relatorios"><i class="fa-solid fa-chart-line"></i><span>Relatórios</span></button>
           <button type="button" class="m-sheet__item m-sheet__item--wa-sub" data-m-wa-jump="configuracoes"><i class="fa-solid fa-gear"></i><span>Conexão e configurações</span></button>
         </div>
@@ -2353,6 +2359,6 @@
   </div>
 
   <script src="/fiscal.js?v=8"></script>
-  <script src="/app.js?v=radar-afiliado-2"></script>
+  <script src="/app.js?v=radar-afiliado-3"></script>
 </body>
 </html>

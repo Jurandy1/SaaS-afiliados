@@ -6562,6 +6562,8 @@
     campanhas: "Campanhas",
     automatico: "Disparo automático",
     grupos: "Grupos",
+    conversas: "Conversas",
+    automacoes: "Automações por palavras-chave",
     relatorios: "Relatórios",
     configuracoes: "Configurações",
   };
@@ -6598,6 +6600,8 @@
     if (tab === "automatico") loadAutoPostView();
     if (tab === "campanhas") renderWhatsAppHistory();
     if (tab === "grupos") renderWhatsAppGroupManager();
+    if (tab === "conversas") loadWhatsAppConversations();
+    if (tab === "automacoes") loadWhatsAppAutomations();
     if (tab === "relatorios") renderWhatsAppReport();
     if (tab === "configuracoes") {
       renderWhatsAppSettings();
