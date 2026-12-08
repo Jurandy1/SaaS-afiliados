@@ -1490,6 +1490,19 @@ async function dpsRequest(method, dpsId, identity, environment, timeoutMs = 3000
   return officialRequest({ method, path: `/dps/${encodeURIComponent(dpsId)}`, identity, environment, timeoutMs });
 }
 
+// Desde 08/12/2026 (NT 009, Release 3) a produção restrita só aceita versao="1.02"
+// na raiz <DPS>; a produção segue em 1.01. O pacote XSD 1.02 ainda não saiu, então
+// a nota é validada no pacote de 24/11 e só o atributo da raiz muda no envio. A
+// assinatura cobre o <infDPS>, não a raiz, e continua válida.
+// FISCAL_RESTRICTED_DPS_VERSION / FISCAL_PRODUCTION_DPS_VERSION trocam os valores.
+function withTransmissionVersion(xml, environment) {
+  const version = environment === "restricted"
+    ? process.env.FISCAL_RESTRICTED_DPS_VERSION || "1.02"
+    : process.env.FISCAL_PRODUCTION_DPS_VERSION || "1.01";
+  if (!/^1\.\d{2}$/.test(version)) return xml;
+  return xml.replace(/(<DPS\s[^>]*\bversao=")1\.01(")/, `$1${version}$2`);
+}
+
 const RELEASED_DPS = { status: "approved", dps_series: null, dps_number: null, dps_id: null, signed_xml: null, environment: null, submitted_at: null };
 
 // O HEAD não traz corpo: repete como GET só para mostrar o motivo da Receita.
@@ -1514,9 +1527,10 @@ async function transmitDraft({ userId, profile, identity, draft, environment }) 
   const built = buildDpsXml(profile, draft, { environment: tpAmb, series, number });
   const signedXml = signDpsXml(built.xml, identity);
   await validateDpsXsd(signedXml, environment);
+  const sentXml = withTransmissionVersion(signedXml, environment);
   const locked = await markDraft(userId, draft.id, ["approved"], {
     status: inFlight, environment, dps_series: series, dps_number: number, dps_id: built.dpsId,
-    signed_xml: signedXml, submitted_at: new Date().toISOString(), error_message: null, error_code: null,
+    signed_xml: sentXml, submitted_at: new Date().toISOString(), error_message: null, error_code: null,
   });
   if (!locked) throw fiscalError("A nota já foi reservada por outro processo.", "DRAFT_CONFLICT", 409);
   await logEvent(userId, draft.id, "emission_started", { environment, dpsId: built.dpsId, number });
@@ -1536,7 +1550,7 @@ async function transmitDraft({ userId, profile, identity, draft, environment }) 
       await logEvent(userId, draft.id, "emission_precheck_failed", { status: exists.status, message: detail.slice(0, 500) });
       throw fiscalError(`${detail} Nada foi enviado; a nota continua aguardando emissão.`, "DPS_PRECHECK_FAILED", 502);
     }
-    const payload = { dpsXmlGZipB64: zlib.gzipSync(Buffer.from(signedXml)).toString("base64") };
+    const payload = { dpsXmlGZipB64: zlib.gzipSync(Buffer.from(sentXml)).toString("base64") };
     const receipt = await officialRequest({ method: "POST", path: "/nfse", identity, body: payload, environment });
     if ([200, 201].includes(receipt.status) && receipt.json?.nfseXmlGZipB64) {
       const authorizedXml = decodeGzipBase64(receipt.json.nfseXmlGZipB64);
