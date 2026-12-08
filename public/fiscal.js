@@ -40,6 +40,9 @@
     emission_authorized: ["fa-square-check", "green", "NFS-e autorizada"],
     emission_uncertain: ["fa-triangle-exclamation", "amber", "Transmissão sem confirmação"],
     emission_precheck_inconclusive: ["fa-triangle-exclamation", "amber", "Conferência prévia inconclusiva"],
+    emission_precheck_exists: ["fa-triangle-exclamation", "amber", "Número de DPS já existente"],
+    emission_precheck_failed: ["fa-circle-xmark", "red", "Receita recusou a consulta prévia"],
+    reconciled_not_sent: ["fa-rotate", "slate", "Nota conciliada: não chegou a ser enviada"],
     reconciled_authorized: ["fa-rotate", "green", "Nota conciliada como autorizada"],
     reconciled_not_found: ["fa-rotate", "slate", "Nota conciliada: DPS não gerada"],
     reconcile_inconclusive: ["fa-rotate", "amber", "Conciliação inconclusiva"],
@@ -465,7 +468,7 @@
         ok += result.results.filter((item) => ["authorized", "homologated"].includes(item.status)).length;
         const errors = result.results.filter((item) => item.status === "error");
         failed.push(...errors);
-        if (errors.some((e) => ["FISCAL_UNCERTAIN", "DPS_PRECHECK_INCONCLUSIVE", "DPS_NUMBER_CONFLICT"].includes(e.code))) break;
+        if (errors.some((e) => ["FISCAL_UNCERTAIN", "DPS_PRECHECK_INCONCLUSIVE", "DPS_PRECHECK_FAILED", "DPS_NUMBER_CONFLICT"].includes(e.code))) break;
       }
       state.emit.selected.clear(); state.emit.all = false; $("#fx-confirm-check").checked = false;
       setStatus(status, `${ok} nota${ok === 1 ? "" : "s"} transmitida${ok === 1 ? "" : "s"}${failed.length ? `, ${failed.length} com erro (${failed[0].error})` : ""}${skipped.length ? `. ${skipped.length} ficaram de fora: ${skipped[0].reason}` : "."}`, failed.length || (skipped.length && !ok) ? "error" : "ok");

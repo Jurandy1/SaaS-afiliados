@@ -1459,6 +1459,19 @@ async function markDraft(userId, id, fromStatuses, changes) {
   return data?.[0] || null;
 }
 
+const RELEASED_DPS = { status: "approved", dps_series: null, dps_number: null, dps_id: null, signed_xml: null, environment: null, submitted_at: null };
+
+// O HEAD não traz corpo: repete como GET só para mostrar o motivo da Receita.
+async function precheckFailureMessage(head, dpsId, identity, environment) {
+  let reason = "";
+  try {
+    const lookup = await officialRequest({ method: "GET", path: `/dps/${encodeURIComponent(dpsId)}`, identity, environment, timeoutMs: 15000 });
+    const { code, text } = apiMessage(lookup);
+    if (lookup.json || lookup.raw) reason = `${code ? `${code}: ` : ""}${text}`;
+  } catch (_) { /* fica só com o HTTP */ }
+  return `A Receita recusou a consulta prévia da DPS (HTTP ${head.status})${reason ? ` – ${reason}` : ""}.`;
+}
+
 async function transmitDraft({ userId, profile, identity, draft, environment }) {
   if (draft.status !== "approved") throw fiscalError("A prévia precisa estar aprovada antes da emissão.", "DRAFT_NOT_APPROVED", 409);
   const isProduction = environment === "production";
@@ -1478,10 +1491,19 @@ async function transmitDraft({ userId, profile, identity, draft, environment }) 
   await logEvent(userId, draft.id, "emission_started", { environment, dpsId: built.dpsId, number });
   try {
     const exists = await officialRequest({ method: "HEAD", path: `/dps/${encodeURIComponent(built.dpsId)}`, identity, environment });
+    if (exists.status === 200) {
+      // O número já existe na Sefin: bloqueia para conciliação.
+      await markDraft(userId, draft.id, [inFlight], { status: "uncertain", error_message: "Este número de DPS já existe na Receita. Faça a conciliação.", response_payload: { precheck: { status: exists.status } } });
+      await logEvent(userId, draft.id, "emission_precheck_exists", { status: exists.status });
+      throw fiscalError("Este número de DPS já existe na Receita. A nota foi bloqueada para conciliação.", "DPS_PRECHECK_INCONCLUSIVE", 409);
+    }
     if (exists.status !== 404) {
-      await markDraft(userId, draft.id, [inFlight], { status: "uncertain", error_message: `A consulta prévia não confirmou que a DPS está livre (HTTP ${exists.status}). Faça a conciliação.`, response_payload: { precheck: { status: exists.status } } });
-      await logEvent(userId, draft.id, "emission_precheck_inconclusive", { status: exists.status });
-      throw fiscalError("A existência da DPS ficou inconclusiva. A numeração foi bloqueada para conciliação.", "DPS_PRECHECK_INCONCLUSIVE", 409);
+      // A consulta falhou antes de qualquer envio: nada foi transmitido, então a
+      // prévia volta para aprovada (o número reservado vira lacuna).
+      const detail = await precheckFailureMessage(exists, built.dpsId, identity, environment);
+      await markDraft(userId, draft.id, [inFlight], { ...RELEASED_DPS, error_message: detail.slice(0, 2000), error_code: `PRECHECK_HTTP_${exists.status}` });
+      await logEvent(userId, draft.id, "emission_precheck_failed", { status: exists.status, message: detail.slice(0, 500) });
+      throw fiscalError(`${detail} Nada foi enviado; a nota continua aguardando emissão.`, "DPS_PRECHECK_FAILED", 502);
     }
     const payload = { dpsXmlGZipB64: zlib.gzipSync(Buffer.from(signedXml)).toString("base64") };
     const receipt = await officialRequest({ method: "POST", path: "/nfse", identity, body: payload, environment });
@@ -1513,7 +1535,7 @@ async function transmitDraft({ userId, profile, identity, draft, environment }) 
     await logEvent(userId, draft.id, rejected ? "emission_rejected" : "emission_uncertain", { status: receipt.status, code, message: message.slice(0, 500) });
     throw fiscalError(rejected ? `Emissão rejeitada: ${code ? `${code} – ` : ""}${message}` : "A emissão ficou inconclusiva e não será reenviada automaticamente.", rejected ? "FISCAL_REJECTED" : "FISCAL_UNCERTAIN", rejected ? 422 : 503);
   } catch (err) {
-    if (["DPS_PRECHECK_INCONCLUSIVE", "FISCAL_REJECTED", "FISCAL_UNCERTAIN"].includes(err.code)) throw err;
+    if (["DPS_PRECHECK_INCONCLUSIVE", "DPS_PRECHECK_FAILED", "FISCAL_REJECTED", "FISCAL_UNCERTAIN"].includes(err.code)) throw err;
     await markDraft(userId, draft.id, [inFlight], { status: "uncertain", error_message: String(err.message || err).slice(0, 2000), error_code: err.code || "TRANSPORT_ERROR" });
     await logEvent(userId, draft.id, "emission_uncertain", { error: String(err.message || err).slice(0, 500) });
     throw fiscalError("A transmissão ficou inconclusiva. Não tente emitir novamente; faça a conciliação desta DPS.", "FISCAL_UNCERTAIN", 503);
@@ -1552,7 +1574,7 @@ async function emitBatch(input, userId = requireUserId()) {
       results.push({ id: draft.id, status: done.status, accessKey: done.accessKey });
     } catch (err) {
       results.push({ id: draft.id, status: "error", code: err.code, error: err.message });
-      if (["FISCAL_UNCERTAIN", "DPS_PRECHECK_INCONCLUSIVE", "DPS_NUMBER_CONFLICT"].includes(err.code)) break;
+      if (["FISCAL_UNCERTAIN", "DPS_PRECHECK_INCONCLUSIVE", "DPS_PRECHECK_FAILED", "DPS_NUMBER_CONFLICT"].includes(err.code)) break;
     }
   }
   const remaining = await getSupabaseAdmin().from("fiscal_drafts").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", "approved");
@@ -1576,6 +1598,15 @@ async function reconcileDraft(id, certificateInput, userId = requireUserId()) {
   if (draft.status !== "uncertain" && Date.now() - new Date(draft.submitted_at || 0).getTime() < 2 * 60 * 1000) {
     throw fiscalError("A transmissão ainda pode estar em andamento. Aguarde dois minutos e tente de novo.", "RECONCILE_TOO_EARLY", 409);
   }
+  // Travada só pela consulta prévia (antes desta correção): nada foi enviado.
+  const precheck = draft.response_payload?.precheck;
+  if (draft.status === "uncertain" && precheck && precheck.status !== 200) {
+    const saved = await markDraft(userId, id, ["uncertain"], {
+      ...RELEASED_DPS, error_message: `Conciliação: a DPS ${draft.dps_id} não chegou a ser enviada (a consulta prévia falhou com HTTP ${precheck.status}); a nota voltou para aguardando emissão.`, error_code: null,
+    });
+    await logEvent(userId, id, "reconciled_not_sent", { dpsId: draft.dps_id, precheck: precheck.status });
+    return { outcome: "not_found", draft: saved ? publicDraft(saved) : publicDraft(await getDraftInternal(id, userId)) };
+  }
   const environment = resolveEnvironment(draft.environment || (draft.status === "homologating" ? "restricted" : "production"));
   const identity = readCertificate(await certificateInputFor(certificateInput, userId), profile.cnpj);
   const lookup = await officialRequest({ method: "GET", path: `/dps/${encodeURIComponent(draft.dps_id)}`, identity, environment });
@@ -1593,7 +1624,7 @@ async function reconcileDraft(id, certificateInput, userId = requireUserId()) {
     if (head.status === 404) {
       // A DPS não existe na Sefin: libera a prévia para nova emissão com outro número.
       const saved = await markDraft(userId, id, ["uncertain", "submitting", "homologating"], {
-        status: "approved", dps_series: null, dps_number: null, dps_id: null, signed_xml: null, environment: null,
+        ...RELEASED_DPS,
         error_message: `Conciliação: a DPS ${draft.dps_id} não foi gerada; a prévia voltou para aprovada.`, error_code: null,
       });
       await logEvent(userId, id, "reconciled_not_found", { environment, dpsId: draft.dps_id });
