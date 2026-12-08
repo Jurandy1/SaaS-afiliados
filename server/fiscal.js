@@ -1459,13 +1459,23 @@ async function markDraft(userId, id, fromStatuses, changes) {
   return data?.[0] || null;
 }
 
+// Consulta da DPS na Sefin. A API recusa o Id com o prefixo "DPS" (E2400:
+// "deve conter 42 números"), então consulta pelos 42 dígitos; se mesmo assim
+// vier 400, tenta o Id completo.
+async function dpsRequest(method, dpsId, identity, environment, timeoutMs = 30000) {
+  const digits = String(dpsId || "").replace(/^DPS/i, "");
+  const first = await officialRequest({ method, path: `/dps/${encodeURIComponent(digits)}`, identity, environment, timeoutMs });
+  if (first.status !== 400 || digits === dpsId) return first;
+  return officialRequest({ method, path: `/dps/${encodeURIComponent(dpsId)}`, identity, environment, timeoutMs });
+}
+
 const RELEASED_DPS = { status: "approved", dps_series: null, dps_number: null, dps_id: null, signed_xml: null, environment: null, submitted_at: null };
 
 // O HEAD não traz corpo: repete como GET só para mostrar o motivo da Receita.
 async function precheckFailureMessage(head, dpsId, identity, environment) {
   let reason = "";
   try {
-    const lookup = await officialRequest({ method: "GET", path: `/dps/${encodeURIComponent(dpsId)}`, identity, environment, timeoutMs: 15000 });
+    const lookup = await dpsRequest("GET", dpsId, identity, environment, 15000);
     const { code, text } = apiMessage(lookup);
     if (lookup.json || lookup.raw) reason = `${code ? `${code}: ` : ""}${text}`;
   } catch (_) { /* fica só com o HTTP */ }
@@ -1490,7 +1500,7 @@ async function transmitDraft({ userId, profile, identity, draft, environment }) 
   if (!locked) throw fiscalError("A nota já foi reservada por outro processo.", "DRAFT_CONFLICT", 409);
   await logEvent(userId, draft.id, "emission_started", { environment, dpsId: built.dpsId, number });
   try {
-    const exists = await officialRequest({ method: "HEAD", path: `/dps/${encodeURIComponent(built.dpsId)}`, identity, environment });
+    const exists = await dpsRequest("HEAD", built.dpsId, identity, environment);
     if (exists.status === 200) {
       // O número já existe na Sefin: bloqueia para conciliação.
       await markDraft(userId, draft.id, [inFlight], { status: "uncertain", error_message: "Este número de DPS já existe na Receita. Faça a conciliação.", response_payload: { precheck: { status: exists.status } } });
@@ -1609,7 +1619,7 @@ async function reconcileDraft(id, certificateInput, userId = requireUserId()) {
   }
   const environment = resolveEnvironment(draft.environment || (draft.status === "homologating" ? "restricted" : "production"));
   const identity = readCertificate(await certificateInputFor(certificateInput, userId), profile.cnpj);
-  const lookup = await officialRequest({ method: "GET", path: `/dps/${encodeURIComponent(draft.dps_id)}`, identity, environment });
+  const lookup = await dpsRequest("GET", draft.dps_id, identity, environment);
   if (lookup.status === 200 && lookup.json?.chaveAcesso) {
     const xml = await fetchNfseXml(String(lookup.json.chaveAcesso), identity, environment);
     const accessKey = validateAuthorizedXml(xml, profile, draft, lookup.json, { dpsId: draft.dps_id, environment });
@@ -1620,7 +1630,7 @@ async function reconcileDraft(id, certificateInput, userId = requireUserId()) {
     return { outcome: "authorized", draft: saved ? publicDraft(saved) : publicDraft(await getDraftInternal(id, userId)) };
   }
   if (lookup.status === 404) {
-    const head = await officialRequest({ method: "HEAD", path: `/dps/${encodeURIComponent(draft.dps_id)}`, identity, environment });
+    const head = await dpsRequest("HEAD", draft.dps_id, identity, environment);
     if (head.status === 404) {
       // A DPS não existe na Sefin: libera a prévia para nova emissão com outro número.
       const saved = await markDraft(userId, id, ["uncertain", "submitting", "homologating"], {
