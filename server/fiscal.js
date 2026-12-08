@@ -38,7 +38,8 @@ const TAX_REGIMES = {
 };
 const DRAFT_STATUSES = ["pending", "ready", "approved", "submitting", "homologating", "authorized", "homologated", "rejected", "uncertain", "cancelled"];
 const MUNICIPAL_CHECK_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
-const OFFICIAL_XSD_URL = "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/nfse-esquemas_xsd-v1-01-20260209.zip";
+const OFFICIAL_XSD_URL = "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/esquemas-xsd-v1.01-20260209.zip";
+const BUNDLED_XSD_FILE = "nfse-esquemas-xsd-v1.01-20260209.zip";
 let officialSchemasPromise = null;
 
 const FIELD_ALIASES = {
@@ -299,10 +300,13 @@ function splitShopeeAddress(data) {
   data.state ||= state;
   data.zip ||= zip;
   data.street ||= prefix[0] || "";
-  data.number ||= prefix[1] || "";
+  // Alguns vêm como "Rua X, 223 - Bairro, Cidade - UF, CEP" (número e bairro juntos).
+  const numberAndDistrict = String(prefix[1] || "").match(/^(.*?)\s+-\s+(.+)$/);
+  data.number ||= numberAndDistrict ? numberAndDistrict[1].trim() : prefix[1] || "";
   if (!data.district && prefix[2]) {
     data.district = prefix[2].replace(/^.*?\s*-\s*/, "").trim();
   }
+  if (!data.district && numberAndDistrict) data.district = numberAndDistrict[2].trim();
   data.municipalityCode ||= municipalityIbge(data.state, data.city)
     || (data.state === "SP" && normalize(data.city) === "mogi mirim" ? "3530805" : "");
 }
@@ -310,6 +314,11 @@ function splitShopeeAddress(data) {
 function isRealDate(value) {
   const date = new Date(`${value}T12:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function foreignAddressParts(data) {
+  return [data.postalCode || data.zip, data.stateProvince || data.state, data.city, data.street, data.number, data.district]
+    .map((value) => String(value || "").trim());
 }
 
 function validateRecipient(data, cents) {
@@ -326,13 +335,17 @@ function validateRecipient(data, cents) {
     data.document = String(data.document || "").trim();
     if (!/^[A-Z0-9.\-/]{1,40}$/i.test(data.document)) issues.push("Informe a identificação fiscal estrangeira.");
     if (!/^[A-Z]{2}$/.test(data.country) || data.country === "BR") issues.push("Informe o país estrangeiro no padrão ISO2.");
-    if (!data.postalCode && !data.zip) issues.push("Informe o código postal estrangeiro.");
-    if (!data.stateProvince && !data.state) issues.push("Informe o estado, província ou região.");
+    // O endereço do tomador estrangeiro é opcional no leiaute nacional; o relatório
+    // da Shopee traz só um texto livre (em chinês, por exemplo). Ou vai completo ou não vai.
+    const filled = foreignAddressParts(data).filter(Boolean).length;
+    if (filled && filled < 6) issues.push("Complete o endereço estrangeiro (código postal, província, cidade, logradouro, número e bairro) ou deixe todos em branco.");
   }
-  if (!data.street) issues.push("Informe o logradouro.");
-  if (!data.number) issues.push("Informe o número do endereço.");
-  if (!data.district) issues.push("Informe o bairro.");
-  if (!data.city) issues.push("Informe a cidade.");
+  if (data.country === "BR") {
+    if (!data.street) issues.push("Informe o logradouro.");
+    if (!data.number) issues.push("Informe o número do endereço.");
+    if (!data.district) issues.push("Informe o bairro.");
+    if (!data.city) issues.push("Informe a cidade.");
+  }
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(data.competence)) issues.push("Competência inválida.");
   else if (data.serviceDate && (!/^\d{4}-\d{2}-\d{2}$/.test(data.serviceDate) || data.serviceDate.slice(0, 7) !== data.competence || !isRealDate(data.serviceDate))) {
     issues.push("A data da prestação precisa ser uma data válida dentro do mês da competência.");
@@ -399,12 +412,20 @@ function prepareImport(payload) {
     const key = `${data.country}|${data.document || `line-${record.line}`}|${data.competence}`;
     if (!groups.has(key)) groups.set(key, { recipient: data, amountCents: 0, sourceLines: [], issues: [], warnings: [] });
     const group = groups.get(key);
+    // O mesmo CNPJ pode ter várias lojas na Shopee (e-mail e endereço diferentes):
+    // vira uma nota só, com os dados da loja de maior comissão.
+    if (group.sourceLines.length && cents > group.topCents) {
+      group.recipient = data;
+      group.issues = validation.issues;
+    } else if (!group.sourceLines.length) {
+      group.issues = validation.issues;
+    }
+    group.topCents = Math.max(group.topCents || 0, cents);
     group.amountCents += cents;
     group.sourceLines.push(record.line);
-    group.issues = [...new Set([...group.issues, ...validation.issues])];
     group.warnings = [...new Set([...group.warnings, ...validation.warnings])];
-    if (["name", "email", "street", "city"].some((field) => group.recipient[field] !== data[field])) {
-      group.issues = [...new Set([...group.issues, "Há dados diferentes para o mesmo documento nessa competência."])];
+    if (group.sourceLines.length === 2) {
+      group.warnings = [...new Set([...group.warnings, "Mesmo CPF/CNPJ em mais de uma loja: os valores foram somados numa nota, com os dados da loja de maior comissão."])];
     }
   }
   const drafts = [...groups.values()];
@@ -710,7 +731,9 @@ function buildDpsXml(profile, draft, { environment = "2", series, number } = {})
   const address = isForeign
     ? `<endExt><cPais>${escapeXml(recipient.country)}</cPais><cEndPost>${escapeXml(recipient.postalCode || recipient.zip)}</cEndPost><xCidade>${escapeXml(recipient.city)}</xCidade><xEstProvReg>${escapeXml(recipient.stateProvince || recipient.state)}</xEstProvReg></endExt>`
     : `<endNac><cMun>${onlyDigits(recipient.municipalityCode)}</cMun><CEP>${onlyDigits(recipient.zip)}</CEP></endNac>`;
-  const recipientXml = `<toma><${documentTag}>${escapeXml(recipientDocument)}</${documentTag}><xNome>${escapeXml(recipient.name)}</xNome><end>${address}<xLgr>${escapeXml(recipient.street)}</xLgr><nro>${escapeXml(recipient.number)}</nro>${recipient.complement ? `<xCpl>${escapeXml(recipient.complement)}</xCpl>` : ""}<xBairro>${escapeXml(recipient.district)}</xBairro></end>${recipient.email ? `<email>${escapeXml(recipient.email)}</email>` : ""}</toma>`;
+  const withAddress = !isForeign || foreignAddressParts(recipient).every(Boolean);
+  const addressXml = withAddress ? `<end>${address}<xLgr>${escapeXml(recipient.street)}</xLgr><nro>${escapeXml(recipient.number)}</nro>${recipient.complement ? `<xCpl>${escapeXml(recipient.complement)}</xCpl>` : ""}<xBairro>${escapeXml(recipient.district)}</xBairro></end>` : "";
+  const recipientXml = `<toma><${documentTag}>${escapeXml(recipientDocument)}</${documentTag}><xNome>${escapeXml(recipient.name)}</xNome>${addressXml}${recipient.email ? `<email>${escapeXml(recipient.email)}</email>` : ""}</toma>`;
   // O afiliado presta o serviço no Brasil; só muda se a prévia disser outro país.
   const serviceLocation = recipient.serviceCountry && recipient.serviceCountry !== "BR"
     ? `<cPaisPrestacao>${escapeXml(recipient.serviceCountry)}</cPaisPrestacao>`
@@ -1125,11 +1148,15 @@ function downloadHttps(url, redirects = 0) {
 
 async function officialSchemas() {
   if (!officialSchemasPromise) {
-    // FISCAL_XSD_PATH permite usar o pacote oficial já baixado (testes e
-    // servidores sem saída para gov.br).
+    // Usa o pacote oficial guardado no projeto (o gov.br já trocou o endereço do
+    // arquivo e a emissão parou). FISCAL_XSD_PATH / FISCAL_XSD_URL trocam a fonte.
+    const fs = require("fs");
+    const bundled = require("path").join(__dirname, "assets", BUNDLED_XSD_FILE);
     const load = process.env.FISCAL_XSD_PATH
-      ? Promise.resolve(require("fs").readFileSync(process.env.FISCAL_XSD_PATH))
-      : downloadHttps(process.env.FISCAL_XSD_URL || OFFICIAL_XSD_URL);
+      ? Promise.resolve(fs.readFileSync(process.env.FISCAL_XSD_PATH))
+      : !process.env.FISCAL_XSD_URL && fs.existsSync(bundled)
+        ? Promise.resolve(fs.readFileSync(bundled))
+        : downloadHttps(process.env.FISCAL_XSD_URL || OFFICIAL_XSD_URL);
     officialSchemasPromise = load.then((archive) => {
       const files = unzipSync(new Uint8Array(archive));
       const prefix = "Schemas/1.01/";
