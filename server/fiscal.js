@@ -1715,7 +1715,10 @@ async function danfsePdf(id, _certificateInput, userId = requireUserId()) {
   const draft = await getDraftInternal(id, userId);
   if (!draft.access_key || !["authorized", "homologated", "cancelled"].includes(draft.status)) throw fiscalError("Esta nota não possui chave de acesso.", "XML_NOT_AVAILABLE", 404);
   try { return await renderDanfsePdf(profile, draft); }
-  catch (err) { throw fiscalError(`Não foi possível gerar o DANFSe: ${err.message || err}`, "DANFSE_FAILED", 503); }
+  catch (err) {
+    console.error("[fiscal] DANFSe falhou:", String(err.message || err).slice(0, 800));
+    throw fiscalError(`Não foi possível gerar o DANFSe: ${String(err.message || err).slice(0, 300)}`, "DANFSE_FAILED", 503);
+  }
 }
 
 // ---------- E-mail da nota ao tomador (Amazon SES) ----------
@@ -1768,9 +1771,26 @@ function danfseHtml(profile, draft) {
   <section class="section"><h2>Autenticidade</h2><p>Consulte a autenticidade no Portal Nacional da NFS-e usando a chave abaixo.</p><div class="key">${htmlEscape(draft.access_key)}</div></section><footer class="foot">Documento gerado pelo Shoplytics a partir do XML autorizado da NFS-e. O XML assinado é o documento fiscal eletrônico oficial.</footer></main></body></html>`;
 }
 
+// No Railway o Chromium vem do Nix (nixpacks.toml); fora dele, o Chrome do Puppeteer.
+let chromiumPathCache;
+function chromiumPath() {
+  if (chromiumPathCache !== undefined) return chromiumPathCache;
+  chromiumPathCache = process.env.PUPPETEER_EXECUTABLE_PATH || null;
+  if (!chromiumPathCache && process.platform !== "win32") {
+    for (const name of ["chromium", "chromium-browser", "google-chrome-stable"]) {
+      try {
+        const found = require("child_process").execFileSync("which", [name], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+        if (found) { chromiumPathCache = found; break; }
+      } catch (_) { /* não instalado */ }
+    }
+  }
+  return chromiumPathCache;
+}
+
 async function renderDanfsePdf(profile, draft) {
   const puppeteer = require("puppeteer");
-  const browser = await puppeteer.launch({ headless: true, args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"] });
+  const executablePath = chromiumPath() || undefined;
+  const browser = await puppeteer.launch({ headless: true, executablePath, args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu"] });
   try {
     const page = await browser.newPage();
     await page.setContent(danfseHtml(profile, draft), { waitUntil: "domcontentloaded" });

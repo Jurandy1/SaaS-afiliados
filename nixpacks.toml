@@ -1,0 +1,5 @@
+# Chromium do sistema para o Puppeteer gerar o DANFSe (PDF da NFS-e).
+# O Chrome que o Puppeteer baixa no npm install não abre na imagem do
+# Nixpacks por falta de bibliotecas; o pacote do Nix já vem completo.
+[phases.setup]
+nixPkgs = ["...", "chromium"]
