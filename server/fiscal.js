@@ -1771,26 +1771,47 @@ function danfseHtml(profile, draft) {
   <section class="section"><h2>Autenticidade</h2><p>Consulte a autenticidade no Portal Nacional da NFS-e usando a chave abaixo.</p><div class="key">${htmlEscape(draft.access_key)}</div></section><footer class="foot">Documento gerado pelo Shoplytics a partir do XML autorizado da NFS-e. O XML assinado é o documento fiscal eletrônico oficial.</footer></main></body></html>`;
 }
 
-// No Railway o Chromium vem do Nix (nixpacks.toml); fora dele, o Chrome do Puppeteer.
-let chromiumPathCache;
-function chromiumPath() {
-  if (chromiumPathCache !== undefined) return chromiumPathCache;
-  chromiumPathCache = process.env.PUPPETEER_EXECUTABLE_PATH || null;
-  if (!chromiumPathCache && process.platform !== "win32") {
+// Navegadores candidatos para o PDF: o do sistema (Nix no Railway) e o Chrome que
+// o Puppeteer baixa. O "chromium" do apt no Ubuntu é só um atalho para o snap,
+// que não roda em container, então é descartado.
+let chromiumCandidatesCache;
+function chromiumCandidates() {
+  if (chromiumCandidatesCache) return chromiumCandidatesCache;
+  const fs = require("fs");
+  const found = [];
+  if (process.env.PUPPETEER_EXECUTABLE_PATH) found.push(process.env.PUPPETEER_EXECUTABLE_PATH);
+  if (process.platform !== "win32") {
     for (const name of ["chromium", "chromium-browser", "google-chrome-stable"]) {
       try {
-        const found = require("child_process").execFileSync("which", [name], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-        if (found) { chromiumPathCache = found; break; }
+        const path = require("child_process").execFileSync("which", [name], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+        if (!path) continue;
+        const real = fs.realpathSync(path);
+        const head = fs.readFileSync(real).subarray(0, 4096).toString("latin1");
+        if (/snap/i.test(real) || (head.startsWith("#!") && /snap/i.test(head))) continue;
+        if (!found.includes(real)) found.push(real);
       } catch (_) { /* não instalado */ }
     }
   }
-  return chromiumPathCache;
+  found.push(undefined); // Chrome baixado pelo Puppeteer
+  chromiumCandidatesCache = found;
+  return found;
+}
+
+async function launchPdfBrowser() {
+  const puppeteer = require("puppeteer");
+  const errors = [];
+  for (const executablePath of chromiumCandidates()) {
+    try {
+      return await puppeteer.launch({ headless: true, executablePath, args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu"] });
+    } catch (err) {
+      errors.push(`${executablePath || "chrome do puppeteer"}: ${String(err.message || err).split(/\r?\n/)[0].slice(0, 200)}`);
+    }
+  }
+  throw new Error(`nenhum navegador abriu (${errors.join(" | ")})`);
 }
 
 async function renderDanfsePdf(profile, draft) {
-  const puppeteer = require("puppeteer");
-  const executablePath = chromiumPath() || undefined;
-  const browser = await puppeteer.launch({ headless: true, executablePath, args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu"] });
+  const browser = await launchPdfBrowser();
   try {
     const page = await browser.newPage();
     await page.setContent(danfseHtml(profile, draft), { waitUntil: "domcontentloaded" });
