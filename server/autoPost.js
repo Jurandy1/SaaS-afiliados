@@ -280,17 +280,23 @@ async function runUser(settings) {
   const since = settings.cursor_at || new Date(Date.now() - FIRST_LOOKBACK_MS).toISOString();
   const { data: offers, error } = await db.from("catalog_offers")
     .select("*").eq("status", "active").gt("last_seen_at", since)
-    .order("last_seen_at", { ascending: true }).limit(MAX_TRIES_PER_TICK * 4);
+    .order("quality_score", { ascending: false })
+    .order("last_seen_at", { ascending: false }).limit(MAX_TRIES_PER_TICK * 4);
   if (error) throw new Error(error.message);
 
   const { buildAffiliateLink, shopeeCouponLink } = require("./affiliateStores");
   const { createCampaign } = require("./whatsapp");
-  let cursor = since;
+  const newestSeen = (offers || []).reduce((latest, offer) => {
+    const value = String(offer.last_seen_at || "");
+    return value > latest ? value : latest;
+  }, since);
+  // O lote é ordenado por qualidade: envia a melhor oferta nova e avança até
+  // o item mais recente avaliado, em vez de despejar todas as mensagens do grupo.
+  let cursor = newestSeen;
   let tries = 0;
   let result = { skipped: "sem_ofertas_novas" };
   for (const offer of offers || []) {
     if (tries >= MAX_TRIES_PER_TICK) break;
-    cursor = offer.last_seen_at;
     const targets = groupsForOffer(offer, rules);
     if (!targets.length) continue;
     const { data: recent } = await db.from("auto_post_log").select("id").eq("user_id", userId).eq("offer_id", offer.id)

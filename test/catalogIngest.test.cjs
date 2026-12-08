@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("assert");
-const { parseOfferText, normalizeExtractors } = require("../server/catalogIngest");
+const { parseOfferText, normalizeExtractors, offerQualityScore } = require("../server/catalogIngest");
 
 const automatic = parseOfferText([
   "🔥 Headset Gamer Bluetooth Pro",
@@ -43,5 +43,11 @@ assert.equal(limited.price, 99.9);
 assert.equal(limited.coupon, "");
 assert.equal(limited.freeShipping, false);
 assert.deepEqual(normalizeExtractors({ coupon: false }).coupon, false);
+
+const strong = offerQualityScore({ price: 100, oldPrice: 200, coupon: "OFERTA10", freeShipping: true, imageUrl: "https://img" });
+const weak = offerQualityScore({ price: 100, oldPrice: 0 });
+assert(strong > weak, "oferta com desconto, cupom e frete deve ter prioridade");
+assert.equal(strong, 72);
+assert.equal(weak, 2);
 
 console.log("Raspador: extração automática, tags manuais e campos configuráveis validados.");

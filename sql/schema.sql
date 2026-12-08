@@ -321,21 +321,40 @@ create table if not exists catalog_offers (
   source_label text not null default '',
   message_id text not null default '',
   status text not null default 'active',
+  quality_score numeric not null default 0,
   created_at timestamptz not null default now(),
   last_seen_at timestamptz not null default now()
 );
 create index if not exists idx_catalog_offers_feed on catalog_offers (status, is_achadinho, last_seen_at desc);
+alter table if exists catalog_offers add column if not exists quality_score numeric not null default 0;
+update catalog_offers
+   set quality_score = least(100, greatest(0,
+     case when old_price > price and price > 0 then ((old_price - price) / old_price) * 100 else 0 end
+     + case when coupon <> '' then 10 else 0 end
+     + case when free_shipping then 6 else 0 end
+     + case when image_url <> '' then 4 else 0 end
+     + case when price > 0 then 2 else 0 end
+   ))
+ where quality_score = 0;
+create index if not exists idx_catalog_offers_quality on catalog_offers (status, quality_score desc, last_seen_at desc);
 alter table catalog_offers enable row level security;
 
 -- Feed do Radar/Achadinhos: catálogo global + o que cada usuário salvou pela extensão.
 create or replace view catalog_feed with (security_invoker = true) as
   select id, null::uuid as owner_user_id, store, title as name, price, old_price as original_price, coupon,
          ''::text as info, ''::text as cta, image_url, product_url, ''::text as affiliate_url, ''::text as caption,
-         is_achadinho, 'whatsapp'::text as source, status, last_seen_at as created_at, last_seen_at as updated_at
+         is_achadinho, 'whatsapp'::text as source, status, last_seen_at as created_at, last_seen_at as updated_at,
+         quality_score
     from catalog_offers
   union all
   select id, user_id, store, name, price, original_price, coupon, info, cta, image_url, product_url, affiliate_url,
-         caption, is_achadinho, source, status, created_at, updated_at
+         caption, is_achadinho, source, status, created_at, updated_at,
+         least(100, greatest(0,
+           case when original_price > price and price > 0 then ((original_price - price) / original_price) * 100 else 0 end
+           + case when coupon <> '' then 10 else 0 end
+           + case when image_url <> '' then 4 else 0 end
+           + case when price > 0 then 2 else 0 end
+         ))::numeric as quality_score
     from extension_products;
 revoke all on catalog_feed from anon, authenticated;
 -- Disparo automático: o robô posta as ofertas novas do catálogo nos grupos de cada cliente.

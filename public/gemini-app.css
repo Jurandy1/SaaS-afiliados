@@ -4818,6 +4818,21 @@ html, body { max-width: 100%; overflow-x: hidden; }
     color: #64748b;
   }
   .m-sheet__item--danger i { color: #e11d48; }
+  .m-sheet__sec--whatsapp { color: #059669; }
+  html.dark .m-sheet__sec--whatsapp { color: #34d399; }
+  .m-wa-group {
+    margin: 0 2px 8px;
+    padding: 4px;
+    border: 1px solid rgba(16,185,129,.18);
+    border-radius: 14px;
+    background: rgba(16,185,129,.045);
+  }
+  html.dark .m-wa-group { border-color: rgba(52,211,153,.2); background: rgba(16,185,129,.07); }
+  .m-sheet__item--whatsapp { color: #047857; font-weight: 800; }
+  html.dark .m-sheet__item--whatsapp { color: #6ee7b7; }
+  .m-sheet__item--whatsapp > .fa-whatsapp { width: 22px; color: #10b981; font-size: 23px; text-align: center; }
+  .m-sheet__item--wa-sub { min-height: 42px; padding: 8px 12px 8px 18px; font-size: 14px; }
+  .m-sheet__item--wa-sub > i { width: 20px; color: #10b981; text-align: center; }
   .m-sheet__email {
     margin: 2px 0 0;
     font-size: 12px;
@@ -7087,6 +7102,9 @@ html.dark .ap-log-row { border-color:#1e293b; }
 .sidebar-afiliado .nav-sub-item.active i { color:#34d399; }
 .sidebar-afiliado .nav-sub-badge { margin-left:auto; padding:1px 6px; border-radius:99px; color:#064e3b; background:#34d399; font-size:9px; font-weight:800; }
 .sidebar-afiliado .nav-sub-badge:empty { display:none; }
+.sidebar-afiliado .nav-group-whatsapp { padding:8px; border:1px solid rgba(52,211,153,.12); border-radius:12px; background:rgba(16,185,129,.035); }
+.sidebar-afiliado .nav-group-whatsapp .nav-sec-title { color:#6ee7b7; }
+.sidebar-afiliado .nav-item--whatsapp:not(.active) { color:#d1fae5; }
 .ap-shell.wa-panel { padding-top:4px; }
 .ap-title { margin:0 0 4px; color:#0f172a; font-size:18px; font-weight:800; }
 html.dark .ap-title { color:#e2e8f0; }

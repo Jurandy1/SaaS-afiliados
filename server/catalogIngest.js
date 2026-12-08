@@ -19,6 +19,22 @@ const DEFAULT_EXTRACTORS = Object.freeze({
   freeShipping: true, paymentOption: true, image: true,
 });
 
+// Nota de 0 a 100 usada para priorizar ofertas realmente úteis no Radar.
+// Desconto é o sinal principal; cupom, frete e imagem aumentam a confiança.
+function offerQualityScore(offer = {}) {
+  const price = Number(offer.price || offer.price_value || 0);
+  const oldPrice = Number(offer.oldPrice || offer.old_price || 0);
+  const discount = price > 0 && oldPrice > price
+    ? Math.min(80, Math.max(0, ((oldPrice - price) / oldPrice) * 100))
+    : 0;
+  let score = discount;
+  if (String(offer.coupon || "").trim()) score += 10;
+  if (offer.freeShipping === true || offer.free_shipping === true) score += 6;
+  if (String(offer.imageUrl || offer.image_url || "").trim()) score += 4;
+  if (price > 0) score += 2;
+  return Math.round(Math.min(100, Math.max(0, score)) * 100) / 100;
+}
+
 function normalizeExtractors(value = {}) {
   return Object.fromEntries(Object.keys(DEFAULT_EXTRACTORS).map((key) => [key, value[key] !== false]));
 }
@@ -308,9 +324,10 @@ async function ingestCatalogMessage(instance, payload, { downloadImage } = {}) {
     last_seen_at: now,
   };
   if (offer.imageUrl) row.image_url = offer.imageUrl;
+  row.quality_score = offerQualityScore({ ...row, image_url: row.image_url || "" });
   const { error } = await getSupabase().from("catalog_offers").upsert(row, { onConflict: "dedupe_key" });
   if (error) throw new Error(error.message);
   return { saved: true, store: product.store, title: row.title };
 }
 
-module.exports = { ingestCatalogMessage, parseOfferText, canonicalProduct, clearSourceCache, normalizeExtractors, DEFAULT_EXTRACTORS };
+module.exports = { ingestCatalogMessage, parseOfferText, canonicalProduct, clearSourceCache, normalizeExtractors, offerQualityScore, DEFAULT_EXTRACTORS };

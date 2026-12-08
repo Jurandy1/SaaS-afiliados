@@ -2,6 +2,17 @@
 
 const { getSupabaseAdmin, requireUserId } = require("./auth");
 
+const affiliateLinkCache = new Map();
+const AFFILIATE_CACHE_OK_MS = 30 * 60 * 1000;
+const AFFILIATE_CACHE_ERROR_MS = 2 * 60 * 1000;
+
+function clearAffiliateLinkCache(userId = "") {
+  const prefix = userId ? `${userId}:` : "";
+  for (const key of affiliateLinkCache.keys()) {
+    if (!prefix || key.startsWith(prefix)) affiliateLinkCache.delete(key);
+  }
+}
+
 function clamp(value, min, max, fallback) {
   const number = Number(value);
   return Number.isFinite(number) ? Math.min(max, Math.max(min, Math.trunc(number))) : fallback;
@@ -16,12 +27,15 @@ function safeSearch(value) {
 }
 
 function publicOffer(row) {
+  const price = Number(row.price || 0);
+  const oldPrice = Number(row.original_price || 0);
   return {
     id: row.id,
     store: row.store || "",
     title: row.name || "",
-    price: Number(row.price || 0),
-    oldPrice: Number(row.original_price || 0),
+    price,
+    oldPrice,
+    discountPct: oldPrice > price && price > 0 ? Math.round((1 - price / oldPrice) * 100) : 0,
     coupon: row.coupon || "",
     info: row.info || "",
     cta: row.cta || "",
@@ -35,7 +49,53 @@ function publicOffer(row) {
     status: row.status || "active",
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    qualityScore: Number(row.quality_score || 0),
+    affiliateReady: Boolean(row.affiliate_url),
+    affiliateReason: "",
   };
+}
+
+async function resolveAffiliateForRow(row, userId) {
+  const key = `${userId}:${row.id}:${row.updated_at || ""}`;
+  const cached = affiliateLinkCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  const { buildAffiliateLink } = require("./affiliateStores");
+  let generated;
+  try {
+    generated = await buildAffiliateLink(row.product_url, { userId });
+  } catch (err) {
+    generated = { url: row.product_url || "", store: row.store || null, affiliated: false, reason: err.message || "erro" };
+  }
+  // Um link salvo pela extensão pertence ao próprio usuário e serve de fallback
+  // para lojas sem conversão automática. Para lojas suportadas, prevalece sempre
+  // o link recém-gerado com a configuração atual da conta.
+  const value = generated.affiliated
+    ? generated
+    : row.owner_user_id && row.affiliate_url
+      ? { url: row.affiliate_url, store: generated.store, affiliated: true, reason: "link_salvo_pelo_usuario" }
+      : generated;
+  affiliateLinkCache.set(key, {
+    value,
+    expiresAt: Date.now() + (value.affiliated ? AFFILIATE_CACHE_OK_MS : AFFILIATE_CACHE_ERROR_MS),
+  });
+  if (affiliateLinkCache.size > 5000) {
+    const now = Date.now();
+    for (const [cacheKey, item] of affiliateLinkCache) if (item.expiresAt <= now) affiliateLinkCache.delete(cacheKey);
+  }
+  return value;
+}
+
+async function mapWithConcurrency(items, limit, worker) {
+  const results = new Array(items.length);
+  let cursor = 0;
+  async function run() {
+    while (cursor < items.length) {
+      const index = cursor++;
+      results[index] = await worker(items[index], index);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
+  return results;
 }
 
 async function listCatalogOffers(params = {}) {
@@ -48,10 +108,11 @@ async function listCatalogOffers(params = {}) {
   // Catálogo global (raspador) + o que o próprio usuário salvou pela extensão.
   let query = getSupabaseAdmin()
     .from("catalog_feed")
-    .select("id,owner_user_id,store,name,price,original_price,coupon,info,cta,image_url,product_url,affiliate_url,caption,is_achadinho,source,status,created_at,updated_at", { count: "exact" })
+    .select("id,owner_user_id,store,name,price,original_price,coupon,info,cta,image_url,product_url,affiliate_url,caption,is_achadinho,source,status,created_at,updated_at,quality_score", { count: "exact" })
     .or(`owner_user_id.is.null,owner_user_id.eq.${userId}`)
     .eq("status", "active")
-    .order("created_at", { ascending: false })
+    .order("quality_score", { ascending: false })
+    .order("updated_at", { ascending: false })
     .range(from, from + limit - 1);
 
   if (search) query = query.or(`name.ilike.%${search}%,store.ilike.%${search}%`);
@@ -59,8 +120,17 @@ async function listCatalogOffers(params = {}) {
   const { data, error, count } = await query;
   if (error) throw new Error(error.message);
   const total = Number(count || 0);
+  const rows = data || [];
+  const offers = await mapWithConcurrency(rows, 4, async (row) => {
+    const offer = publicOffer(row);
+    const result = await resolveAffiliateForRow(row, userId);
+    offer.affiliateUrl = result.affiliated ? result.url : "";
+    offer.affiliateReady = Boolean(result.affiliated);
+    offer.affiliateReason = result.reason || "";
+    return offer;
+  });
   return {
-    offers: (data || []).map(publicOffer),
+    offers,
     total,
     page,
     limit,
@@ -83,9 +153,7 @@ async function catalogAffiliateLink(offerId) {
   if (error) throw new Error(error.message);
   if (!data) throw new Error("Oferta não encontrada");
   const { buildAffiliateLink, shopeeCouponLink } = require("./affiliateStores");
-  const result = data.affiliate_url
-    ? { url: data.affiliate_url, affiliated: true, store: "" }
-    : await buildAffiliateLink(data.product_url, { userId });
+  const result = await resolveAffiliateForRow(data, userId);
   const couponUrl = /shopee\.com\.br|shope\.ee/.test(data.product_url || "") ? await shopeeCouponLink(userId) : "";
   return { url: result.url, affiliated: Boolean(result.affiliated), store: result.store, reason: result.reason || "", couponUrl };
 }
@@ -181,4 +249,4 @@ function previewScraper(input = {}) {
   return { preview: parseOfferText(text, normalizeExtractors(input.extractors)) };
 }
 
-module.exports = { listCatalogOffers, catalogAffiliateLink, listCatalogSources, saveCatalogSource, getScraperSettings, saveScraperSettings, previewScraper };
+module.exports = { listCatalogOffers, catalogAffiliateLink, listCatalogSources, saveCatalogSource, getScraperSettings, saveScraperSettings, previewScraper, clearAffiliateLinkCache };

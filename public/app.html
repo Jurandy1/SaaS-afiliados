@@ -18,7 +18,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="/tailwind.css" />
-  <link rel="stylesheet" href="/gemini-app.css?v=achadinhos-responsive-1" />
+  <link rel="stylesheet" href="/gemini-app.css?v=radar-afiliado-2" />
   <link rel="stylesheet" href="/fiscal.css?v=5" />
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen antialiased selection:bg-brand-500 selection:text-white font-sans transition-colors duration-200">
@@ -138,12 +138,17 @@
 
         <nav class="flex-1 py-3 overflow-y-auto px-3 space-y-5" id="sidebar-nav">
           <div>
-            <div class="nav-sec-title">Operação</div>
+            <div class="nav-sec-title">Visão geral</div>
             <div class="space-y-1">
               <button type="button" class="nav-item active" data-view="dashboard">
                 <span class="nav-left"><img class="nav-logo is-square" src="/assets/dashboard.png" alt="" loading="lazy" decoding="async" /><span class="nav-label">Dashboard</span></span>
                 <span class="nav-badge" id="nav-subid-count"></span>
               </button>
+            </div>
+          </div>
+          <div>
+            <div class="nav-sec-title">Campanhas</div>
+            <div class="space-y-1">
               <button type="button" class="nav-item" data-view="campanhas-meta">
                 <span class="nav-left"><img class="nav-logo" src="/assets/meta.png" alt="Meta" /><span class="nav-label">Campanhas Meta</span></span>
                 <span class="nav-badge" id="nav-count-meta"></span>
@@ -156,20 +161,27 @@
                 <span class="nav-left"><img class="nav-logo is-square" src="/assets/shopee.png" alt="Shopee" /><span class="nav-label">Campanhas Orgânicas</span></span>
                 <span class="nav-badge" id="nav-count-org"></span>
               </button>
-              <button type="button" class="nav-item" data-view="whatsapp">
-                <span class="nav-left"><span class="nav-logo is-square wa-nav-icon"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i></span><span class="nav-label">WhatsApp</span></span>
+            </div>
+          </div>
+          <div class="nav-group-whatsapp">
+            <div class="nav-sec-title">WhatsApp</div>
+            <div class="space-y-1">
+              <button type="button" class="nav-item nav-item--whatsapp" data-view="whatsapp">
+                <span class="nav-left"><span class="nav-logo is-square wa-nav-icon"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i></span><span class="nav-label">Central WhatsApp</span></span>
                 <span class="nav-badge" id="nav-count-whatsapp"></span>
               </button>
               <div class="nav-sub" id="nav-sub-whatsapp">
                 <button type="button" class="nav-sub-item" data-wa-jump="campanhas"><i class="fa-solid fa-bullhorn"></i><span>Campanhas</span></button>
                 <button type="button" class="nav-sub-item" data-wa-jump="automatico"><i class="fa-solid fa-robot"></i><span>Disparo automático</span><span class="nav-sub-badge" id="nav-count-automatico"></span></button>
                 <button type="button" class="nav-sub-item" data-wa-jump="grupos"><i class="fa-solid fa-users"></i><span>Grupos</span></button>
-                <button type="button" class="nav-sub-item" data-wa-jump="modelos"><i class="fa-regular fa-clone"></i><span>Modelos</span></button>
-                <button type="button" class="nav-sub-item" data-wa-jump="conversas"><i class="fa-regular fa-comment"></i><span>Conversas</span></button>
-                <button type="button" class="nav-sub-item" data-wa-jump="automacoes"><i class="fa-solid fa-reply-all"></i><span>Automações</span></button>
                 <button type="button" class="nav-sub-item" data-wa-jump="relatorios"><i class="fa-solid fa-chart-line"></i><span>Relatórios</span></button>
                 <button type="button" class="nav-sub-item" data-wa-jump="configuracoes"><i class="fa-solid fa-gear"></i><span>Configurações</span></button>
               </div>
+            </div>
+          </div>
+          <div>
+            <div class="nav-sec-title">Ofertas e gestão</div>
+            <div class="space-y-1">
               <button type="button" class="nav-item" data-view="divulgador">
                 <span class="nav-left"><img class="nav-logo is-square" src="/assets/radar.png" alt="" /><span class="nav-label">Radar de Ofertas</span></span>
                 <span class="nav-badge" id="nav-count-divulgador"></span>
@@ -669,9 +681,6 @@
                   <button type="button" class="wa-tab is-active" data-wa-tab="campanhas"><i class="fa-solid fa-bullhorn"></i> Campanhas</button>
                   <button type="button" class="wa-tab" data-wa-tab="automatico"><i class="fa-solid fa-robot"></i> Disparo automático</button>
                   <button type="button" class="wa-tab" data-wa-tab="grupos"><i class="fa-solid fa-users"></i> Grupos</button>
-                  <button type="button" class="wa-tab" data-wa-tab="modelos"><i class="fa-regular fa-clone"></i> Modelos</button>
-                  <button type="button" class="wa-tab" data-wa-tab="conversas"><i class="fa-regular fa-comment"></i> Conversas</button>
-                  <button type="button" class="wa-tab" data-wa-tab="automacoes"><i class="fa-solid fa-robot"></i> Automações</button>
                   <button type="button" class="wa-tab" data-wa-tab="relatorios"><i class="fa-solid fa-chart-line"></i> Relatórios</button>
                   <button type="button" class="wa-tab" data-wa-tab="configuracoes"><i class="fa-solid fa-gear"></i> Configurações</button>
                 </nav>
@@ -872,19 +881,6 @@
                   </div>
                   <aside class="wa-group-detail" id="wa-group-detail"></aside>
                 </div>
-              </div>
-
-              <!-- Modelos de mensagem -->
-              <div class="wa-panel hidden" id="wa-panel-modelos">
-                <div class="wa-toolbar">
-                  <label class="wa-search">
-                    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-                    <input type="search" id="wa-tpl-search" placeholder="Buscar modelo…" autocomplete="off" />
-                  </label>
-                  <span class="wa-toolbar-spacer"></span>
-                  <button type="button" class="wa-btn wa-btn--primary" id="btn-wa-tpl-new"><i class="fa-solid fa-plus"></i> Novo modelo</button>
-                </div>
-                <div class="wa-tpl-grid" id="wa-tpl-list"></div>
               </div>
 
               <!-- Conversas (só individuais) -->
@@ -2147,9 +2143,9 @@
         <i class="fa-solid fa-bullhorn" aria-hidden="true"></i>
         <span>Campanhas</span>
       </button>
-      <button type="button" class="m-tab" data-m-tab="produtos">
-        <i class="fa-solid fa-box-archive" aria-hidden="true"></i>
-        <span>Backup</span>
+      <button type="button" class="m-tab" data-m-tab="whatsapp">
+        <i class="fa-brands fa-whatsapp" aria-hidden="true"></i>
+        <span>WhatsApp</span>
       </button>
       <button type="button" class="m-tab" data-m-tab="analise-ia">
         <i class="fa-solid fa-brain" aria-hidden="true"></i>
@@ -2202,11 +2198,13 @@
         </button>
       </div>
       <div class="m-sheet__body m-sheet__body--scroll">
-        <div class="m-sheet__sec">Operação</div>
+        <div class="m-sheet__sec">Visão geral</div>
         <button type="button" class="m-sheet__item" data-m-view="dashboard">
           <img class="is-square" src="/assets/dashboard.png" alt="" width="22" height="22" />
           <span>Dashboard</span>
         </button>
+
+        <div class="m-sheet__sec">Campanhas</div>
         <button type="button" class="m-sheet__item" data-m-view="campanhas-meta">
           <img src="/assets/meta.png" alt="" width="22" height="22" />
           <span>Campanhas Meta</span>
@@ -2218,6 +2216,30 @@
         <button type="button" class="m-sheet__item" data-m-view="campanhas-organicas">
           <img class="is-square" src="/assets/shopee.png" alt="" width="22" height="22" />
           <span>Campanhas Orgânicas</span>
+        </button>
+
+        <div class="m-sheet__sec m-sheet__sec--whatsapp">Central WhatsApp</div>
+        <div class="m-wa-group">
+          <button type="button" class="m-sheet__item m-sheet__item--whatsapp" data-m-view="whatsapp">
+            <i class="fa-brands fa-whatsapp" aria-hidden="true"></i>
+            <span>Visão geral</span>
+            <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+          </button>
+          <button type="button" class="m-sheet__item m-sheet__item--wa-sub" data-m-wa-jump="campanhas"><i class="fa-solid fa-bullhorn"></i><span>Campanhas e disparos</span></button>
+          <button type="button" class="m-sheet__item m-sheet__item--wa-sub" data-m-wa-jump="automatico"><i class="fa-solid fa-robot"></i><span>Disparo automático</span></button>
+          <button type="button" class="m-sheet__item m-sheet__item--wa-sub" data-m-wa-jump="grupos"><i class="fa-solid fa-users"></i><span>Grupos</span></button>
+          <button type="button" class="m-sheet__item m-sheet__item--wa-sub" data-m-wa-jump="relatorios"><i class="fa-solid fa-chart-line"></i><span>Relatórios</span></button>
+          <button type="button" class="m-sheet__item m-sheet__item--wa-sub" data-m-wa-jump="configuracoes"><i class="fa-solid fa-gear"></i><span>Conexão e configurações</span></button>
+        </div>
+
+        <div class="m-sheet__sec">Ofertas e gestão</div>
+        <button type="button" class="m-sheet__item" data-m-view="divulgador">
+          <img class="is-square" src="/assets/radar.png" alt="" width="22" height="22" />
+          <span>Radar de Ofertas</span>
+        </button>
+        <button type="button" class="m-sheet__item" data-m-view="achadinhos">
+          <img class="is-square" src="/assets/shopee.png" alt="" width="22" height="22" />
+          <span>Achadinhos Shopee</span>
         </button>
         <button type="button" class="m-sheet__item" data-m-view="produtos">
           <img class="is-square" src="/assets/produtos.png" alt="" width="22" height="22" />
@@ -2235,6 +2257,10 @@
         </button>
 
         <div class="m-sheet__sec">Sistema</div>
+        <button type="button" class="m-sheet__item" data-m-view="lojas">
+          <i class="fa-solid fa-store" aria-hidden="true"></i>
+          <span>Lojas</span>
+        </button>
         <button type="button" class="m-sheet__item" data-m-view="canais">
           <img class="is-square" src="/assets/tag.png" alt="" width="22" height="22" />
           <span>Canais e Status</span>
@@ -2327,6 +2353,6 @@
   </div>
 
   <script src="/fiscal.js?v=8"></script>
-  <script src="/app.js?v=achadinhos-api-2"></script>
+  <script src="/app.js?v=radar-afiliado-2"></script>
 </body>
 </html>

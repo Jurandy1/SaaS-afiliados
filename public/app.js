@@ -454,7 +454,7 @@
       const channelKeys = ["campanhas-meta", "campanhas-pinterest", "campanhas-organicas"];
       let tab = "dashboard";
       if (channelKeys.includes(navKey)) tab = "campanhas";
-      else if (navKey === "produtos") tab = "produtos";
+      else if (navKey === "whatsapp") tab = "whatsapp";
       else if (navKey === "analise-ia") tab = "analise-ia";
       else if (navKey === "dashboard") tab = "dashboard";
       else tab = "menu";
@@ -495,6 +495,14 @@
           const view = btn.dataset.mView;
           closeSheetsQuiet();
           if (view) setView(view);
+        });
+      });
+      document.querySelectorAll("[data-m-wa-jump]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const target = btn.dataset.mWaJump;
+          closeSheetsQuiet();
+          setView("whatsapp");
+          if (target) setWhatsAppTab(target);
         });
       });
       $("#m-btn-logout")?.addEventListener("click", () => {
@@ -5721,7 +5729,6 @@
   }
 
   function catalogMessage(offer, link = offer.affiliateUrl || offer.productUrl, couponUrl = "") {
-    if (offer.caption) return offer.caption;
     const rows = [`*${offer.title}*`];
     if (offer.oldPrice > offer.price) rows.push(`De: ~${fmtMoney(offer.oldPrice)}~`);
     rows.push(`Por: *${fmtMoney(offer.price)}*`);
@@ -6555,9 +6562,6 @@
     campanhas: "Campanhas",
     automatico: "Disparo automático",
     grupos: "Grupos",
-    modelos: "Modelos",
-    conversas: "Conversas",
-    automacoes: "Automações",
     relatorios: "Relatórios",
     configuracoes: "Configurações",
   };
@@ -6594,9 +6598,6 @@
     if (tab === "automatico") loadAutoPostView();
     if (tab === "campanhas") renderWhatsAppHistory();
     if (tab === "grupos") renderWhatsAppGroupManager();
-    if (tab === "modelos") loadWhatsAppTemplates();
-    if (tab === "conversas") loadWhatsAppConversations();
-    if (tab === "automacoes") loadWhatsAppAutomations();
     if (tab === "relatorios") renderWhatsAppReport();
     if (tab === "configuracoes") {
       renderWhatsAppSettings();
@@ -8190,7 +8191,7 @@
   function resetWhatsAppUi() {
     waOpenModal({
       title: "Apagar conexão e dados",
-      body: `<p class="wa-modal-text">Isto apaga <b>definitivamente</b> a conexão deste número (sessão, número e histórico guardados no serviço do WhatsApp) e tudo do menu WhatsApp: campanhas, grupos sincronizados, conversas, atividade, modelos e automações.</p>
+      body: `<p class="wa-modal-text">Isto apaga <b>definitivamente</b> a conexão deste número (sessão, número e histórico guardados no serviço do WhatsApp), além das campanhas, grupos sincronizados e atividade registrada.</p>
         <p class="wa-modal-text">Não dá para desfazer. Nada muda no seu celular.</p>
         <label class="wa-input"><span>Digite <b>APAGAR</b> para confirmar</span><input type="text" id="wa-reset-confirm" autocomplete="off"></label>`,
       okLabel: "Apagar tudo",

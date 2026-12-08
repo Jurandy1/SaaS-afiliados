@@ -297,6 +297,7 @@ async function saveStore(storeId, input = {}, userId = requireUserId()) {
     updated_at: new Date().toISOString(),
   }, { onConflict: "user_id,store" });
   if (error) throw new Error(error.message);
+  try { require("./catalog").clearAffiliateLinkCache(userId); } catch (_) { /* catálogo ainda não carregado */ }
   return { store: (await listStores(userId)).find((s) => s.id === def.id), shopeeReset: Boolean(shopeeResult?.reset) };
 }
 
@@ -305,6 +306,7 @@ async function clearStore(storeId, userId = requireUserId()) {
   // A API da Shopee alimenta o dashboard: não é apagada por aqui.
   const { error } = await getSupabase().from("affiliate_stores").delete().eq("user_id", userId).eq("store", def.id);
   if (error) throw new Error(error.message);
+  try { require("./catalog").clearAffiliateLinkCache(userId); } catch (_) { /* catálogo ainda não carregado */ }
   return { store: (await listStores(userId)).find((s) => s.id === def.id) };
 }
 
