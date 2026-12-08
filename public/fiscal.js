@@ -258,7 +258,7 @@
         const issues = [...(draft.issues || []), ...(draft.emissionIssues || []), ...(draft.errorMessage ? [draft.errorMessage] : [])];
         const foreign = recipient.country && recipient.country !== "BR";
         return `<tr>
-          <td><div class="fiscal-client"><strong>${escapeHtml(recipient.name || "Loja sem nome")}</strong><span>${foreign ? `${escapeHtml(recipient.country)} · NIF ` : ""}${escapeHtml(recipient.document || "Documento pendente")}</span>${draft.accessKey ? `<span class="fiscal-key">Chave ${escapeHtml(draft.accessKey)}</span>` : ""}${issues.length ? `<div class="fiscal-issue">${escapeHtml(issues[0])}${issues.length > 1 ? ` · +${issues.length - 1}` : ""}</div>` : ""}</div></td>
+          <td><div class="fiscal-client"><strong>${escapeHtml(recipient.name || "Loja sem nome")}</strong>${recipient.shopName && recipient.shopName !== recipient.name ? `<span>Loja ${escapeHtml(recipient.shopName)}</span>` : ""}<span>${foreign ? `${escapeHtml(recipient.country)} · NIF ` : ""}${escapeHtml(recipient.document || "Documento pendente")}</span>${draft.accessKey ? `<span class="fiscal-key">Chave ${escapeHtml(draft.accessKey)}</span>` : ""}${issues.length ? `<div class="fiscal-issue">${escapeHtml(issues[0])}${issues.length > 1 ? ` · +${issues.length - 1}` : ""}</div>` : ""}</div></td>
           <td>${escapeHtml(draft.competence || "—")}${recipient.serviceDate ? `<br><small>${escapeHtml(recipient.serviceDate)}</small>` : ""}</td>
           <td><strong>${money(draft.amountCents)}</strong></td>
           <td><span class="fiscal-state ${escapeHtml(draft.status)}">${escapeHtml(statusLabels[draft.status] || draft.status)}</span>${emailBadge(draft)}</td>

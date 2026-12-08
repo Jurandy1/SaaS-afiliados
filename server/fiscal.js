@@ -397,6 +397,7 @@ function prepareImport(payload) {
         : [normalized["identificacao fiscal estrangeira"]];
       data.document = candidates.find(Boolean) || "";
       data.name ||= normalized["razao social do vendedor"] || normalized["nome da loja"] || "";
+      data.shopName ||= normalized["nome da loja"] || "";
     }
     data.country = ["", "BRASIL", "BRAZIL", "BRA", "1058"].includes(String(data.country).toUpperCase()) ? "BR" : String(data.country).toUpperCase();
     data.state = String(data.state || "").toUpperCase();
@@ -409,23 +410,18 @@ function prepareImport(payload) {
     catch (err) { amountError = err.message; }
     const validation = validateRecipient(data, cents);
     if (amountError) validation.issues.push(amountError);
-    const key = `${data.country}|${data.document || `line-${record.line}`}|${data.competence}`;
+    // Uma nota por loja: cada linha do relatório da Shopee é a comissão de uma loja
+    // (o mesmo CNPJ pode ter várias). Sem ID da loja, agrupa por documento.
+    data.shopId = String(data.shopId || "").trim();
+    const key = `${data.country}|${data.document || `line-${record.line}`}|${data.shopId}|${data.competence}`;
     if (!groups.has(key)) groups.set(key, { recipient: data, amountCents: 0, sourceLines: [], issues: [], warnings: [] });
     const group = groups.get(key);
-    // O mesmo CNPJ pode ter várias lojas na Shopee (e-mail e endereço diferentes):
-    // vira uma nota só, com os dados da loja de maior comissão.
-    if (group.sourceLines.length && cents > group.topCents) {
-      group.recipient = data;
-      group.issues = validation.issues;
-    } else if (!group.sourceLines.length) {
-      group.issues = validation.issues;
-    }
-    group.topCents = Math.max(group.topCents || 0, cents);
     group.amountCents += cents;
     group.sourceLines.push(record.line);
+    group.issues = [...new Set([...group.issues, ...validation.issues])];
     group.warnings = [...new Set([...group.warnings, ...validation.warnings])];
     if (group.sourceLines.length === 2) {
-      group.warnings = [...new Set([...group.warnings, "Mesmo CPF/CNPJ em mais de uma loja: os valores foram somados numa nota, com os dados da loja de maior comissão."])];
+      group.warnings = [...new Set([...group.warnings, "A mesma loja aparece em mais de uma linha: os valores foram somados nesta nota."])];
     }
   }
   const drafts = [...groups.values()];
@@ -771,6 +767,7 @@ async function persistPreparedImport(preview, userId) {
     id: crypto.randomUUID(), user_id: userId, import_id: importId,
     recipient: draft.recipient, competence: draft.recipient.competence,
     recipient_document: String(draft.recipient.document || ""),
+    recipient_shop_id: String(draft.recipient.shopId || ""),
     amount_cents: draft.amountCents, status: draft.issues.length ? "pending" : "ready",
     issues: draft.issues, warnings: draft.warnings, source_lines: draft.sourceLines,
   }));
@@ -782,7 +779,7 @@ async function persistPreparedImport(preview, userId) {
   } catch (err) {
     await sb.from("fiscal_imports").delete().eq("user_id", userId).eq("id", importId);
     if (err.code === "23505") {
-      throw fiscalError("Já existe uma prévia para este cliente e competência. Concilie a nota existente antes de importar novamente.", "DUPLICATE_FISCAL_DRAFT", 409);
+      throw fiscalError("Já existe uma prévia para esta loja e competência. Concilie a nota existente antes de importar novamente.", "DUPLICATE_FISCAL_DRAFT", 409);
     }
     throw err;
   }
@@ -882,7 +879,7 @@ async function updateDraft(id, input, userId = requireUserId()) {
   const amountCents = input.amountCents == null ? Number(current.amount_cents) : Math.round(Number(input.amountCents));
   const validation = validateRecipient(recipient, amountCents);
   const row = {
-    recipient, recipient_document: String(recipient.document || ""), competence: recipient.competence, amount_cents: amountCents,
+    recipient, recipient_document: String(recipient.document || ""), recipient_shop_id: String(recipient.shopId || ""), competence: recipient.competence, amount_cents: amountCents,
     issues: validation.issues, warnings: validation.warnings,
     status: validation.issues.length ? "pending" : "ready", error_message: null,
     version: Number(current.version || 1) + 1, updated_at: new Date().toISOString(),

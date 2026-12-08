@@ -483,7 +483,10 @@ create table if not exists fiscal_drafts (
 );
 create index if not exists idx_fiscal_drafts_user_status on fiscal_drafts(user_id, status, created_at desc);
 alter table if exists fiscal_drafts add column if not exists recipient_document text not null default '';
-create unique index if not exists uq_fiscal_recipient_competence on fiscal_drafts(user_id, recipient_document, competence) where recipient_document <> '' and status <> 'cancelled';
+alter table if exists fiscal_drafts add column if not exists recipient_shop_id text not null default '';
+-- Uma nota por loja da Shopee: o mesmo CNPJ pode ter várias lojas, cada uma com a sua comissão.
+drop index if exists uq_fiscal_recipient_competence;
+create unique index if not exists uq_fiscal_recipient_shop_competence on fiscal_drafts(user_id, recipient_document, recipient_shop_id, competence) where recipient_document <> '' and status <> 'cancelled';
 
 alter table fiscal_profiles enable row level security;
 alter table fiscal_imports enable row level security;
