@@ -7075,3 +7075,19 @@ html.dark .ap-title { color:#e2e8f0; }
   #view-whatsapp .wa-tabbar { display: none; }
   #view-whatsapp .wa-main-card { padding-top: 1rem; }
 }
+
+/* Radar e Achadinhos: cabeçalho simples, no padrão das outras telas (sem capa nem ícones decorativos) */
+.catalog-hero { padding:0; color:inherit; border-radius:0; background:none; box-shadow:none; overflow:visible; align-items:flex-end; }
+.catalog-hero::after { display:none; }
+.catalog-eyebrow { margin-bottom:4px; color:#94a3b8; font-size:10px; font-weight:800; letter-spacing:.08em; }
+.catalog-hero h1 { color:#0f172a; font-size:24px; font-weight:800; letter-spacing:-.01em; line-height:1.2; }
+.catalog-hero p { margin-top:4px; color:#64748b; font-size:12px; }
+.catalog-refresh { min-height:36px; padding:0 14px; border:1px solid #e2e8f0; border-radius:10px; color:#0f172a; background:#fff; font-size:12px; font-weight:700; backdrop-filter:none; }
+.catalog-refresh:hover { background:#f8fafc; }
+.catalog-refresh:disabled { opacity:.6; }
+.catalog-empty { padding:48px 25px; border-radius:14px; }
+.offer-open { width:auto !important; padding:0 12px; font-size:12px; font-weight:700; }
+html.dark .catalog-hero h1 { color:#e2e8f0; }
+html.dark .catalog-hero p { color:#94a3b8; }
+html.dark .catalog-refresh { border-color:#334155; color:#e2e8f0; background:#0f172a; }
+html.dark .catalog-refresh:hover { background:#1e293b; }

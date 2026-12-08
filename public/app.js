@@ -5735,7 +5735,7 @@
     if (!root) return;
     if (!state.catalog.offers.length) {
       const ach = state.catalog.mode === "achadinhos";
-      root.innerHTML = `<div class="catalog-empty"><i class="fa-solid ${ach ? "fa-bag-shopping" : "fa-satellite-dish"}"></i><strong>${ach ? "Nenhum achadinho salvo" : "Nenhuma oferta capturada"}</strong><span>${ach ? "Chegam dos grupos de achadinhos do raspador ou das ofertas da Shopee que você marcar na extensão." : "Chegam dos grupos do raspador ou do que você salvar pela extensão."}</span></div>`;
+      root.innerHTML = `<div class="catalog-empty"><strong>${ach ? "Nenhum achadinho salvo" : "Nenhuma oferta capturada"}</strong><span>${ach ? "Chegam dos grupos de achadinhos do raspador ou das ofertas da Shopee que você marcar na extensão." : "Chegam dos grupos do raspador ou do que você salvar pela extensão."}</span></div>`;
       pager?.classList.add("hidden");
       return;
     }
@@ -5747,15 +5747,15 @@
         <div class="offer-card-media">
           <img src="${escapeHtml(offer.imageUrl || "/assets/SHOPLUTICS.png")}" alt="" loading="lazy" decoding="async" />
           <span class="offer-store">${escapeHtml(catalogStoreLabel(offer.store))}</span>
-          ${offer.isAchadinho ? '<span class="offer-achadinho"><i class="fa-solid fa-fire"></i> Achadinho</span>' : ""}
+          ${offer.isAchadinho ? '<span class="offer-achadinho">Achadinho</span>' : ""}
         </div>
         <div class="offer-card-body">
           <p class="offer-card-time">${escapeHtml(catalogWhen(offer.createdAt))}</p>
           <h3 class="offer-card-title" title="${escapeHtml(offer.title)}">${escapeHtml(offer.title)}</h3>
-          ${offer.coupon ? `<span class="offer-coupon"><i class="fa-solid fa-ticket"></i> ${escapeHtml(offer.coupon)}</span>` : ""}
+          ${offer.coupon ? `<span class="offer-coupon">Cupom ${escapeHtml(offer.coupon)}</span>` : ""}
           <div class="offer-prices">${old > price ? `<del>${fmtMoney(old)}</del>` : ""}<strong>${fmtMoney(price)}</strong></div>
           <div class="offer-actions">
-            <a class="offer-open" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" title="Abrir produto"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+            <a class="offer-open" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" title="Abrir produto na loja">Ver produto</a>
             <button type="button" class="offer-send" data-catalog-send="${escapeHtml(offer.id)}"><i class="fa-brands fa-whatsapp"></i> Divulgar agora</button>
           </div>
         </div>

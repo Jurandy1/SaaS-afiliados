@@ -18,7 +18,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="/tailwind.css" />
-  <link rel="stylesheet" href="/gemini-app.css?v=wa-sub-2" />
+  <link rel="stylesheet" href="/gemini-app.css?v=catalog-plain-1" />
   <link rel="stylesheet" href="/fiscal.css?v=4" />
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen antialiased selection:bg-brand-500 selection:text-white font-sans transition-colors duration-200">
@@ -171,7 +171,7 @@
                 <button type="button" class="nav-sub-item" data-wa-jump="configuracoes"><i class="fa-solid fa-gear"></i><span>Configurações</span></button>
               </div>
               <button type="button" class="nav-item" data-view="divulgador">
-                <span class="nav-left"><span class="nav-logo is-square catalog-nav-icon"><i class="fa-solid fa-satellite-dish" aria-hidden="true"></i></span><span class="nav-label">Radar de Ofertas</span></span>
+                <span class="nav-left"><img class="nav-logo is-square" src="/assets/radar.png" alt="" /><span class="nav-label">Radar de Ofertas</span></span>
                 <span class="nav-badge" id="nav-count-divulgador"></span>
               </button>
               <button type="button" class="nav-item" data-view="achadinhos">
@@ -1172,8 +1172,8 @@
               <p id="catalog-subtitle">Ofertas capturadas pela extensão, prontas para divulgar.</p>
             </div>
             <div class="catalog-hero-actions">
-              <button type="button" class="catalog-refresh hidden" id="catalog-sources-btn"><i class="fa-brands fa-whatsapp"></i> Grupos do raspador</button>
-              <button type="button" class="catalog-refresh" id="catalog-refresh"><i class="fa-solid fa-rotate"></i> Atualizar</button>
+              <button type="button" class="catalog-refresh hidden" id="catalog-sources-btn">Grupos do raspador</button>
+              <button type="button" class="catalog-refresh" id="catalog-refresh">Atualizar</button>
             </div>
           </header>
 
@@ -2068,6 +2068,6 @@
   </div>
 
   <script src="/fiscal.js?v=5"></script>
-  <script src="/app.js?v=wa-sub-1"></script>
+  <script src="/app.js?v=catalog-plain-1"></script>
 </body>
 </html>
