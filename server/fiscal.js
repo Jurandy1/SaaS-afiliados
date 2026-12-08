@@ -40,7 +40,15 @@ const DRAFT_STATUSES = ["pending", "ready", "approved", "submitting", "homologat
 const MUNICIPAL_CHECK_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const OFFICIAL_XSD_URL = "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/esquemas-xsd-v1.01-20260209.zip";
 const BUNDLED_XSD_FILE = "nfse-esquemas-xsd-v1.01-20260209.zip";
-let officialSchemasPromise = null;
+// A produção restrita já usa o pacote de 24/11/2026 (finNFSe e indDest
+// obrigatórios no infDPS). A produção segue no pacote atual até a Receita virar;
+// FISCAL_RTC_LAYOUT_PRODUCTION=1 passa a produção para o leiaute novo.
+const RESTRICTED_XSD_FILE = "nfse-esquemas-xsd-prodrest-v1.01-20261124.zip";
+const officialSchemasPromises = new Map();
+
+function rtcLayout(environment) {
+  return environment === "restricted" || process.env.FISCAL_RTC_LAYOUT_PRODUCTION === "1";
+}
 
 const FIELD_ALIASES = {
   name: ["razao social do vendedor", "razao social", "nome do vendedor", "nome da loja", "seller name", "shop name", "nome"],
@@ -714,6 +722,8 @@ function buildDpsXml(profile, draft, { environment = "2", series, number } = {})
   const productionIssues = validateProfile(profile || {}, { production: environment === "1" });
   if (productionIssues.length) throw fiscalError(productionIssues[0], "PROFILE_INCOMPLETE");
   const recipient = draft.recipient || {};
+  // Leiaute novo: a loja tomadora é também a destinatária (indDest 0) e a nota é regular (finNFSe 0).
+  const rtc = rtcLayout(environment === "1" ? "production" : "restricted");
   const cents = Number(draft.amount_cents);
   const validation = validateRecipient(recipient, cents);
   if (validation.issues.length) throw fiscalError(validation.issues[0], "DRAFT_HAS_ISSUES");
@@ -746,7 +756,10 @@ function buildDpsXml(profile, draft, { environment = "2", series, number } = {})
   const serviceLocation = recipient.serviceCountry && recipient.serviceCountry !== "BR"
     ? `<cPaisPrestacao>${escapeXml(recipient.serviceCountry)}</cPaisPrestacao>`
     : `<cLocPrestacao>${onlyDigits(profile.municipalityCode)}</cLocPrestacao>`;
-  const serviceCode = `<cServ><cTribNac>${onlyDigits(profile.serviceCode)}</cTribNac>${profile.municipalServiceCode ? `<cTribMun>${escapeXml(profile.municipalServiceCode)}</cTribMun>` : ""}<xDescServ>${escapeXml(description)}</xDescServ>${profile.nbsCode ? `<cNBS>${onlyDigits(profile.nbsCode)}</cNBS>` : ""}</cServ>`;
+  // No leiaute novo o cNBS vem antes da descrição; no atual, depois.
+  const nbsXml = profile.nbsCode ? `<cNBS>${onlyDigits(profile.nbsCode)}</cNBS>` : "";
+  const descXml = `<xDescServ>${escapeXml(description)}</xDescServ>`;
+  const serviceCode = `<cServ><cTribNac>${onlyDigits(profile.serviceCode)}</cTribNac>${profile.municipalServiceCode ? `<cTribMun>${escapeXml(profile.municipalServiceCode)}</cTribMun>` : ""}${rtc ? `${nbsXml}${descXml}` : `${descXml}${nbsXml}`}</cServ>`;
   let commerce = "";
   let issTaxation = Number(recipient.issTaxation || profile.issTaxation || 1);
   let resultCountry = "";
@@ -759,7 +772,7 @@ function buildDpsXml(profile, draft, { environment = "2", series, number } = {})
   const issRetention = Number(recipient.issRetention || profile.issRetention || 1);
   const issRate = issTaxation === 1 && profile.issRate !== "" && profile.issRate != null ? `<pAliq>${Number(profile.issRate).toFixed(2)}</pAliq>` : "";
   const tribMun = `<tribMun><tribISSQN>${issTaxation}</tribISSQN>${resultCountry ? `<cPaisResult>${escapeXml(resultCountry)}</cPaisResult>` : ""}<tpRetISSQN>${issRetention}</tpRetISSQN>${issRate}</tribMun>`;
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<DPS xmlns="${NFSE_NS}" versao="1.01"><infDPS Id="${dpsId}"><tpAmb>${environment}</tpAmb><dhEmi>${saoPauloIso()}</dhEmi><verAplic>Shoplytics_1.0</verAplic><serie>${escapeXml(cleanSeries)}</serie><nDPS>${dpsNumber}</nDPS><dCompet>${serviceDate}</dCompet><tpEmit>1</tpEmit><cLocEmi>${onlyDigits(profile.municipalityCode)}</cLocEmi><prest><CNPJ>${cleanCnpj}</CNPJ>${profile.municipalRegistration ? `<IM>${escapeXml(profile.municipalRegistration)}</IM>` : ""}${regime}</prest>${recipientXml}<serv><locPrest>${serviceLocation}</locPrest>${serviceCode}${commerce}</serv><valores><vServPrest><vServ>${amount}</vServ></vServPrest><trib>${tribMun}${federalTaxesXml(profile, cents)}${totalsXml(profile)}</trib></valores></infDPS></DPS>`;
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<DPS xmlns="${NFSE_NS}" versao="1.01"><infDPS Id="${dpsId}"><tpAmb>${environment}</tpAmb><dhEmi>${saoPauloIso()}</dhEmi><verAplic>Shoplytics_1.0</verAplic><serie>${escapeXml(cleanSeries)}</serie><nDPS>${dpsNumber}</nDPS><dCompet>${serviceDate}</dCompet><tpEmit>1</tpEmit>${rtc ? "<finNFSe>0</finNFSe>" : ""}<cLocEmi>${onlyDigits(profile.municipalityCode)}</cLocEmi><prest><CNPJ>${cleanCnpj}</CNPJ>${profile.municipalRegistration ? `<IM>${escapeXml(profile.municipalRegistration)}</IM>` : ""}${regime}</prest>${recipientXml}${rtc ? "<indDest>0</indDest>" : ""}<serv><locPrest>${serviceLocation}</locPrest>${serviceCode}${commerce}</serv><valores><vServPrest><vServ>${amount}</vServ></vServPrest><trib>${tribMun}${federalTaxesXml(profile, cents)}${totalsXml(profile)}</trib></valores></infDPS></DPS>`;
   return { xml, dpsId, description, amount };
 }
 
@@ -1177,22 +1190,26 @@ function downloadHttps(url, redirects = 0) {
   });
 }
 
-async function officialSchemas() {
-  if (!officialSchemasPromise) {
+async function officialSchemas(environment = "production") {
+  const layout = rtcLayout(environment) ? "rtc" : "current";
+  if (!officialSchemasPromises.has(layout)) {
     // Usa o pacote oficial guardado no projeto (o gov.br já trocou o endereço do
     // arquivo e a emissão parou). FISCAL_XSD_PATH / FISCAL_XSD_URL trocam a fonte.
     const fs = require("fs");
-    const bundled = require("path").join(__dirname, "assets", BUNDLED_XSD_FILE);
-    const load = process.env.FISCAL_XSD_PATH
+    const bundled = require("path").join(__dirname, "assets", layout === "rtc" ? RESTRICTED_XSD_FILE : BUNDLED_XSD_FILE);
+    const load = layout === "rtc"
+      ? Promise.resolve(fs.readFileSync(bundled))
+      : process.env.FISCAL_XSD_PATH
       ? Promise.resolve(fs.readFileSync(process.env.FISCAL_XSD_PATH))
       : !process.env.FISCAL_XSD_URL && fs.existsSync(bundled)
         ? Promise.resolve(fs.readFileSync(bundled))
         : downloadHttps(process.env.FISCAL_XSD_URL || OFFICIAL_XSD_URL);
-    officialSchemasPromise = load.then((archive) => {
+    officialSchemasPromises.set(layout, load.then((archive) => {
       const files = unzipSync(new Uint8Array(archive));
-      const prefix = "Schemas/1.01/";
+      // O pacote atual traz os arquivos em Schemas/1.01/; o da produção restrita, na raiz.
       const read = (name) => {
-        const entry = files[`${prefix}${name}`];
+        const key = Object.keys(files).find((path) => path === name || path.endsWith(`/${name}`));
+        const entry = key ? files[key] : null;
         if (!entry) throw fiscalError(`O pacote oficial não contém ${name}.`, "XSD_PACKAGE_INVALID", 503);
         let contents = strFromU8(entry);
         // libxml2 não aceita âncoras ^$ em xs:pattern; o padrão equivalente é mantido.
@@ -1205,15 +1222,15 @@ async function officialSchemas() {
         event: { main: read("pedRegEvento_v1.01.xsd"), dependencies: [read("tiposEventos_v1.01.xsd"), ...shared] },
       };
     }).catch((error) => {
-      officialSchemasPromise = null;
+      officialSchemasPromises.delete(layout);
       throw error;
-    });
+    }));
   }
-  return officialSchemasPromise;
+  return officialSchemasPromises.get(layout);
 }
 
-async function validateXsd(xml, kind = "dps") {
-  const schemas = (await officialSchemas())[kind];
+async function validateXsd(xml, kind = "dps", environment = "production") {
+  const schemas = (await officialSchemas(environment))[kind];
   const result = await validateXML({
     xml: [{ fileName: `${kind}.xml`, contents: xml }],
     schema: [schemas.main],
@@ -1227,8 +1244,8 @@ async function validateXsd(xml, kind = "dps") {
   return true;
 }
 
-function validateDpsXsd(xml) {
-  return validateXsd(xml, "dps");
+function validateDpsXsd(xml, environment = "production") {
+  return validateXsd(xml, "dps", environment);
 }
 
 function resolveEnvironment(value) {
@@ -1275,7 +1292,11 @@ function apiMessage(response) {
   const first = Array.isArray(list) ? list[0] : list;
   const code = first?.codigo || first?.Codigo || json.codigo || "";
   const text = first?.descricao || first?.Descricao || first?.mensagem || json.mensagem || json.message || "";
-  return { code: String(code || ""), text: String(text || `Resposta fiscal HTTP ${response?.status}`) };
+  // Erros de esquema (E1235) trazem o campo exato no "Complemento".
+  const extra = first?.complemento || first?.Complemento || first?.detalhe || first?.Detalhe || "";
+  const others = Array.isArray(list) ? list.slice(1, 3).map((item) => [item?.codigo || item?.Codigo, item?.descricao || item?.Descricao].filter(Boolean).join(" – ")).filter(Boolean) : [];
+  const full = [text, extra && extra !== text ? `Detalhe: ${extra}` : "", others.length ? `Outros: ${others.join("; ")}` : ""].filter(Boolean).join(" ");
+  return { code: String(code || ""), text: String(full || `Resposta fiscal HTTP ${response?.status}`) };
 }
 
 function decodeGzipBase64(value) {
@@ -1343,7 +1364,7 @@ async function previewXml(id, userId = requireUserId()) {
   const draft = await getDraftInternal(id, userId);
   const result = buildDpsXml(profile, draft, { environment: "2", series: profile.series, number: 1 });
   let xsd = { valid: null, error: null };
-  try { await validateDpsXsd(result.xml); xsd = { valid: true, error: null }; }
+  try { await validateDpsXsd(result.xml, "restricted"); xsd = { valid: true, error: null }; }
   catch (err) { xsd = { valid: err.code === "DPS_XSD_INVALID" ? false : null, error: err.message }; }
   return { xml: result.xml, dpsId: result.dpsId, environment: "previa-local", signed: false, transmitted: false, xsd };
 }
@@ -1492,7 +1513,7 @@ async function transmitDraft({ userId, profile, identity, draft, environment }) 
   const { number, series } = await reserveDpsNumber(userId, environment);
   const built = buildDpsXml(profile, draft, { environment: tpAmb, series, number });
   const signedXml = signDpsXml(built.xml, identity);
-  await validateDpsXsd(signedXml);
+  await validateDpsXsd(signedXml, environment);
   const locked = await markDraft(userId, draft.id, ["approved"], {
     status: inFlight, environment, dps_series: series, dps_number: number, dps_id: built.dpsId,
     signed_xml: signedXml, submitted_at: new Date().toISOString(), error_message: null, error_code: null,
@@ -1895,7 +1916,7 @@ async function cancelDraft(id, input, userId = requireUserId()) {
   const identity = await loadIdentity(input.certificate || {}, profile, environment, userId);
   const xml = buildCancelEventXml({ accessKey: draft.access_key, cnpj: profile.cnpj, environment, reasonCode, reasonText });
   const signed = signXml(xml, identity, { referenceTag: "infPedReg", rootTag: "pedRegEvento" });
-  await validateXsd(signed, "event");
+  await validateXsd(signed, "event", environment);
   await logEvent(userId, id, "cancel_requested", { environment, reasonCode });
   const response = await officialRequest({
     method: "POST", path: `/nfse/${encodeURIComponent(draft.access_key)}/eventos`, identity, environment,
