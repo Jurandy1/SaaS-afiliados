@@ -1172,7 +1172,7 @@
               <p id="catalog-subtitle">Ofertas capturadas pela extensão, prontas para divulgar.</p>
             </div>
             <div class="catalog-hero-actions">
-              <button type="button" class="catalog-refresh hidden" id="catalog-sources-btn">Grupos do raspador</button>
+              <button type="button" class="catalog-refresh hidden" id="catalog-sources-btn"><i class="fa-solid fa-wand-magic-sparkles"></i> Configurar raspador</button>
               <button type="button" class="catalog-refresh" id="catalog-refresh">Atualizar</button>
             </div>
           </header>
@@ -1192,9 +1192,27 @@
 
           <div class="wa-modal hidden" id="catalog-sources-modal" role="dialog" aria-modal="true" aria-labelledby="catalog-sources-title">
             <div class="wa-modal-box catalog-sources-box">
-              <header><h3 id="catalog-sources-title">Grupos do raspador</h3><button type="button" class="wa-icon-btn" data-catalog-sources-close aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button></header>
+              <header><h3 id="catalog-sources-title">Raspador de ofertas</h3><button type="button" class="wa-icon-btn" data-catalog-sources-close aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button></header>
               <div class="wa-modal-body">
                 <p class="store-modal-note">Marque os grupos de ofertas em que o seu WhatsApp está. Cada oferta postada neles entra no catálogo de todos os clientes, sem o link de quem postou: na hora de divulgar, o link sai com o afiliado de cada cliente. Os Achadinhos Shopee não vêm daqui: saem direto da API da Shopee de cada cliente.</p>
+                <section class="scraper-settings">
+                  <div class="scraper-settings-head"><div><strong>Campos para extrair</strong><small>Tags manuais como <code>[p] 99,90</code> têm prioridade.</small></div><label class="store-toggle" title="Ligar ou desligar o raspador"><input id="scraper-active" type="checkbox" checked /><i aria-hidden="true"></i></label></div>
+                  <div class="scraper-fields">
+                    <label><input type="checkbox" data-scraper-field="title" checked /> Título</label>
+                    <label><input type="checkbox" data-scraper-field="price" checked /> Preço</label>
+                    <label><input type="checkbox" data-scraper-field="oldPrice" checked /> Preço anterior</label>
+                    <label><input type="checkbox" data-scraper-field="coupon" checked /> Cupom</label>
+                    <label><input type="checkbox" data-scraper-field="freeShipping" checked /> Frete grátis</label>
+                    <label><input type="checkbox" data-scraper-field="paymentOption" checked /> Pagamento</label>
+                    <label><input type="checkbox" data-scraper-field="image" checked /> Imagem recebida</label>
+                  </div>
+                  <details class="scraper-test">
+                    <summary>Testar com uma mensagem</summary>
+                    <textarea id="scraper-sample" rows="7" placeholder="[t] Headset gamer&#10;De R$ 299,90 por R$ 199,90&#10;[c] GANHE10&#10;Frete grátis · 10x sem juros&#10;https://loja.com/produto"></textarea>
+                    <div class="scraper-test-actions"><button type="button" class="catalog-refresh" id="scraper-preview-btn">Extrair campos</button><button type="button" class="catalog-refresh is-primary" id="scraper-save-btn">Salvar configuração</button></div>
+                    <div id="scraper-preview" class="scraper-preview"></div>
+                  </details>
+                </section>
                 <label class="catalog-search catalog-sources-search"><i class="fa-solid fa-magnifying-glass"></i><input id="catalog-sources-search" type="search" placeholder="Buscar grupo" autocomplete="off" /></label>
                 <div id="catalog-sources-status" class="form-status"></div>
                 <div id="catalog-sources-list" class="catalog-sources-list"></div>

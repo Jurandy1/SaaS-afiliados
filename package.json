@@ -19,7 +19,8 @@
     "sync:auto": "node scripts/run-auto-sync.cjs",
     "push:ontem": "node scripts/push-ontem.cjs",
     "sync:gcp": "node gcp/sync-server.js",
-    "test:fiscal": "node test/fiscal.test.cjs"
+    "test:fiscal": "node test/fiscal.test.cjs",
+    "test:scraper": "node test/catalogIngest.test.cjs"
   },
   "dependencies": {
     "@aws-sdk/client-sesv2": "^3.1186.0",

@@ -11,7 +11,26 @@ const { detectStore, expandShortLink, ENABLED_STORES } = require("./affiliateSto
 const SOURCE_CACHE_MS = 60_000;
 const IMAGE_BUCKET = "catalog";
 let sourceCache = { at: 0, byKey: new Map() };
+let settingsCache = { at: 0, byUser: new Map() };
 let bucketReady = false;
+
+const DEFAULT_EXTRACTORS = Object.freeze({
+  title: true, price: true, oldPrice: true, coupon: true,
+  freeShipping: true, paymentOption: true, image: true,
+});
+
+function normalizeExtractors(value = {}) {
+  return Object.fromEntries(Object.keys(DEFAULT_EXTRACTORS).map((key) => [key, value[key] !== false]));
+}
+
+async function loadScraperSettings(userId) {
+  if (Date.now() - settingsCache.at < SOURCE_CACHE_MS && settingsCache.byUser.has(userId)) return settingsCache.byUser.get(userId);
+  const { data } = await getSupabase().from("catalog_scraper_settings").select("active,extractors").eq("user_id", userId).maybeSingle();
+  const settings = { active: data?.active !== false, extractors: normalizeExtractors(data?.extractors) };
+  settingsCache.byUser.set(userId, settings);
+  settingsCache.at = Date.now();
+  return settings;
+}
 
 async function loadSources() {
   if (Date.now() - sourceCache.at < SOURCE_CACHE_MS) return sourceCache.byKey;
@@ -25,6 +44,7 @@ async function loadSources() {
 
 function clearSourceCache() {
   sourceCache = { at: 0, byKey: new Map() };
+  settingsCache = { at: 0, byUser: new Map() };
 }
 
 function messageBody(message = {}) {
@@ -62,8 +82,14 @@ function stripDecor(line) {
 
 const NOT_TITLE = /^(de|por|apenas|cupom|cupons?|link|compre|comprar|acesse|frete|pre[cç]o|valor|r\$|🔗|👉|resgate|use o cupom|parcel|em at[eé]|à vista|a vista|pix|oferta|promo[cç][aã]o|corre|ofert[aã]o)/i;
 
-function parseOfferText(text) {
+function manualValue(raw, aliases) {
+  const tag = aliases.map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  return String(raw || "").match(new RegExp(`^\\s*\\[(?:${tag})\\]\\s*(.+)$`, "im"))?.[1]?.trim() || "";
+}
+
+function parseOfferText(text, extractors = DEFAULT_EXTRACTORS) {
   const raw = String(text || "");
+  const enabled = normalizeExtractors(extractors);
   const urls = [...raw.matchAll(URL_RE)].map((m) => cleanUrl(m[0]));
   const lines = raw.split(/\r?\n/).map((line) => ({ raw: line, clean: stripDecor(line.replace(URL_RE, "")) }));
 
@@ -85,9 +111,17 @@ function parseOfferText(text) {
   if (oldPrice && price && oldPrice < price) [price, oldPrice] = [oldPrice, price];
   if (oldPrice === price) oldPrice = 0;
 
-  const coupon = (raw.match(/cupo(?:m|ns?)\s*(?:de\s+desconto)?\s*[:\-–]?\s*\*?_?([A-Z0-9][A-Z0-9_-]{3,24})\b/i) || [])[1] || "";
-  const freeShipping = /frete\s+gr[aá]tis/i.test(raw);
-  const paymentOption = /\bpix\b/i.test(raw) ? "no PIX" : ((raw.match(/em\s+at[eé]\s+(\d{1,2})\s*x/i) || [])[1] ? `em ${raw.match(/em\s+at[eé]\s+(\d{1,2})\s*x/i)[1]}x` : "");
+  const manualPrice = parseMoney(manualValue(raw, ["p", "preco", "preço"]));
+  const manualOldPrice = parseMoney(manualValue(raw, ["d", "de", "preco_antigo", "preço_antigo"]));
+  if (manualPrice) price = manualPrice;
+  if (manualOldPrice) oldPrice = manualOldPrice;
+  let coupon = manualValue(raw, ["c", "cupom"])
+    || (raw.match(/cupo(?:m|ns?)\s*(?:de\s+desconto)?\s*[:\-–]?\s*\*?_?([A-Z0-9][A-Z0-9_-]{3,24})\b/i) || [])[1] || "";
+  const manualShipping = manualValue(raw, ["f", "frete"]);
+  const freeShipping = manualShipping ? /gr[aá]tis|free|sim|yes|1/i.test(manualShipping) : /frete\s+gr[aá]tis/i.test(raw);
+  const manualPayment = manualValue(raw, ["pg", "pagamento", "payment"]);
+  const installments = (raw.match(/(?:em\s+at[eé]\s+|\b)(\d{1,2})\s*x(?:\s+de\s+R\$\s*[\d.,]+)?(?:\s+sem\s+juros)?/i) || [])[1];
+  const paymentOption = manualPayment || (/\bpix\b/i.test(raw) ? "no PIX" : (installments ? `em ${installments}x${/sem\s+juros/i.test(raw) ? " sem juros" : ""}` : ""));
 
   // Título: a linha com mais letras entre as primeiras, que não seja preço, cupom ou chamada.
   // Frases de chamada em CAIXA ALTA ("TÁ RESOLVIDO!") perdem para o nome do produto.
@@ -101,7 +135,16 @@ function parseOfferText(text) {
     const score = isHook ? letters * 0.3 : letters;
     if (letters >= 6 && score > best) { best = score; title = clean; }
   }
-  return { urls, title: title.slice(0, 200), price, oldPrice, coupon: coupon.toUpperCase(), freeShipping, paymentOption };
+  title = manualValue(raw, ["t", "titulo", "título"]) || title;
+  return {
+    urls,
+    title: enabled.title ? title.slice(0, 200) : "",
+    price: enabled.price ? price : 0,
+    oldPrice: enabled.oldPrice ? oldPrice : 0,
+    coupon: enabled.coupon ? coupon.toUpperCase().slice(0, 40) : "",
+    freeShipping: enabled.freeShipping ? freeShipping : false,
+    paymentOption: enabled.paymentOption ? paymentOption.slice(0, 80) : "",
+  };
 }
 
 const SHOPEE_SHORT = new Set(["shope.ee", "s.shopee.com.br"]);
@@ -204,9 +247,12 @@ async function ingestCatalogMessage(instance, payload, { downloadImage } = {}) {
   const source = sources.get(`${instance.id}|${chat}`);
   if (!source) return { skipped: "not_source" };
 
+  const scraper = await loadScraperSettings(instance.user_id);
+  if (!scraper.active) return { skipped: "scraper_disabled" };
+
   const message = payload.event.Message || {};
   const text = messageBody(message);
-  const parsed = parseOfferText(text);
+  const parsed = parseOfferText(text, scraper.extractors);
   if (!parsed.urls.length) return { skipped: "no_link" };
 
   let product = null;
@@ -233,7 +279,7 @@ async function ingestCatalogMessage(instance, payload, { downloadImage } = {}) {
   }
   const dedupeKey = `${product.store}:${product.url}`;
   const key = crypto.createHash("sha1").update(dedupeKey).digest("hex");
-  if (!offer.imageUrl && message.imageMessage && downloadImage) {
+  if (scraper.extractors.image && !offer.imageUrl && message.imageMessage && downloadImage) {
     try {
       offer.imageUrl = await storeImage(await downloadImage(message.imageMessage), key);
     } catch (err) {
@@ -267,4 +313,4 @@ async function ingestCatalogMessage(instance, payload, { downloadImage } = {}) {
   return { saved: true, store: product.store, title: row.title };
 }
 
-module.exports = { ingestCatalogMessage, parseOfferText, canonicalProduct, clearSourceCache };
+module.exports = { ingestCatalogMessage, parseOfferText, canonicalProduct, clearSourceCache, normalizeExtractors, DEFAULT_EXTRACTORS };

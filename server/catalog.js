@@ -155,4 +155,30 @@ async function saveCatalogSource(input = {}) {
   return { ok: true };
 }
 
-module.exports = { listCatalogOffers, catalogAffiliateLink, listCatalogSources, saveCatalogSource };
+async function getScraperSettings() {
+  const userId = requireUserId();
+  const { data, error } = await getSupabaseAdmin().from("catalog_scraper_settings")
+    .select("active,extractors,updated_at").eq("user_id", userId).maybeSingle();
+  if (error) throw new Error(error.message);
+  const { normalizeExtractors } = require("./catalogIngest");
+  return { settings: { active: data?.active !== false, extractors: normalizeExtractors(data?.extractors), updatedAt: data?.updated_at || null } };
+}
+
+async function saveScraperSettings(input = {}) {
+  const userId = requireUserId();
+  const { normalizeExtractors } = require("./catalogIngest");
+  const row = { user_id: userId, active: input.active !== false, extractors: normalizeExtractors(input.extractors), updated_at: new Date().toISOString() };
+  const { error } = await getSupabaseAdmin().from("catalog_scraper_settings").upsert(row, { onConflict: "user_id" });
+  if (error) throw new Error(error.message);
+  require("./catalogIngest").clearSourceCache();
+  return getScraperSettings();
+}
+
+function previewScraper(input = {}) {
+  const text = String(input.text || "").slice(0, 10000);
+  if (!text.trim()) throw new Error("Cole uma mensagem de oferta para testar.");
+  const { parseOfferText, normalizeExtractors } = require("./catalogIngest");
+  return { preview: parseOfferText(text, normalizeExtractors(input.extractors)) };
+}
+
+module.exports = { listCatalogOffers, catalogAffiliateLink, listCatalogSources, saveCatalogSource, getScraperSettings, saveScraperSettings, previewScraper };

@@ -6276,7 +6276,52 @@
   }
 
   // ---------- Admin: grupos que alimentam o catálogo global ----------
-  const catalogSources = { groups: [], search: "" };
+  const catalogSources = { groups: [], search: "", settings: null };
+
+  function scraperExtractors() {
+    return Object.fromEntries(Array.from(document.querySelectorAll("[data-scraper-field]")).map((input) => [input.dataset.scraperField, input.checked]));
+  }
+
+  function fillScraperSettings(settings = {}) {
+    catalogSources.settings = settings;
+    $("#scraper-active").checked = settings.active !== false;
+    document.querySelectorAll("[data-scraper-field]").forEach((input) => { input.checked = settings.extractors?.[input.dataset.scraperField] !== false; });
+  }
+
+  function renderScraperPreview(preview) {
+    const root = $("#scraper-preview");
+    const value = (v) => v === true ? "Sim" : v === false ? "Não" : (v || "—");
+    root.innerHTML = [
+      ["Título", preview.title], ["Preço", preview.price ? fmtMoney(preview.price) : "—"],
+      ["Preço anterior", preview.oldPrice ? fmtMoney(preview.oldPrice) : "—"], ["Cupom", preview.coupon],
+      ["Frete grátis", preview.freeShipping], ["Pagamento", preview.paymentOption],
+      ["Links", (preview.urls || []).join(" · ")],
+    ].map(([label, item]) => `<span><b>${label}:</b> ${escapeHtml(value(item))}</span>`).join("");
+    root.classList.add("is-visible");
+  }
+
+  async function previewScraper() {
+    const status = $("#catalog-sources-status");
+    try {
+      const result = await api("/api/admin/catalog-scraper/preview", { method: "POST", body: JSON.stringify({ text: $("#scraper-sample").value, extractors: scraperExtractors() }) });
+      renderScraperPreview(result.preview || {});
+      status.className = "form-status is-ok";
+      status.textContent = "Mensagem analisada. Confira os campos extraídos.";
+    } catch (err) { status.className = "form-status is-err"; status.textContent = err.message; }
+  }
+
+  async function saveScraper() {
+    const status = $("#catalog-sources-status");
+    const button = $("#scraper-save-btn");
+    button.disabled = true;
+    try {
+      const result = await api("/api/admin/catalog-scraper", { method: "POST", body: JSON.stringify({ active: $("#scraper-active").checked, extractors: scraperExtractors() }) });
+      fillScraperSettings(result.settings || {});
+      status.className = "form-status is-ok";
+      status.textContent = result.settings?.active === false ? "Raspador desligado." : "Configuração do raspador salva.";
+    } catch (err) { status.className = "form-status is-err"; status.textContent = err.message; }
+    finally { button.disabled = false; }
+  }
 
   function renderCatalogSources() {
     const list = $("#catalog-sources-list");
@@ -6321,8 +6366,9 @@
     status.textContent = "Carregando grupos…";
     $("#catalog-sources-list").innerHTML = "";
     try {
-      const result = await api("/api/admin/catalog-sources");
+      const [result, scraper] = await Promise.all([api("/api/admin/catalog-sources"), api("/api/admin/catalog-scraper")]);
       catalogSources.groups = result.groups || [];
+      fillScraperSettings(scraper.settings || {});
       const on = catalogSources.groups.filter((g) => g.active).length;
       status.textContent = `${on} ${on === 1 ? "grupo marcado" : "grupos marcados"} · ${Number(result.totalOffers || 0).toLocaleString("pt-BR")} ofertas no catálogo${result.instanceStatus !== "connected" ? " · WhatsApp desconectado: o raspador só lê com ele conectado" : ""}`;
       renderCatalogSources();
@@ -6337,6 +6383,8 @@
     document.querySelectorAll("[data-catalog-sources-close]").forEach((el) => el.addEventListener("click", () => $("#catalog-sources-modal").classList.add("hidden")));
     $("#catalog-sources-modal")?.addEventListener("click", (event) => { if (event.target.id === "catalog-sources-modal") event.target.classList.add("hidden"); });
     $("#catalog-sources-search")?.addEventListener("input", (event) => { catalogSources.search = event.target.value.trim(); renderCatalogSources(); });
+    $("#scraper-preview-btn")?.addEventListener("click", previewScraper);
+    $("#scraper-save-btn")?.addEventListener("click", saveScraper);
     $("#catalog-refresh")?.addEventListener("click", () => loadCatalogView(state.catalog.mode, { force: true }));
     $("#catalog-search")?.addEventListener("input", (event) => {
       clearTimeout(state.catalog.searchTimer);

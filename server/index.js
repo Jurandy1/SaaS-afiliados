@@ -97,7 +97,7 @@ const {
   getExtensionData,
   saveExtensionProduct,
 } = require("./extension");
-const { listCatalogOffers, catalogAffiliateLink, listCatalogSources, saveCatalogSource } = require("./catalog");
+const { listCatalogOffers, catalogAffiliateLink, listCatalogSources, saveCatalogSource, getScraperSettings, saveScraperSettings, previewScraper } = require("./catalog");
 const { listShopeeAchadinhos } = require("./shopeeAchadinhos");
 const { getAutoPost, saveAutoPost, previewAutoPost, startAutoPostWorker } = require("./autoPost");
 const { listStores, saveStore, clearStore } = require("./affiliateStores");
@@ -701,6 +701,26 @@ async function requestHandler(req, res) {
             }
           } catch (err) {
             sendJson(res, 400, { success: false, error: err.message || String(err), code: err.code || "CATALOG_SOURCES_ERROR" });
+          }
+          return;
+        }
+
+        if (pathname === "/api/admin/catalog-scraper" && ["GET", "POST"].includes(req.method)) {
+          try {
+            await requireAdmin();
+            sendJson(res, 200, { success: true, ...(req.method === "GET" ? await getScraperSettings() : await saveScraperSettings(await readBody(req))) });
+          } catch (err) {
+            sendJson(res, 400, { success: false, error: err.message || String(err), code: err.code || "CATALOG_SCRAPER_ERROR" });
+          }
+          return;
+        }
+
+        if (pathname === "/api/admin/catalog-scraper/preview" && req.method === "POST") {
+          try {
+            await requireAdmin();
+            sendJson(res, 200, { success: true, ...previewScraper(await readBody(req)) });
+          } catch (err) {
+            sendJson(res, 400, { success: false, error: err.message || String(err), code: err.code || "CATALOG_SCRAPER_ERROR" });
           }
           return;
         }

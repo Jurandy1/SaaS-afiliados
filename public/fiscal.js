@@ -1080,11 +1080,11 @@
       if (action === "xml") return download(`/api/fiscal/drafts/${id}/xml`, `NFSe-${id}.xml`);
       if (action === "cancel-xml") return download(`/api/fiscal/drafts/${id}/cancel-xml`, `Cancelamento-${id}.xml`);
       if (action === "send-email") {
-        const result = await api(`/api/fiscal/drafts/${id}/send-email`, { method: "POST", body: JSON.stringify({ certificate: await certificatePayload() }) });
+        const result = await api(`/api/fiscal/drafts/${id}/send-email`, { method: "POST", body: "{}" });
         setStatus(status, `Nota enviada por e-mail para ${result.to}.`, "ok");
         return load(true);
       }
-      if (action === "danfse") return download(`/api/fiscal/drafts/${id}/danfse`, `DANFSe-${id}.pdf`, { method: "POST", body: JSON.stringify({ certificate: await certificatePayload() }) });
+      if (action === "danfse") return download(`/api/fiscal/drafts/${id}/danfse`, `DANFSe-${id}.pdf`, { method: "POST", body: "{}" });
       if (action === "events") {
         const { events } = await api(`/api/fiscal/drafts/${id}/events`);
         window.alert(events.length ? events.map((item) => `${new Date(item.createdAt).toLocaleString("pt-BR")} · ${(eventLabels[item.action] || [0, 0, item.action])[2]}${item.details?.code ? ` (${item.details.code})` : ""}${item.details?.message ? ` – ${item.details.message}` : ""}`).join("\n") : "Sem eventos registrados para esta nota.");

@@ -436,6 +436,14 @@ create table if not exists catalog_sources (
 );
 alter table catalog_sources enable row level security;
 
+create table if not exists catalog_scraper_settings (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  active boolean not null default true,
+  extractors jsonb not null default '{"title":true,"price":true,"oldPrice":true,"coupon":true,"freeShipping":true,"paymentOption":true,"image":true}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+alter table catalog_scraper_settings enable row level security;
+
 -- Ofertas do catálogo global: sem dono, todo cliente vê; o link de afiliado é gerado na hora para cada um.
 create table if not exists catalog_offers (
   id uuid primary key default gen_random_uuid(),

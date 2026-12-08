@@ -103,6 +103,9 @@ async function main() {
   assert.equal(identity.info.cnpj, cnpj);
   assert.equal(identity.info.responsibleCpf, "12345678909");
   assert.equal(identity.info.chainVerified, true);
+  // Sem injetar a raiz de teste, o pacote ICP-Brasil do projeto deve ser lido e
+  // rejeitar corretamente uma cadeia que não termina em uma raiz oficial.
+  expectError(() => fiscal.readCertificate({ content: pfxFor(cnpj), password: "senha" }, cnpj), "CERTIFICATE_CHAIN_INVALID");
   expectError(() => fiscal.readCertificate({ content: pfxFor(cnpj), password: "senha" }, "11222333000181", options), "CERTIFICATE_CNPJ_MISMATCH");
   expectError(() => fiscal.readCertificate({ content: pfxFor(cnpj, { selfSigned: true }), password: "senha" }, cnpj, options), "CERTIFICATE_NOT_ICP_BRASIL");
   const otherKeys = forge.pki.rsa.generateKeyPair(2048);

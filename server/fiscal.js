@@ -1037,7 +1037,7 @@ function trustedRoots() {
     try { pem = require("fs").readFileSync(file, "utf8"); }
     catch (_) { return null; }
   }
-  const blocks = pem.match(/-----BEGIN CERTIFICATE-----[sS]+?-----END CERTIFICATE-----/g) || [];
+  const blocks = pem.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) || [];
   trustedRootsCache = blocks.flatMap((block) => { try { return [forge.pki.certificateFromPem(block)]; } catch (_) { return []; } });
   return trustedRootsCache.length ? trustedRootsCache : null;
 }
@@ -1357,7 +1357,7 @@ function environmentGate(environment, confirmation) {
 async function loadIdentity(certificateInput, profile, environment) {
   const identity = readCertificate(certificateInput, profile.cnpj);
   if (environment === "production" && !identity.info.chainVerified) {
-    throw fiscalError("Configure FISCAL_ICP_ROOTS_PEM com as raízes ICP-Brasil para validar a cadeia do certificado antes de emitir em produção.", "CERTIFICATE_CHAIN_UNVERIFIED", 503);
+    throw fiscalError("Não foi possível validar a cadeia do certificado nas raízes ICP-Brasil confiáveis.", "CERTIFICATE_CHAIN_UNVERIFIED", 503);
   }
   return identity;
 }
@@ -1426,8 +1426,15 @@ async function transmitDraft({ userId, profile, identity, draft, environment }) 
         response_payload: { ...receipt.json, nfseXmlGZipB64: undefined }, authorized_at: new Date().toISOString(),
       });
       await logEvent(userId, draft.id, "emission_authorized", { environment, accessKey, alerts: receipt.json.alertas || null });
-      // Nota de produção autorizada: manda por e-mail ao tomador (não trava a emissão).
-      if (isProduction && saved) deliverInvoiceEmail({ userId, profile, identity, draft: saved }).catch(() => {});
+      // Nota de produção autorizada: prepara o download e tenta o e-mail antes de
+      // encerrar a requisição. Em ambientes serverless, tarefas soltas podem ser
+      // interrompidas assim que a resposta HTTP é enviada.
+      if (isProduction && saved) {
+        try { await deliverInvoiceEmail({ userId, profile, draft: saved }); }
+        catch (err) {
+          await logEvent(userId, draft.id, "email_failed", { error: String(err.message || err).slice(0, 300) }).catch(() => {});
+        }
+      }
       return saved ? publicDraft(saved) : publicDraft(await getDraftInternal(draft.id, userId));
     }
     const { code, text: message } = apiMessage(receipt);
@@ -1531,17 +1538,12 @@ async function reconcileDraft(id, certificateInput, userId = requireUserId()) {
   throw fiscalError(`A conciliação continua inconclusiva: ${message}`, "RECONCILE_INCONCLUSIVE", 503);
 }
 
-async function danfsePdf(id, certificateInput, userId = requireUserId()) {
+async function danfsePdf(id, _certificateInput, userId = requireUserId()) {
   const profile = await getProfile(userId);
   const draft = await getDraftInternal(id, userId);
   if (!draft.access_key || !["authorized", "homologated", "cancelled"].includes(draft.status)) throw fiscalError("Esta nota não possui chave de acesso.", "XML_NOT_AVAILABLE", 404);
-  const identity = readCertificate(certificateInput, profile.cnpj);
-  const response = await officialRequest({ method: "GET", path: `/danfse/${encodeURIComponent(draft.access_key)}`, identity, environment: draft.environment, service: "adn", binary: true });
-  if (response.status !== 200 || !response.buffer?.length || response.buffer.subarray(0, 4).toString() !== "%PDF") {
-    const { text: message } = apiMessage(response);
-    throw fiscalError(`Não foi possível obter o DANFSe: ${message}`, "DANFSE_FAILED", response.status >= 500 ? 503 : 422);
-  }
-  return response.buffer;
+  try { return await renderDanfsePdf(profile, draft); }
+  catch (err) { throw fiscalError(`Não foi possível gerar o DANFSe: ${err.message || err}`, "DANFSE_FAILED", 503); }
 }
 
 // ---------- E-mail da nota ao tomador (Amazon SES) ----------
@@ -1557,7 +1559,52 @@ const FISCAL_BUCKET = "fiscal-docs";
 let fiscalBucketReady = false;
 
 function publicBaseUrl() {
-  return String(process.env.PUBLIC_APP_URL || "https://www.shoplytics.com.br").replace(/\/+$/, "");
+  const value = String(process.env.PUBLIC_BASE_URL || process.env.PUBLIC_APP_URL || "https://www.shoplytics.com.br").trim().replace(/\/+$/, "");
+  return /^https?:\/\//i.test(value) ? value : `https://${value}`;
+}
+
+function documentText(value) {
+  const digits = onlyDigits(value);
+  if (digits.length === 14) return digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
+  if (digits.length === 11) return digits.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
+  return String(value || "");
+}
+
+function dateText(value) {
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime()) ? date.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "—";
+}
+
+function danfseHtml(profile, draft) {
+  const recipient = draft.recipient || {};
+  const company = profile.tradeName || profile.legalName || "Emitente";
+  const address = [recipient.street, recipient.number, recipient.complement, recipient.district, recipient.city, recipient.state, recipient.zip].filter(Boolean).join(", ");
+  let description = profile.descriptionTemplate || "Serviços prestados";
+  try {
+    if (!draft.authorized_xml) throw new Error("XML ausente");
+    const xml = new DOMParser().parseFromString(String(draft.authorized_xml || ""), "text/xml");
+    description = text(descendants(xml, "xDescServ")[0]) || description;
+  } catch (_) { /* mantém a descrição do perfil */ }
+  const test = draft.environment === "restricted" || draft.status === "homologated";
+  const row = (label, value) => `<div class="row"><span>${htmlEscape(label)}</span><b>${htmlEscape(value || "—")}</b></div>`;
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><style>
+    @page{size:A4;margin:12mm}*{box-sizing:border-box}body{margin:0;color:#172033;font:12px/1.45 Arial,sans-serif}.page{border:1px solid #cbd5e1;border-radius:10px;overflow:hidden}.head{padding:18px 20px;background:#f8fafc;border-bottom:3px solid #f97316;display:flex;justify-content:space-between;gap:20px}.head h1{margin:0 0 4px;font-size:20px}.head p{margin:2px 0;color:#475569}.number{text-align:right}.number strong{display:block;font-size:18px;color:#ea580c}.test{padding:9px;text-align:center;background:#fff7ed;color:#c2410c;font-weight:700}.section{padding:15px 20px;border-top:1px solid #e2e8f0}.section h2{margin:0 0 10px;font-size:11px;letter-spacing:.08em;color:#64748b;text-transform:uppercase}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 24px}.row{display:flex;justify-content:space-between;gap:16px;padding:5px 0;border-bottom:1px dotted #e2e8f0}.row span{color:#64748b}.row b{text-align:right}.desc{padding:12px;border-radius:7px;background:#f8fafc}.value{font-size:22px;color:#047857}.key{font:11px/1.5 monospace;word-break:break-all}.foot{padding:15px 20px;color:#64748b;font-size:10px;border-top:1px solid #e2e8f0}
+  </style></head><body><main class="page"><header class="head"><div><h1>Documento Auxiliar da NFS-e</h1><p>${htmlEscape(company)}</p><p>${htmlEscape(documentText(profile.cnpj))}</p></div><div class="number"><span>Número da DPS</span><strong>${htmlEscape(draft.dps_number || "—")}</strong><span>Emissão: ${htmlEscape(dateText(draft.authorized_at))}</span></div></header>${test ? '<div class="test">NFS-e SEM VALIDADE JURÍDICA — AMBIENTE DE HOMOLOGAÇÃO</div>' : ""}
+  <section class="section"><h2>Prestador</h2><div class="grid">${row("Razão social", profile.legalName)}${row("CNPJ", documentText(profile.cnpj))}${row("Inscrição municipal", profile.municipalRegistration)}${row("Regime", profile.taxRegime)}</div></section>
+  <section class="section"><h2>Tomador</h2><div class="grid">${row("Nome / razão social", recipient.name)}${row("CPF / CNPJ / NIF", documentText(recipient.document))}${row("E-mail", recipient.email)}${row("Endereço", address)}</div></section>
+  <section class="section"><h2>Serviço</h2><div class="desc">${htmlEscape(description)}</div><div class="grid" style="margin-top:10px">${row("Competência", draft.competence)}${row("Código do serviço", profile.serviceCode)}${row("Valor do serviço", centsBrl(draft.amount_cents))}<div class="row"><span>Valor da NFS-e</span><b class="value">${htmlEscape(centsBrl(draft.amount_cents))}</b></div></div></section>
+  <section class="section"><h2>Autenticidade</h2><p>Consulte a autenticidade no Portal Nacional da NFS-e usando a chave abaixo.</p><div class="key">${htmlEscape(draft.access_key)}</div></section><footer class="foot">Documento gerado pelo Shoplytics a partir do XML autorizado da NFS-e. O XML assinado é o documento fiscal eletrônico oficial.</footer></main></body></html>`;
+}
+
+async function renderDanfsePdf(profile, draft) {
+  const puppeteer = require("puppeteer");
+  const browser = await puppeteer.launch({ headless: true, args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const page = await browser.newPage();
+    await page.setContent(danfseHtml(profile, draft), { waitUntil: "domcontentloaded" });
+    const pdf = await page.pdf({ format: "A4", printBackground: true, margin: { top: "8mm", right: "8mm", bottom: "8mm", left: "8mm" } });
+    return Buffer.from(pdf);
+  } finally { await browser.close(); }
 }
 
 async function ensureFiscalBucket() {
@@ -1571,21 +1618,21 @@ async function ensureFiscalBucket() {
   fiscalBucketReady = true;
 }
 
-// Guarda o DANFSe (PDF) da nota no armazenamento privado e cria o link público de download.
-// O PDF precisa do certificado para ser baixado da Receita, por isso é salvo na hora da emissão.
-async function prepareInvoiceDownload({ userId, identity, draft }) {
+// Gera o DANFSe localmente (a antiga API pública de PDF foi suspensa) e o guarda
+// no armazenamento privado antes de criar o link enviado por e-mail.
+async function prepareInvoiceDownload({ userId, profile, draft }) {
   const sb = getSupabaseAdmin();
   const changes = {};
   let pdfPath = draft.danfse_path || "";
-  if (!pdfPath && identity) {
+  if (!pdfPath) {
     try {
-      const response = await officialRequest({ method: "GET", path: `/danfse/${encodeURIComponent(draft.access_key)}`, identity, environment: draft.environment, service: "adn", binary: true });
-      if (response.status === 200 && response.buffer?.subarray(0, 4).toString() === "%PDF") {
-        await ensureFiscalBucket();
-        const path = `${userId}/${draft.id}.pdf`;
-        const { error } = await sb.storage.from(FISCAL_BUCKET).upload(path, response.buffer, { contentType: "application/pdf", upsert: true });
-        if (!error) { pdfPath = path; changes.danfse_path = path; }
-      }
+      const pdf = await renderDanfsePdf(profile, draft);
+      await ensureFiscalBucket();
+      const path = `${userId}/${draft.id}.pdf`;
+      const { error } = await sb.storage.from(FISCAL_BUCKET).upload(path, pdf, { contentType: "application/pdf", upsert: true });
+      if (error) throw error;
+      pdfPath = path;
+      changes.danfse_path = path;
     } catch (_) { /* sem PDF: o link ainda entrega o XML */ }
   }
   let token = draft.download_token || "";
@@ -1596,13 +1643,13 @@ async function prepareInvoiceDownload({ userId, identity, draft }) {
   return { url: `${publicBaseUrl()}/nota/${token}`, hasPdf: Boolean(pdfPath) };
 }
 
-async function deliverInvoiceEmail({ userId, profile, identity, draft }) {
+async function deliverInvoiceEmail({ userId, profile, draft }) {
   const { sendEmail, isMailConfigured } = require("./mailer");
   const sb = getSupabaseAdmin();
   const to = String(draft.recipient?.email || "").trim();
   const record = (changes) => sb.from("fiscal_drafts").update({ ...changes, updated_at: new Date().toISOString() }).eq("user_id", userId).eq("id", draft.id);
   // Mesmo sem e-mail, deixa o PDF guardado e o link pronto.
-  const download = await prepareInvoiceDownload({ userId, identity, draft }).catch(() => null);
+  const download = await prepareInvoiceDownload({ userId, profile, draft }).catch(() => null);
   if (!to) {
     await record({ email_status: "skipped", email_error: "Tomador sem e-mail." });
     return { status: "skipped" };
@@ -1707,12 +1754,11 @@ ${cancelled ? `<p style="margin:16px 0 0;padding:10px 12px;border-radius:10px;ba
 }
 
 
-async function sendInvoiceEmail(id, certificateInput, userId = requireUserId()) {
+async function sendInvoiceEmail(id, _certificateInput, userId = requireUserId()) {
   const profile = await getProfile(userId);
   const draft = await getDraftInternal(id, userId);
   if (draft.status !== "authorized" || !draft.access_key) throw fiscalError("Só notas autorizadas em produção podem ser enviadas por e-mail.", "INVALID_STATUS", 409);
-  const identity = readCertificate(certificateInput, profile.cnpj);
-  const result = await deliverInvoiceEmail({ userId, profile, identity, draft });
+  const result = await deliverInvoiceEmail({ userId, profile, draft });
   if (result.status === "failed") throw fiscalError(`Não foi possível enviar o e-mail: ${result.error}`, "EMAIL_FAILED", 502);
   if (result.status === "skipped") throw fiscalError("O tomador não tem e-mail. Corrija o cadastro e tente de novo.", "EMAIL_MISSING", 422);
   if (result.status === "pending") throw fiscalError("O envio de e-mail ainda não está configurado no servidor.", "MAIL_NOT_CONFIGURED", 503);
@@ -1765,10 +1811,10 @@ async function cancelDraft(id, input, userId = requireUserId()) {
 // Consulta dos parâmetros municipais (convênio e serviço). O caminho exato
 // difere entre a documentação do ADN e a da Sefin, então os candidatos são
 // tentados em ordem e o que respondeu fica registrado.
+// Ordem: caminho do manual oficial (API Sefin Nacional), depois o do ADN usado pelos SDKs.
 const MUNICIPAL_PATHS = [
-  { service: "adn", prefix: "/parametrizacao/parametros_municipais" },
-  { service: "adn", prefix: "/parametrizacao" },
   { service: "sefin", prefix: "/parametros_municipais" },
+  { service: "adn", prefix: "/parametrizacao" },
 ];
 
 async function municipalQuery(identity, environment, suffix) {
@@ -2130,6 +2176,8 @@ module.exports = {
   validateXsd,
   validateDpsXsd,
   validateAuthorizedXml,
+  danfseHtml,
+  renderDanfsePdf,
   publicProfile,
   draftEmissionIssues,
   icpIdentifiers,
