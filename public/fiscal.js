@@ -11,7 +11,7 @@
     tab: "overview", loaded: false, loading: false,
     competence: "", summary: null, summaryCache: new Map(), base: null,
     file: null, encoded: null, preview: null, mapping: null,
-    cert: null, env: "restricted",
+    cert: null, savedCert: null, env: "restricted",
     emit: { page: 1, size: 50, competence: "", country: "", status: "", search: "", sort: "shop", data: null, selected: new Set(), all: false },
     notes: { page: 1, size: 50, competence: "", country: "", status: "", search: "", from: "", to: "", group: "", sort: "number", data: null, selected: new Set(), summary: null },
   };
@@ -207,6 +207,7 @@
       const summary = await loadSummary(state.competence);
       state.summary = summary;
       const first = !state.loaded;
+      if (first) loadSavedCertificate();
       state.competence = summary.competence;
       if (first) { state.emit.competence = summary.competence; state.notes.competence = summary.competence; }
       competenceOptions($("#fx-competence"), summary.competences, state.competence);
@@ -804,30 +805,73 @@
     });
   }
 
-  // O certificado fica só na memória desta aba depois de validado.
+  // O certificado validado fica salvo (criptografado) no servidor. Sem arquivo
+  // novo escolhido, as chamadas mandam {} e o servidor usa o salvo.
   async function certificatePayload() {
     if (state.cert) return state.cert;
     const file = $("#fiscal-cert-file")?.files?.[0];
-    const password = $("#fiscal-cert-password")?.value || "";
-    if (!file) throw new Error("Carregue o certificado A1 em Configurações › Certificado A1.");
-    return { filename: file.name, content: await readFileBase64(file), password };
+    if (file) return { filename: file.name, content: await readFileBase64(file), password: $("#fiscal-cert-password")?.value || "" };
+    if (state.savedCert) return {};
+    throw new Error("Carregue o certificado A1 em Configurações › Certificado A1.");
+  }
+
+  function renderSavedCertificate(info) {
+    state.savedCert = info || null;
+    const badgeEl = $("#fx-cert-badge");
+    const status = $("#fiscal-cert-status");
+    const remove = $("#fiscal-cert-remove");
+    if (!badgeEl) return;
+    remove?.classList.toggle("hidden", !info);
+    if (!info) {
+      badgeEl.textContent = "Não carregado"; badgeEl.className = "fx-badge";
+      $("#fx-cert-validity").value = "—";
+      return;
+    }
+    const until = new Date(info.validUntil);
+    const expiry = until.toLocaleDateString("pt-BR");
+    const expired = until.getTime() < Date.now();
+    const soon = !expired && until.getTime() - Date.now() < 30 * 86400000;
+    $("#fx-cert-validity").value = expiry;
+    badgeEl.textContent = expired ? "Vencido" : soon ? "Vence em breve" : "Salvo";
+    badgeEl.className = `fx-badge ${expired ? "red" : soon ? "amber" : "green"}`;
+    const name = info.filename ? `${info.filename} · ` : "";
+    setStatus(status, expired
+      ? `O certificado salvo (${name}CNPJ ${info.cnpj || "—"}) venceu em ${expiry}. Envie o novo arquivo.`
+      : `Certificado salvo: ${name}CNPJ ${info.cnpj || "—"}, válido até ${expiry}. Não precisa enviar de novo.`, expired ? "error" : "ok");
+  }
+
+  async function loadSavedCertificate() {
+    try {
+      const result = await api("/api/fiscal/certificate");
+      renderSavedCertificate(result.certificate);
+    } catch (_) { /* sem certificado salvo ou tabela ainda criando */ }
   }
 
   async function testCertificate() {
     const status = $("#fiscal-cert-status");
-    setStatus(status, "Validando certificado…");
+    const file = $("#fiscal-cert-file")?.files?.[0];
+    if (!file) { setStatus(status, state.savedCert ? "Escolha o novo arquivo para trocar o certificado salvo." : "Escolha o arquivo .pfx do certificado.", "error"); return; }
+    setStatus(status, "Validando e salvando certificado…");
     try {
       state.cert = null;
       const payload = await certificatePayload();
-      const result = await api("/api/fiscal/certificate/test", { method: "POST", body: JSON.stringify(payload) });
-      const info = result.certificate;
-      state.cert = payload;
-      const expiry = new Date(info.validUntil).toLocaleDateString("pt-BR");
-      $("#fx-cert-validity").value = expiry;
-      const badgeEl = $("#fx-cert-badge");
-      badgeEl.textContent = "Carregado"; badgeEl.className = "fx-badge green";
-      const chain = info.chainVerified ? "cadeia ICP-Brasil conferida" : "cadeia não conferida no servidor";
-      setStatus(status, `Certificado do CNPJ ${info.cnpj || "—"} válido até ${expiry}; ${chain}. Fica nesta aba até você fechar ou recarregar a página.`, "ok");
+      const result = await api("/api/fiscal/certificate", { method: "POST", body: JSON.stringify(payload) });
+      $("#fiscal-cert-file").value = "";
+      $("#fiscal-cert-password").value = "";
+      renderSavedCertificate(result.certificate);
+      const chain = result.certificate.chainVerified ? "Cadeia ICP-Brasil conferida." : "Cadeia não conferida no servidor.";
+      setStatus(status, `${status.textContent} ${chain}`, "ok");
+    } catch (err) { setStatus(status, err.message, "error"); }
+  }
+
+  async function removeCertificate() {
+    if (!confirm("Remover o certificado A1 salvo? Para emitir notas será preciso enviá-lo de novo.")) return;
+    const status = $("#fiscal-cert-status");
+    try {
+      await api("/api/fiscal/certificate", { method: "DELETE" });
+      state.cert = null;
+      renderSavedCertificate(null);
+      setStatus(status, "Certificado removido do servidor.", "ok");
     } catch (err) { setStatus(status, err.message, "error"); }
   }
 
@@ -883,7 +927,7 @@
     const host = $("#fiscal-preview");
     if (!host) return;
     if (preview.needsMapping) { host.classList.add("hidden"); return; }
-    host.innerHTML = `<div class="fiscal-preview-grid"><div><span>Linhas lidas</span><strong>${int(preview.rows)}</strong></div><div><span>Notas (uma por loja)</span><strong>${int(preview.ready + preview.pending)}</strong></div><div><span>Prontas</span><strong>${int(preview.ready)}</strong></div><div><span>Com pendências</span><strong>${int(preview.pending)}</strong></div><div><span>Lojas do exterior</span><strong>${int(preview.foreign || 0)}</strong></div><div><span>Total de comissão</span><strong>${money(preview.totalCents)}</strong></div><div><span>Duplicadas ignoradas</span><strong>${int(preview.duplicates)}</strong></div><div><span>Data da prestação</span><strong>${escapeHtml(preview.serviceDate || "Regra do perfil")}</strong></div></div>`;
+    host.innerHTML = `<div class="fiscal-preview-grid"><div><span>Linhas lidas</span><strong>${int(preview.rows)}</strong></div><div><span>Notas (uma por loja)</span><strong>${int(preview.ready + preview.pending)}</strong></div><div><span>Prontas</span><strong>${int(preview.ready)}</strong></div><div><span>Com pendências</span><strong>${int(preview.pending)}</strong></div><div><span>Lojas do exterior</span><strong>${int(preview.foreign || 0)}</strong></div><div><span>Total de comissão</span><strong>${money(preview.totalCents)}</strong></div><div><span>Duplicadas ignoradas</span><strong>${int(preview.duplicates)}</strong></div><div><span>Data da prestação</span><strong>${escapeHtml(preview.serviceDate || "Automática (fim do mês)")}</strong></div></div>`;
     host.classList.remove("hidden");
   }
 
@@ -1347,7 +1391,8 @@
       }
     });
     profileForm?.addEventListener("input", (event) => { if (["nbsCode", "issRate"].includes(event.target.name)) renderSettingsSummary(); });
-    $("#fiscal-cert-file")?.addEventListener("change", () => { state.cert = null; const b = $("#fx-cert-badge"); b.textContent = "Não validado"; b.className = "fx-badge amber"; });
+    $("#fiscal-cert-file")?.addEventListener("change", () => { state.cert = null; const b = $("#fx-cert-badge"); b.textContent = "Novo arquivo não salvo"; b.className = "fx-badge amber"; });
+    $("#fiscal-cert-remove")?.addEventListener("click", removeCertificate);
     $("#fiscal-cnpj-lookup")?.addEventListener("click", lookupCnpj);
     $("#fiscal-uf")?.addEventListener("change", (event) => fillCityOptions(event.target.value));
     $("#fiscal-city")?.addEventListener("change", updateCityCode);

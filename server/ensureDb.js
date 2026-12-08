@@ -542,6 +542,16 @@ create index if not exists idx_auto_post_log_offer on auto_post_log (user_id, of
 alter table if exists auto_post_log add column if not exists external_id text;
 alter table auto_post_log enable row level security;
 
+-- Certificado A1 do emissor: PFX e senha guardados criptografados (AES-256-GCM)
+-- pelo backend. RLS sem políticas: só a service role lê.
+create table if not exists fiscal_certificates (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  sealed text not null,
+  info jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+alter table fiscal_certificates enable row level security;
+
 notify pgrst, 'reload schema';
 
 `;

@@ -1729,7 +1729,7 @@
                 <p class="fx-muted">Nenhum relatório importado ainda.</p>
               </div>
               <div class="fx-import-flow hidden" id="fx-import-flow">
-                <label class="fx-field fx-field-inline">Data da prestação do serviço (opcional)<input type="date" id="fiscal-service-date" /><small>O relatório só traz o mês. Sem data, vale a regra de competência das Configurações.</small></label>
+                <label class="fx-field fx-field-inline">Data da prestação do serviço (opcional)<input type="date" id="fiscal-service-date" /><small>O relatório só traz o mês. Sem data, usamos o último dia do mês da competência (ou hoje, se o mês ainda não acabou).</small></label>
                 <div id="fiscal-mapping" class="fiscal-mapping hidden"></div>
                 <div id="fiscal-preview" class="fiscal-preview hidden"></div>
                 <div class="fx-actions">
@@ -1943,14 +1943,14 @@
 
                     <div class="fx-sub" id="fx-sec-cert">
                       <h3><i class="fa-solid fa-award"></i> Certificado digital <span class="fx-badge" id="fx-cert-badge">Não carregado</span></h3>
-                      <p class="fx-hint">O PFX/P12 e a senha ficam só nesta aba do navegador, para validar, consultar o município e transmitir. Não são guardados no servidor.</p>
+                      <p class="fx-hint">Envie o PFX/P12 e a senha uma vez: ficam guardados criptografados no servidor e são usados só para consultar o município e transmitir suas notas. O arquivo e a senha nunca voltam para o navegador.</p>
                       <div class="fx-form fx-form-2">
                         <label class="fx-field">Tipo de certificado<input value="A1 (arquivo .pfx)" disabled /></label>
                         <label class="fx-field">Validade<input id="fx-cert-validity" value="—" disabled /></label>
                         <label class="fx-field">Arquivo do certificado<input type="file" id="fiscal-cert-file" accept=".pfx,.p12" /></label>
                         <label class="fx-field">Senha do certificado<input type="password" id="fiscal-cert-password" autocomplete="off" /></label>
                       </div>
-                      <div class="fx-actions"><button type="button" class="fx-btn" id="fiscal-cert-test"><i class="fa-solid fa-upload"></i> Validar certificado</button></div>
+                      <div class="fx-actions"><button type="button" class="fx-btn" id="fiscal-cert-test"><i class="fa-solid fa-upload"></i> Validar e salvar certificado</button><button type="button" class="fx-btn hidden" id="fiscal-cert-remove"><i class="fa-solid fa-trash-can"></i> Remover certificado salvo</button></div>
                       <p class="fiscal-status" id="fiscal-cert-status"></p>
                     </div>
 
@@ -2405,7 +2405,7 @@
     </div>
   </div>
 
-  <script src="/fiscal.js?v=11"></script>
+  <script src="/fiscal.js?v=12"></script>
   <script src="/app.js?v=menu-lateral-2"></script>
 </body>
 </html>

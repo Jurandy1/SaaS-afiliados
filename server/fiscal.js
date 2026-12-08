@@ -674,7 +674,6 @@ function foreignTerms(profile, recipient, cents) {
 function draftEmissionIssues(profile, draft) {
   const recipient = draft.recipient || {};
   const issues = [];
-  if (profile?.competenceRule === "per_import" && !recipient.serviceDate) issues.push("Informe a data da prestação desta nota (regra de competência por importação).");
   if (recipient.country && recipient.country !== "BR") issues.push(...foreignTerms(profile, recipient, Number(draft.amount_cents ?? draft.amountCents)).issues);
   return issues;
 }
@@ -728,11 +727,9 @@ function buildDpsXml(profile, draft, { environment = "2", series, number } = {})
   const dpsId = `DPS${onlyDigits(profile.municipalityCode)}2${cleanCnpj}${cleanSeries.padStart(5, "0")}${String(dpsNumber).padStart(15, "0")}`;
   const amount = money2(cents / 100);
   const description = renderDescription(profile.descriptionTemplate, draft.competence);
-  let serviceDate = recipient.serviceDate;
-  if (!serviceDate) {
-    if (profile.competenceRule !== "last_day") throw fiscalError("Informe a data da prestação do serviço.", "SERVICE_DATE_REQUIRED");
-    serviceDate = lastDayOfMonth(draft.competence);
-  }
+  // Sem data informada, a prestação é o último dia do mês da competência
+  // (ou hoje, se o mês ainda não acabou).
+  const serviceDate = recipient.serviceDate || defaultServiceDate(draft.competence);
   if (serviceDate > saoPauloIso().slice(0, 10)) throw fiscalError("A data de competência não pode ser futura. Emita depois do fim do período ou informe a data da prestação.", "INVALID_COMPETENCE_DATE");
   const simpleOption = simpleOptionFor(profile.taxRegime);
   // regApTribSN só existe para ME/EPP (opSimpNac=3); MEI e não optante não o informam.
@@ -986,6 +983,12 @@ function saoPauloIso(date = new Date()) {
 function lastDayOfMonth(competence) {
   const [year, month] = competence.split("-").map(Number);
   return `${competence}-${String(new Date(Date.UTC(year, month, 0)).getUTCDate()).padStart(2, "0")}`;
+}
+
+function defaultServiceDate(competence) {
+  const last = lastDayOfMonth(competence);
+  const today = saoPauloIso().slice(0, 10);
+  return last > today && today.slice(0, 7) === competence ? today : last;
 }
 
 function renderDescription(template, competence) {
@@ -1354,8 +1357,72 @@ function environmentGate(environment, confirmation) {
   if (confirmation !== expected) throw fiscalError(`Digite ${expected} para confirmar a transmissão.`, "EMISSION_CONFIRMATION_REQUIRED");
 }
 
-async function loadIdentity(certificateInput, profile, environment) {
-  const identity = readCertificate(certificateInput, profile.cnpj);
+// Certificado A1 salvo: PFX e senha cifrados com AES-256-GCM numa chave do
+// servidor. O navegador nunca recebe o arquivo nem a senha de volta.
+const CERT_SEAL_PREFIX = "seal:v1.";
+
+function certificateKey() {
+  const source = String(
+    process.env.FISCAL_CERT_ENCRYPTION_KEY || process.env.WHATSAPP_TOKEN_ENCRYPTION_KEY || process.env.WUZAPI_ADMIN_TOKEN || "",
+  ).trim();
+  if (source.length < 16) throw fiscalError("O servidor não tem chave para guardar certificados (FISCAL_CERT_ENCRYPTION_KEY).", "ENCRYPTION_NOT_CONFIGURED", 503);
+  return crypto.createHash("sha256").update(`fiscal-certificate:${source}`).digest();
+}
+
+function sealCertificate(value) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", certificateKey(), iv);
+  const data = Buffer.concat([cipher.update(JSON.stringify(value), "utf8"), cipher.final()]);
+  return `${CERT_SEAL_PREFIX}${iv.toString("base64url")}.${cipher.getAuthTag().toString("base64url")}.${data.toString("base64url")}`;
+}
+
+function openCertificate(text) {
+  if (!String(text || "").startsWith(CERT_SEAL_PREFIX)) throw fiscalError("Certificado salvo ilegível. Envie o arquivo de novo.", "CERTIFICATE_UNREADABLE");
+  const [iv, tag, data] = text.slice(CERT_SEAL_PREFIX.length).split(".");
+  try {
+    const decipher = crypto.createDecipheriv("aes-256-gcm", certificateKey(), Buffer.from(iv, "base64url"));
+    decipher.setAuthTag(Buffer.from(tag, "base64url"));
+    return JSON.parse(Buffer.concat([decipher.update(Buffer.from(data, "base64url")), decipher.final()]).toString("utf8"));
+  } catch (err) {
+    if (err.code === "ENCRYPTION_NOT_CONFIGURED") throw err;
+    throw fiscalError("Certificado salvo ilegível. Envie o arquivo de novo.", "CERTIFICATE_UNREADABLE");
+  }
+}
+
+async function saveCertificate(input, userId = requireUserId()) {
+  const profile = await getProfile(userId);
+  const identity = readCertificate(input, profile?.cnpj || "");
+  const sealed = sealCertificate({ filename: String(input.filename || "certificado.pfx").slice(0, 200), content: String(input.content || ""), password: String(input.password || "") });
+  const info = { ...identity.info, filename: String(input.filename || "").slice(0, 200) };
+  const { error } = await getSupabaseAdmin().from("fiscal_certificates").upsert({ user_id: userId, sealed, info, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+  if (error) throw error;
+  await logEvent(userId, null, "certificate_saved", { cnpj: info.cnpj, validUntil: info.validUntil });
+  return info;
+}
+
+async function certificateStatus(userId = requireUserId()) {
+  const { data, error } = await getSupabaseAdmin().from("fiscal_certificates").select("info, updated_at").eq("user_id", userId).maybeSingle();
+  if (error && error.code !== "PGRST116") throw error;
+  return data ? { ...data.info, savedAt: data.updated_at } : null;
+}
+
+async function deleteCertificate(userId = requireUserId()) {
+  const { error } = await getSupabaseAdmin().from("fiscal_certificates").delete().eq("user_id", userId);
+  if (error) throw error;
+  await logEvent(userId, null, "certificate_removed", {});
+}
+
+// Usa o arquivo enviado nesta chamada; sem ele, o certificado salvo do usuário.
+async function certificateInputFor(input, userId) {
+  if (input && input.content) return input;
+  const { data, error } = await getSupabaseAdmin().from("fiscal_certificates").select("sealed").eq("user_id", userId).maybeSingle();
+  if (error && error.code !== "PGRST116") throw error;
+  if (!data) throw fiscalError("Carregue o certificado A1 em Configurações › Certificado A1.", "CERTIFICATE_REQUIRED");
+  return openCertificate(data.sealed);
+}
+
+async function loadIdentity(certificateInput, profile, environment, userId = requireUserId()) {
+  const identity = readCertificate(await certificateInputFor(certificateInput, userId), profile.cnpj);
   if (environment === "production" && !identity.info.chainVerified) {
     throw fiscalError("Não foi possível validar a cadeia do certificado nas raízes ICP-Brasil confiáveis.", "CERTIFICATE_CHAIN_UNVERIFIED", 503);
   }
@@ -1459,7 +1526,7 @@ async function emitDraft(id, certificateInput, confirmation, userId = requireUse
   const profile = await getProfile(userId);
   const profileIssues = validateProfile(profile || {}, { production: environment === "production" });
   if (profileIssues.length) throw fiscalError(profileIssues[0], "PROFILE_INCOMPLETE");
-  const identity = await loadIdentity(certificateInput, profile, environment);
+  const identity = await loadIdentity(certificateInput, profile, environment, userId);
   const draft = await getDraftInternal(id, userId);
   return transmitDraft({ userId, profile, identity, draft, environment });
 }
@@ -1472,7 +1539,7 @@ async function emitBatch(input, userId = requireUserId()) {
   const profile = await getProfile(userId);
   const profileIssues = validateProfile(profile || {}, { production: environment === "production" });
   if (profileIssues.length) throw fiscalError(profileIssues[0], "PROFILE_INCOMPLETE");
-  const identity = await loadIdentity(input.certificate || {}, profile, environment);
+  const identity = await loadIdentity(input.certificate || {}, profile, environment, userId);
   const limit = Math.max(1, Math.min(50, Number(input.limit) || 20));
   let query = getSupabaseAdmin().from("fiscal_drafts").select("*").eq("user_id", userId).eq("status", "approved").order("created_at", { ascending: true }).limit(limit);
   if (Array.isArray(input.ids)) query = query.in("id", input.ids.filter((value) => /^[0-9a-f-]{36}$/i.test(String(value))).slice(0, limit));
@@ -1510,7 +1577,7 @@ async function reconcileDraft(id, certificateInput, userId = requireUserId()) {
     throw fiscalError("A transmissão ainda pode estar em andamento. Aguarde dois minutos e tente de novo.", "RECONCILE_TOO_EARLY", 409);
   }
   const environment = resolveEnvironment(draft.environment || (draft.status === "homologating" ? "restricted" : "production"));
-  const identity = readCertificate(certificateInput, profile.cnpj);
+  const identity = readCertificate(await certificateInputFor(certificateInput, userId), profile.cnpj);
   const lookup = await officialRequest({ method: "GET", path: `/dps/${encodeURIComponent(draft.dps_id)}`, identity, environment });
   if (lookup.status === 200 && lookup.json?.chaveAcesso) {
     const xml = await fetchNfseXml(String(lookup.json.chaveAcesso), identity, environment);
@@ -1784,7 +1851,7 @@ async function cancelDraft(id, input, userId = requireUserId()) {
   if (!CANCEL_REASONS[reasonCode]) throw fiscalError("Escolha o motivo do cancelamento.", "INVALID_CANCEL_REASON");
   if (reasonText.length < 15 || reasonText.length > 255) throw fiscalError("Descreva o motivo com 15 a 255 caracteres.", "INVALID_CANCEL_REASON");
   const profile = await getProfile(userId);
-  const identity = await loadIdentity(input.certificate || {}, profile, environment);
+  const identity = await loadIdentity(input.certificate || {}, profile, environment, userId);
   const xml = buildCancelEventXml({ accessKey: draft.access_key, cnpj: profile.cnpj, environment, reasonCode, reasonText });
   const signed = signXml(xml, identity, { referenceTag: "infPedReg", rootTag: "pedRegEvento" });
   await validateXsd(signed, "event");
@@ -1839,7 +1906,7 @@ async function checkMunicipality(input, userId = requireUserId()) {
   const profile = await getProfile(userId);
   if (!profile) throw fiscalError("Salve a configuração fiscal antes da consulta.", "PROFILE_INCOMPLETE");
   const environment = resolveEnvironment(input.environment);
-  const identity = readCertificate(input.certificate || {}, profile.cnpj);
+  const identity = readCertificate(await certificateInputFor(input.certificate, userId), profile.cnpj);
   const city = onlyDigits(profile.municipalityCode);
   const service = onlyDigits(profile.serviceCode);
   if (!/^\d{7}$/.test(city) || !/^\d{6}$/.test(service)) throw fiscalError("Informe município e código de serviço antes da consulta.", "PROFILE_INCOMPLETE");
@@ -2078,6 +2145,19 @@ async function handleFiscalRoute({ pathname, req, res, readBody, sendJson, sendT
       sendJson(res, 200, { success: true, certificate: identity.info });
       return true;
     }
+    if (pathname === "/api/fiscal/certificate" && req.method === "GET") {
+      sendJson(res, 200, { success: true, certificate: await certificateStatus() });
+      return true;
+    }
+    if (pathname === "/api/fiscal/certificate" && req.method === "POST") {
+      sendJson(res, 200, { success: true, certificate: await saveCertificate(await readBody(req)) });
+      return true;
+    }
+    if (pathname === "/api/fiscal/certificate" && req.method === "DELETE") {
+      await deleteCertificate();
+      sendJson(res, 200, { success: true });
+      return true;
+    }
     const cnpjMatch = pathname.match(/^\/api\/fiscal\/cnpj\/(\d{14})$/);
     if (cnpjMatch && req.method === "GET") {
       sendJson(res, 200, { success: true, company: await lookupCompany(cnpjMatch[1]) });
@@ -2180,5 +2260,7 @@ module.exports = {
   renderDanfsePdf,
   publicProfile,
   draftEmissionIssues,
+  sealCertificate,
+  openCertificate,
   icpIdentifiers,
 };
