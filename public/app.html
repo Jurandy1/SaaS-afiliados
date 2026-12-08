@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="/tailwind.css" />
   <link rel="stylesheet" href="/gemini-app.css?v=achadinhos-api-2" />
-  <link rel="stylesheet" href="/fiscal.css?v=4" />
+  <link rel="stylesheet" href="/fiscal.css?v=5" />
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen antialiased selection:bg-brand-500 selection:text-white font-sans transition-colors duration-200">
 
@@ -1573,166 +1573,395 @@
         </section>
 
         <!-- EMISSÃO FISCAL NFS-e -->
-        <section id="view-fiscal" class="view hidden fiscal-view space-y-5">
-          <div class="fiscal-hero">
+        <section id="view-fiscal" class="view hidden fiscal-view fx">
+          <header class="fx-head">
             <div>
-              <span class="fiscal-eyebrow">NFS-e · Afiliados Shopee</span>
-              <h1>Notas fiscais do afiliado</h1>
-              <p>Você, afiliado Shopee, emite a NFS-e da comissão que recebeu. Importe o relatório fiscal de afiliado, corrija pendências e aprove antes de emitir.</p>
+              <span class="fx-eyebrow">NFS-e · Afiliados Shopee</span>
+              <h1 id="fx-title">Notas fiscais do afiliado</h1>
+              <p id="fx-subtitle">Gestão das NFS-e e das comissões Shopee. Importe o relatório, valide os dados, confira e emita as notas fiscais.</p>
             </div>
-            <div id="fiscal-production-chip" class="fiscal-chip is-safe"><i class="fa-solid fa-lock"></i> Emissão real bloqueada</div>
-          </div>
-
-          <div class="fiscal-warning" role="note">
-            <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-            <div><strong>Quem emite é você, afiliado.</strong><span>A nota é do seu serviço de divulgação. O valor é só a sua comissão, nunca o total vendido, e cada nota vai para a loja que pagou essa comissão no relatório fiscal da Shopee. A transmissão só é liberada depois de validar o seu cadastro e o seu certificado A1.</span></div>
-          </div>
-
-          <div class="fiscal-kpis" id="fiscal-kpis">
-            <article><span>Prontas para conferir</span><strong data-fiscal-kpi="ready">0</strong></article>
-            <article><span>Com pendências</span><strong data-fiscal-kpi="pending">0</strong></article>
-            <article><span>Aprovadas</span><strong data-fiscal-kpi="approved">0</strong></article>
-            <article><span>Autorizadas</span><strong data-fiscal-kpi="authorized">0</strong></article>
-            <article><span>Em conciliação</span><strong data-fiscal-kpi="uncertain">0</strong></article>
-          </div>
-
-          <div class="fiscal-tabs" role="tablist" aria-label="Emissão fiscal">
-            <button type="button" class="is-active" data-fiscal-tab="notes">Notas</button>
-            <button type="button" data-fiscal-tab="import">Importar relatório</button>
-            <button type="button" data-fiscal-tab="settings">Configuração fiscal</button>
-          </div>
-
-          <div class="fiscal-panel" data-fiscal-panel="notes">
-            <div class="fiscal-panel-head">
-              <div><h2>Prévia das notas</h2><p>Cada linha é uma nota sua: a comissão recebida de uma loja em um mês.</p></div>
-              <button type="button" class="fiscal-btn secondary" id="fiscal-refresh"><i class="fa-solid fa-rotate"></i> Atualizar</button>
+            <div class="fx-head-side">
+              <label class="fx-competence" data-fx-show="overview reports"><span>Competência</span><span class="fx-select-icon"><i class="fa-regular fa-calendar"></i><select id="fx-competence"><option value="">Sem relatório</option></select></span></label>
+              <div class="fx-env" data-fx-show="emit" id="fx-env">
+                <i class="fa-solid fa-flask" aria-hidden="true"></i>
+                <div><strong id="fx-env-title">Ambiente de testes</strong><small id="fx-env-sub">Produção restrita da Receita</small></div>
+                <label class="fx-switch"><input type="checkbox" id="fx-env-toggle" /><span></span></label>
+                <b>Produção</b>
+              </div>
             </div>
-            <div class="fiscal-toolbar">
-              <label>Situação<select id="fiscal-filter-status"><option value="">Todas</option><option value="pending">Com pendência</option><option value="ready">Prontas</option><option value="approved">Aprovadas</option><option value="uncertain">Em conciliação</option><option value="rejected">Rejeitadas</option><option value="homologated">Homologadas (teste)</option><option value="authorized">Autorizadas</option><option value="cancelled">Canceladas</option></select></label>
-              <label>Competência<input id="fiscal-filter-competence" type="month" /></label>
-              <label>Documento<input id="fiscal-filter-search" placeholder="CPF, CNPJ ou NIF" maxlength="40" /></label>
-              <label>Ambiente de transmissão<select id="fiscal-environment"><option value="restricted">Produção restrita (teste)</option><option value="production">Produção (nota real)</option></select></label>
+          </header>
+
+          <nav class="fx-tabs" role="tablist" aria-label="Notas fiscais">
+            <button type="button" class="is-active" data-fiscal-tab="overview">Visão geral</button>
+            <button type="button" data-fiscal-tab="emit">Emitir notas</button>
+            <button type="button" data-fiscal-tab="notes">Notas fiscais</button>
+            <button type="button" data-fiscal-tab="reports">Relatórios fiscais</button>
+            <button type="button" data-fiscal-tab="settings">Configurações <span class="fx-tab-dot hidden" id="fx-settings-dot"></span></button>
+          </nav>
+
+          <!-- VISÃO GERAL -->
+          <div class="fx-panel" data-fiscal-panel="overview">
+            <div class="fx-kpis fx-kpis-4">
+              <article class="fx-kpi"><span class="fx-ico orange"><i class="fa-solid fa-coins"></i></span><div><small>Comissões totais</small><strong data-fx="ov-total">R$ 0,00</strong><em>Total de comissões no período</em></div></article>
+              <article class="fx-kpi"><span class="fx-ico violet"><i class="fa-solid fa-store"></i></span><div><small>Lojas distintas</small><strong data-fx="ov-stores">0</strong><em>Lojas no relatório</em></div></article>
+              <article class="fx-kpi"><span class="fx-ico green"><i class="fa-solid fa-map-location-dot"></i></span><div><small>Comissões nacionais</small><strong data-fx="ov-national">R$ 0,00</strong><em data-fx="ov-national-sub">0 lojas (Brasil)</em></div></article>
+              <article class="fx-kpi"><span class="fx-ico blue"><i class="fa-solid fa-globe"></i></span><div><small>Comissões internacionais</small><strong data-fx="ov-foreign">R$ 0,00</strong><em data-fx="ov-foreign-sub">0 lojas (exterior)</em></div></article>
             </div>
-            <div class="fiscal-actions fiscal-batch">
-              <button type="button" class="fiscal-btn secondary" id="fiscal-approve-batch"><i class="fa-solid fa-check-double"></i> Aprovar prontas</button>
-              <button type="button" class="fiscal-btn secondary" id="fiscal-emit-batch"><i class="fa-solid fa-paper-plane"></i> Transmitir aprovadas (até 20)</button>
-              <button type="button" class="fiscal-btn secondary" id="fiscal-export"><i class="fa-solid fa-file-csv"></i> Exportar mês para o contador</button>
+
+            <div class="fx-grid fx-grid-ov">
+              <section class="fx-card">
+                <header class="fx-card-head"><div><h2>Distribuição por país do vendedor</h2><p>Comissões agrupadas por país de origem da loja.</p></div></header>
+                <table class="fx-table fx-table-soft"><thead><tr><th>País</th><th class="num">Lojas</th><th class="num">Comissões (R$)</th></tr></thead><tbody id="fx-ov-countries"></tbody></table>
+              </section>
+              <section class="fx-card">
+                <header class="fx-card-head"><div><h2>Processamento fiscal</h2><p>Status do tratamento dos registros do relatório.</p></div></header>
+                <div class="fx-flow">
+                  <button type="button" class="fx-flow-step blue" data-fx-go="emit"><i class="fa-solid fa-file-import"></i><span>Importados</span><strong data-fx="fl-imported">0</strong><em>Registros do relatório</em></button>
+                  <i class="fa-solid fa-chevron-right fx-flow-arrow"></i>
+                  <button type="button" class="fx-flow-step amber" data-fx-go="pending"><i class="fa-solid fa-triangle-exclamation"></i><span>Pendentes de validação</span><strong data-fx="fl-pending">0</strong><em>Registros com ajustes</em></button>
+                  <i class="fa-solid fa-chevron-right fx-flow-arrow"></i>
+                  <button type="button" class="fx-flow-step green" data-fx-go="ready"><i class="fa-regular fa-circle-check"></i><span>Prontos para emissão</span><strong data-fx="fl-ready">0</strong><em>Registros válidos</em></button>
+                  <i class="fa-solid fa-chevron-right fx-flow-arrow"></i>
+                  <button type="button" class="fx-flow-step violet" data-fx-go="issued"><i class="fa-regular fa-square-check"></i><span>Emitidos</span><strong data-fx="fl-issued">0</strong><em>Notas fiscais emitidas</em></button>
+                </div>
+                <div class="fx-note"><i class="fa-solid fa-circle-info"></i><span id="fx-ov-note">Importe o relatório da Shopee para começar.</span><button type="button" class="fx-link-btn" data-fx-go="pending">Ver pendências <i class="fa-solid fa-chevron-right"></i></button></div>
+              </section>
+            </div>
+
+            <div class="fx-grid fx-grid-ov2">
+              <section class="fx-card">
+                <header class="fx-card-head"><div><h2>Ações rápidas</h2><p>Principais tarefas do seu processo fiscal.</p></div></header>
+                <div class="fx-quick">
+                  <button type="button" data-fx-go="import"><i class="fa-solid fa-upload"></i><strong>Importar relatório <i class="fa-solid fa-chevron-right"></i></strong><span>CSV da Shopee</span></button>
+                  <button type="button" data-fx-go="pending"><i class="fa-solid fa-gear"></i><strong>Validar registros</strong><span>Conferir e ajustar dados</span></button>
+                  <button type="button" data-fx-go="emit"><i class="fa-regular fa-paper-plane"></i><strong>Emitir notas</strong><span>Transmitir NFS-e</span></button>
+                  <button type="button" data-fx-go="reports"><i class="fa-solid fa-chart-line"></i><strong>Relatório mensal</strong><span>Exportar para o contador</span></button>
+                </div>
+              </section>
+              <section class="fx-card">
+                <header class="fx-card-head"><div><h2>Últimas atividades</h2><p>Acompanhe o histórico recente do módulo.</p></div></header>
+                <ul class="fx-activity" id="fx-activity"><li class="fx-muted">Nenhuma atividade ainda.</li></ul>
+              </section>
+            </div>
+          </div>
+
+          <!-- EMITIR NOTAS -->
+          <div class="fx-panel hidden" data-fiscal-panel="emit">
+            <div class="fx-kpis fx-kpis-5" id="fx-emit-kpis"></div>
+
+            <ol class="fx-steps" id="fx-steps">
+              <li data-step="1"><b>1</b><div><strong>Importar</strong><span>Envie o relatório da Shopee</span></div></li>
+              <li data-step="2"><b>2</b><div><strong>Validar</strong><span>Verifique pendências</span></div></li>
+              <li data-step="3"><b>3</b><div><strong>Conferir</strong><span>Revise os dados</span></div></li>
+              <li data-step="4"><b>4</b><div><strong>Emitir</strong><span>Transmita as NFS-e</span></div></li>
+            </ol>
+
+            <section class="fx-card fx-import" id="fx-import-card">
+              <div class="fx-drop" id="fiscal-dropzone">
+                <input type="file" id="fiscal-file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <i class="fa-solid fa-cloud-arrow-up"></i>
+                <strong>Importar relatório da Shopee</strong>
+                <span>Envie o CSV do relatório de comissões de afiliado.</span>
+                <button type="button" class="fx-btn primary" id="fiscal-pick-file"><i class="fa-solid fa-upload"></i> Selecionar arquivo</button>
+                <em id="fiscal-file-name">Formatos aceitos: CSV ou XLSX (máx. 25 MB)</em>
+              </div>
+              <div class="fx-last-import" id="fx-last-import">
+                <p class="fx-muted">Nenhum relatório importado ainda.</p>
+              </div>
+              <div class="fx-import-flow hidden" id="fx-import-flow">
+                <label class="fx-field fx-field-inline">Data da prestação do serviço (opcional)<input type="date" id="fiscal-service-date" /><small>O relatório só traz o mês. Sem data, vale a regra de competência das Configurações.</small></label>
+                <div id="fiscal-mapping" class="fiscal-mapping hidden"></div>
+                <div id="fiscal-preview" class="fiscal-preview hidden"></div>
+                <div class="fx-actions">
+                  <button type="button" class="fx-btn" id="fiscal-preview-btn" disabled>Conferir arquivo</button>
+                  <button type="button" class="fx-btn primary" id="fiscal-import-btn" disabled>Importar e criar as notas</button>
+                </div>
+                <p class="fiscal-status" id="fiscal-import-status"></p>
+              </div>
+            </section>
+
+            <div class="fx-filters">
+              <label>Competência<span class="fx-select-icon"><i class="fa-regular fa-calendar"></i><select id="fx-emit-competence"><option value="">Todas</option></select></span></label>
+              <label>País<select id="fx-emit-country"><option value="">Todos os países</option><option value="BR">Brasil</option><option value="FOREIGN">Exterior</option></select></label>
+              <label>Status fiscal<select id="fx-emit-status"><option value="">Todos</option><option value="pending">Com pendência</option><option value="ready">Prontas para emitir</option><option value="approved">Aprovadas</option><option value="rejected">Rejeitadas</option><option value="uncertain">Em conciliação</option></select></label>
+              <label class="fx-search"><span>&nbsp;</span><span class="fx-input-icon"><i class="fa-solid fa-magnifying-glass"></i><input id="fx-emit-search" placeholder="Buscar por loja, razão social, ID da loja ou documento…" maxlength="60" /></span></label>
+              <div class="fx-filter-btns"><button type="button" class="fx-btn primary" id="fx-emit-filter"><i class="fa-solid fa-filter"></i> Filtrar</button><button type="button" class="fx-btn" id="fx-emit-clear"><i class="fa-solid fa-xmark"></i> Limpar</button></div>
+            </div>
+
+            <section class="fx-card fx-table-card">
+              <div class="fx-table-wrap">
+                <table class="fx-table">
+                  <thead><tr>
+                    <th class="chk"><input type="checkbox" id="fx-emit-all" aria-label="Selecionar a página" /></th>
+                    <th><button type="button" class="fx-sort is-active" data-fx-sort="emit:shop">Loja <i class="fa-solid fa-arrow-up"></i></button></th>
+                    <th>País</th>
+                    <th class="num"><button type="button" class="fx-sort" data-fx-sort="emit:amount">Comissão (R$) <i class="fa-solid fa-sort"></i></button></th>
+                    <th>Documento fiscal</th>
+                    <th><button type="button" class="fx-sort" data-fx-sort="emit:status">Validação <i class="fa-solid fa-sort"></i></button></th>
+                    <th class="act">Ação</th>
+                  </tr></thead>
+                  <tbody id="fx-emit-body"></tbody>
+                </table>
+              </div>
+              <div class="fx-empty hidden" id="fx-emit-empty"><strong>Nenhuma nota para emitir</strong><span>Importe o relatório da Shopee ou mude os filtros.</span></div>
+              <footer class="fx-table-foot">
+                <div class="fx-selection"><label class="fx-check"><input type="checkbox" id="fx-emit-all-foot" /><span id="fx-emit-selected">0 selecionadas</span></label><button type="button" class="fx-btn sm" id="fx-emit-mark-all"><i class="fa-regular fa-square-check"></i> Marcar todas</button><button type="button" class="fx-btn sm" id="fx-emit-unmark"><i class="fa-regular fa-circle-xmark"></i> Desmarcar</button></div>
+                <span class="fx-range" id="fx-emit-range"></span>
+                <label class="fx-per-page">Itens por página<select id="fx-emit-size"><option>25</option><option selected>50</option><option>100</option></select></label>
+                <div class="fx-pages" id="fx-emit-pages"></div>
+              </footer>
+            </section>
+
+            <div class="fx-confirm" id="fx-confirm">
+              <i class="fa-solid fa-triangle-exclamation"></i>
+              <div><strong id="fx-confirm-title">A transmissão exige confirmação explícita</strong><span id="fx-confirm-text">Antes de emitir, confira os dados e a competência selecionada.</span></div>
+              <label class="fx-check"><input type="checkbox" id="fx-confirm-check" /><span>Confirmo que os dados foram conferidos e autorizo a emissão das notas fiscais.</span></label>
+              <button type="button" class="fx-btn primary lg" id="fx-emit-selected-btn" disabled><i class="fa-regular fa-paper-plane"></i> Emitir selecionadas (0)</button>
             </div>
             <p class="fiscal-status" id="fiscal-notes-status"></p>
-            <div id="fiscal-notes-empty" class="fiscal-empty">
-              <i class="fa-regular fa-file-lines"></i><strong>Nenhuma prévia fiscal</strong><span>Importe o relatório fiscal da Shopee para começar.</span>
-            </div>
-            <div class="fiscal-table-wrap hidden" id="fiscal-notes-wrap">
-              <table class="fiscal-table">
-                <thead><tr><th>Loja que pagou a comissão</th><th>Competência</th><th>Valor</th><th>Situação</th><th></th></tr></thead>
-                <tbody id="fiscal-notes-body"></tbody>
-              </table>
-            </div>
-            <div class="fiscal-pagination hidden" id="fiscal-pagination">
-              <button type="button" class="fiscal-btn secondary" id="fiscal-page-prev">Anterior</button>
-              <span id="fiscal-page-label"></span>
-              <button type="button" class="fiscal-btn secondary" id="fiscal-page-next">Próxima</button>
-            </div>
           </div>
 
-          <div class="fiscal-panel hidden" data-fiscal-panel="import">
-            <div class="fiscal-panel-head"><div><h2>Importar relatório fiscal de afiliado</h2><p>Use o CSV que a Shopee disponibiliza para afiliados, com os dados de cada loja e a comissão que você recebeu dela.</p></div></div>
-            <div class="fiscal-upload" id="fiscal-dropzone">
-              <input type="file" id="fiscal-file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
-              <i class="fa-solid fa-cloud-arrow-up"></i>
-              <strong>Escolha o seu relatório de comissões de afiliado</strong>
-              <span>CSV da Shopee ou XLSX. As comissões são agrupadas por loja e mês.</span>
-              <button type="button" class="fiscal-btn secondary" id="fiscal-pick-file">Selecionar arquivo</button>
-              <em id="fiscal-file-name">Nenhum arquivo selecionado</em>
+          <!-- NOTAS FISCAIS -->
+          <div class="fx-panel hidden" data-fiscal-panel="notes">
+            <div class="fx-kpis fx-kpis-4">
+              <button type="button" class="fx-kpi fx-kpi-btn" data-fx-group=""><span class="fx-ico blue"><i class="fa-regular fa-file-lines"></i></span><div><small>Todas</small><strong data-fx="nt-all">0</strong><em>Notas no período</em></div></button>
+              <button type="button" class="fx-kpi fx-kpi-btn tint-green" data-fx-group="issued"><span class="fx-ico green"><i class="fa-regular fa-circle-check"></i></span><div><small>Emitidas</small><strong data-fx="nt-issued">0</strong><em data-fx="nt-issued-sub">R$ 0,00</em></div></button>
+              <button type="button" class="fx-kpi fx-kpi-btn tint-amber" data-fx-group="open"><span class="fx-ico amber"><i class="fa-solid fa-hourglass-half"></i></span><div><small>Pendentes</small><strong data-fx="nt-open">0</strong><em data-fx="nt-open-sub">R$ 0,00</em></div></button>
+              <button type="button" class="fx-kpi fx-kpi-btn tint-red" data-fx-group="error"><span class="fx-ico red"><i class="fa-regular fa-circle-xmark"></i></span><div><small>Com erro</small><strong data-fx="nt-error">0</strong><em data-fx="nt-error-sub">R$ 0,00</em></div></button>
             </div>
-            <label class="fiscal-inline-field">Data da prestação do serviço (opcional)<input type="date" id="fiscal-service-date" /><small>O relatório só traz o mês. Informe a data do fato gerador definida com o contador; sem ela, vale a regra de competência da configuração fiscal.</small></label>
-            <div id="fiscal-mapping" class="fiscal-mapping hidden"></div>
-            <div id="fiscal-preview" class="fiscal-preview hidden"></div>
-            <div class="fiscal-actions">
-              <button type="button" class="fiscal-btn secondary" id="fiscal-preview-btn" disabled>Conferir arquivo</button>
-              <button type="button" class="fiscal-btn primary" id="fiscal-import-btn" disabled>Importar e criar prévias</button>
+
+            <div class="fx-filters fx-filters-notes">
+              <label>Competência<span class="fx-select-icon"><i class="fa-regular fa-calendar"></i><select id="fx-notes-competence"><option value="">Todas</option></select></span></label>
+              <label>Status<select id="fiscal-filter-status"><option value="">Todos</option><option value="authorized">Autorizada</option><option value="homologated">Homologada (teste)</option><option value="approved">Aguardando emissão</option><option value="ready">Pronta</option><option value="pending">Com pendência</option><option value="rejected">Rejeitada</option><option value="uncertain">Em conciliação</option><option value="cancelled">Cancelada</option></select></label>
+              <label>País do tomador<select id="fx-notes-country"><option value="">Todos os países</option><option value="BR">Brasil</option><option value="FOREIGN">Exterior</option></select></label>
+              <label>Período de emissão<span class="fx-period"><input type="date" id="fx-notes-from" /><input type="date" id="fx-notes-to" /></span></label>
+              <label class="fx-search"><span>Buscar</span><span class="fx-input-icon"><i class="fa-solid fa-magnifying-glass"></i><input id="fiscal-filter-search" placeholder="Tomador, CNPJ/CPF, NIF ou ID da loja…" maxlength="60" /></span></label>
+              <div class="fx-filter-btns"><button type="button" class="fx-btn primary" id="fx-notes-filter"><i class="fa-solid fa-filter"></i> Filtrar</button><button type="button" class="fx-btn" id="fx-notes-clear"><i class="fa-solid fa-xmark"></i> Limpar</button></div>
             </div>
-            <p class="fiscal-status" id="fiscal-import-status"></p>
+
+            <div class="fx-info"><i class="fa-solid fa-circle-info"></i><strong>Uma comissão não pode gerar mais de uma nota fiscal.</strong><span>O sistema verifica duplicidades automaticamente com base na loja, no documento e na competência.</span></div>
+
+            <section class="fx-card fx-table-card">
+              <div class="fx-table-wrap">
+                <table class="fx-table">
+                  <thead><tr>
+                    <th class="chk"><input type="checkbox" id="fx-notes-all" aria-label="Selecionar a página" /></th>
+                    <th><button type="button" class="fx-sort is-active" data-fx-sort="notes:number">Número <i class="fa-solid fa-arrow-down"></i></button></th>
+                    <th>Competência</th>
+                    <th><button type="button" class="fx-sort" data-fx-sort="notes:name">Tomador (vendedor) <i class="fa-solid fa-sort"></i></button></th>
+                    <th class="num"><button type="button" class="fx-sort" data-fx-sort="notes:amount">Valor (R$) <i class="fa-solid fa-sort"></i></button></th>
+                    <th><button type="button" class="fx-sort" data-fx-sort="notes:status">Status <i class="fa-solid fa-sort"></i></button></th>
+                    <th>Emissão</th>
+                    <th>Documentos</th>
+                    <th class="act">Ações</th>
+                  </tr></thead>
+                  <tbody id="fiscal-notes-body"></tbody>
+                </table>
+              </div>
+              <div class="fx-empty hidden" id="fiscal-notes-empty"><strong>Nenhuma nota fiscal</strong><span>As notas aparecem aqui depois da importação do relatório.</span></div>
+              <footer class="fx-table-foot">
+                <div class="fx-selection"><label class="fx-check"><input type="checkbox" id="fx-notes-all-foot" /><span id="fx-notes-selected">0 selecionadas</span></label><button type="button" class="fx-btn sm" id="fx-notes-cancel" disabled><i class="fa-regular fa-trash-can"></i> Cancelar notas</button><button type="button" class="fx-btn sm" id="fx-notes-download" disabled><i class="fa-solid fa-download"></i> Baixar selecionadas</button></div>
+                <span class="fx-range" id="fx-notes-range"></span>
+                <label class="fx-per-page">Itens por página<select id="fx-notes-size"><option>25</option><option selected>50</option><option>100</option></select></label>
+                <div class="fx-pages" id="fx-notes-pages"></div>
+              </footer>
+            </section>
+            <p class="fiscal-status" id="fx-notes-status"></p>
           </div>
 
-          <div class="fiscal-panel hidden" data-fiscal-panel="settings">
-            <div class="fiscal-panel-head"><div><h2>Seus dados de afiliado</h2><p>Dados da sua empresa (o CNPJ do afiliado), que emite as notas. Revise tudo com o seu contador.</p></div><span class="fiscal-chip" id="fiscal-profile-chip">Cadastro incompleto</span></div>
-            <form id="fiscal-profile-form" class="fiscal-form">
-              <h3 class="span-2 fiscal-form-title">Sua empresa (afiliado)</h3>
-              <label class="span-2">Razão social<input name="legalName" maxlength="180" required /></label>
-              <label>Nome fantasia<input name="tradeName" maxlength="180" /></label>
-              <label>CNPJ<span class="fiscal-input-action"><input name="cnpj" inputmode="numeric" maxlength="18" required /><button type="button" class="fiscal-btn secondary" id="fiscal-cnpj-lookup">Buscar dados</button></span><small class="fiscal-field-hint" id="fiscal-cnpj-status">Preenche razão social, município e regime pelo CNPJ.</small></label>
-              <label>Inscrição municipal<input name="municipalRegistration" maxlength="40" /></label>
-              <label>UF da sua empresa<select id="fiscal-uf"><option value="">Escolha a UF</option></select></label>
-              <label>Município da sua empresa<select id="fiscal-city" disabled><option value="">Escolha a UF primeiro</option></select><input type="hidden" name="municipalityCode" /><small class="fiscal-field-hint" id="fiscal-city-code"></small></label>
+          <!-- RELATÓRIOS FISCAIS -->
+          <div class="fx-panel hidden" data-fiscal-panel="reports">
+            <div class="fx-kpis fx-kpis-4">
+              <article class="fx-kpi tint-orange"><span class="fx-ico orange"><i class="fa-solid fa-coins"></i></span><div><small>Comissões totais</small><strong data-fx="rp-total">R$ 0,00</strong><em data-fx="rp-total-sub">0 registros</em></div></article>
+              <article class="fx-kpi tint-green"><span class="fx-ico green"><i class="fa-regular fa-file-lines"></i></span><div><small>Notas autorizadas</small><strong data-fx="rp-issued">0</strong><em data-fx="rp-issued-sub">0% do total</em></div></article>
+              <article class="fx-kpi tint-amber"><span class="fx-ico amber"><i class="fa-solid fa-hourglass-half"></i></span><div><small>Pendências</small><strong data-fx="rp-open">0</strong><em data-fx="rp-open-sub">0% do total</em></div></article>
+              <article class="fx-kpi tint-blue"><span class="fx-ico blue"><i class="fa-solid fa-file-invoice-dollar"></i></span><div><small>Valor emitido</small><strong data-fx="rp-value">R$ 0,00</strong><em data-fx="rp-value-sub">0% das comissões</em></div></article>
+            </div>
 
-              <h3 class="span-2 fiscal-form-title">Regime tributário</h3>
-              <label>Regime da sua empresa<select name="taxRegime"><option value="">Escolha o regime</option><option value="MEI">MEI</option><option value="Simples Nacional">Simples Nacional (ME/EPP)</option><option value="Lucro Presumido">Lucro Presumido</option><option value="Lucro Real">Lucro Real</option><option value="Outro não optante">Outro (não optante do Simples)</option></select></label>
-              <label data-fiscal-only="simples">Apuração no Simples<select name="simpleAssessmentRegime"><option value="1">Tributos federais e ISS pelo Simples</option><option value="2">Federais pelo Simples, ISS fora do Simples</option><option value="3">Federais e ISS fora do Simples</option></select></label>
-              <label>Regime especial<select name="specialTaxRegime"><option value="0">Nenhum</option><option value="1">Ato cooperado</option><option value="2">Estimativa</option><option value="3">Microempresa municipal</option><option value="4">Notário ou registrador</option><option value="5">Profissional autônomo</option><option value="6">Sociedade de profissionais</option><option value="9">Outros</option></select></label>
+            <div class="fx-grid fx-grid-rp">
+              <section class="fx-card">
+                <header class="fx-card-head"><div><h2><i class="fa-solid fa-chart-column fx-title-ico"></i> Comissões e notas emitidas por mês</h2><p>Evolução das comissões recebidas e do valor emitido em NFS-e.</p></div><div class="fx-legend"><span class="c1"></span>Comissões (R$)<span class="c2"></span>Notas emitidas (R$)</div></header>
+                <div class="fx-chart" id="fx-chart"></div>
+              </section>
+              <section class="fx-card">
+                <header class="fx-card-head"><div><h2><i class="fa-solid fa-globe fx-title-ico"></i> Comissões por país (competência)</h2><p>Distribuição das comissões conforme o país do vendedor.</p></div></header>
+                <table class="fx-table fx-table-soft"><thead><tr><th>País</th><th class="num">Lojas</th><th class="num">Comissão (R$)</th><th class="num">% do total</th></tr></thead><tbody id="fx-rp-countries"></tbody></table>
+              </section>
+            </div>
 
-              <h3 class="span-2 fiscal-form-title">Serviço e ISS</h3>
-              <label class="span-2">Serviço prestado (código nacional)<select id="fiscal-service-preset">
-                <option value="">Escolha com o contador</option>
-                <option value="170601">17.06.01 — Propaganda e publicidade, inclusive promoção de vendas</option>
-                <option value="172501">17.25.01 — Inserção de textos, desenhos e materiais de propaganda em qualquer meio (internet)</option>
-                <option value="100501">10.05.01 — Agenciamento, corretagem ou intermediação de bens móveis</option>
-                <option value="100901">10.09.01 — Representação de qualquer natureza, inclusive comercial</option>
-                <option value="other">Outro código…</option>
-              </select><input type="hidden" name="serviceCode" /><small class="fiscal-field-hint">A escolha depende do seu contrato e da atividade no CNPJ. O contador confirma qual vale para você.</small></label>
-              <label class="hidden" id="fiscal-service-other-wrap">Outro código nacional (6 dígitos)<input id="fiscal-service-other" inputmode="numeric" maxlength="6" /></label>
-              <label>Código municipal complementar<input name="municipalServiceCode" maxlength="20" /></label>
-              <label>Código NBS<input name="nbsCode" inputmode="numeric" maxlength="9" placeholder="Confirmar com o contador" /></label>
-              <label>Série DPS<input name="series" inputmode="numeric" maxlength="5" value="49999" required /></label>
-              <label>Tributação do ISS<select name="issTaxation"><option value="1">Operação tributável</option><option value="2">Imunidade</option><option value="3">Exportação de serviço</option><option value="4">Não incidência</option></select></label>
-              <label>Retenção do ISS<select name="issRetention"><option value="1">Não retido</option><option value="2">Retido pelo tomador</option><option value="3">Retido pelo intermediário</option></select></label>
-              <label>Alíquota do ISS (%) — só quando o município exige<input name="issRate" inputmode="decimal" /></label>
-              <label>Data de competência<select name="competenceRule"><option value="">Escolha com o contador</option><option value="last_day">Último dia do mês do relatório</option><option value="per_import">Data informada em cada importação</option></select></label>
+            <section class="fx-card">
+              <header class="fx-card-head"><div class="fx-head-ico"><i class="fa-solid fa-shield-halved fx-title-ico"></i><div><h2>Fechamento fiscal da competência</h2><p>Confira os itens obrigatórios antes de encerrar o mês.</p></div></div>
+                <div class="fx-actions-inline"><button type="button" class="fx-btn" id="fiscal-export"><i class="fa-solid fa-download"></i> Exportar CSV</button><button type="button" class="fx-btn" id="fx-export-pdf"><i class="fa-regular fa-file-pdf"></i> Exportar PDF</button><button type="button" class="fx-btn primary" id="fx-package"><i class="fa-solid fa-layer-group"></i> Pacote para contabilidade</button></div></header>
+              <div class="fx-closing" id="fx-closing"></div>
+            </section>
 
-              <h3 class="span-2 fiscal-form-title">Tributos aproximados e federais</h3>
-              <label>Tributos aproximados<select name="totalsMode"><option value="not_informed">Não informar (Decreto 8.264/2014)</option><option value="simple_rate" data-fiscal-only="simples">Percentual do Simples Nacional</option><option value="percent">Percentuais federal, estadual e municipal</option></select></label>
-              <label data-fiscal-totals="simple_rate">Percentual do Simples (%)<input name="approximateTaxPct" inputmode="decimal" /></label>
-              <label data-fiscal-totals="percent">Federal (%)<input name="approximateFederalPct" inputmode="decimal" /></label>
-              <label data-fiscal-totals="percent">Estadual (%)<input name="approximateStatePct" inputmode="decimal" /></label>
-              <label data-fiscal-totals="percent">Municipal (%)<input name="approximateMunicipalPct" inputmode="decimal" /></label>
-              <label data-fiscal-only="nao-optante">CST de PIS/COFINS<input name="pisCofinsCst" inputmode="numeric" maxlength="2" placeholder="Ex.: 01" /></label>
-              <label data-fiscal-only="nao-optante">Alíquota PIS (%)<input name="pisRate" inputmode="decimal" /></label>
-              <label data-fiscal-only="nao-optante">Alíquota COFINS (%)<input name="cofinsRate" inputmode="decimal" /></label>
-              <label data-fiscal-only="nao-optante">Tipo de retenção PIS/COFINS<input name="pisCofinsRetention" inputmode="numeric" maxlength="1" placeholder="Código do leiaute" /></label>
-              <label>Retenção IRRF (%)<input name="irrfRetentionPct" inputmode="decimal" /></label>
-              <label>Retenção CSLL (%)<input name="csllRetentionPct" inputmode="decimal" /></label>
-              <label>Retenção INSS/CP (%)<input name="cpRetentionPct" inputmode="decimal" /></label>
-              <label>Tratamento IBS/CBS<select name="ibscbsStatus"><option value="pending">Pendente de validação</option><option value="not_applicable">Não aplicável, confirmado</option><option value="configured">Exige campos adicionais</option></select></label>
+            <section class="fx-card fx-table-card">
+              <header class="fx-card-head"><div class="fx-head-ico"><i class="fa-regular fa-file-lines fx-title-ico"></i><div><h2>Relatórios gerados</h2><p>Histórico dos relatórios fiscais importados e consolidados.</p></div></div></header>
+              <div class="fx-table-wrap">
+                <table class="fx-table"><thead><tr><th>Competência</th><th>Arquivo importado</th><th class="num">Registros</th><th class="num">Comissões (R$)</th><th class="num">Notas emitidas</th><th>Situação</th><th>Gerado em</th><th class="act">Ações</th></tr></thead><tbody id="fx-rp-imports"></tbody></table>
+              </div>
+            </section>
+            <p class="fiscal-status" id="fx-reports-status"></p>
+          </div>
 
-              <h3 class="span-2 fiscal-form-title">Comissões de lojas do exterior</h3>
-              <p class="span-2 fiscal-hint">Para comissões pagas por lojas de fora do Brasil (ex.: China e Coreia). Valem para todas; cada nota pode ser ajustada. Os itens já vêm no que vale para afiliado Shopee; a tributação do ISS decide o contador: se a loja vende para consumidores no Brasil, o resultado do serviço costuma ficar no Brasil (operação tributável), e não é exportação.</p>
-              <label>Tributação do ISS no exterior<select name="foreignIssTaxation"><option value="">Escolha com o contador</option><option value="1">Operação tributável (resultado no Brasil)</option><option value="3">Exportação de serviço (resultado no exterior)</option></select></label>
-              <label>Moeda do contrato<select name="foreignCurrency"><option value="">Escolha</option><option value="790" selected>Real (BRL) — a Shopee paga em reais (recomendado)</option><option value="220">Dólar dos EUA (USD)</option></select></label>
-              <label>Modo de prestação<select name="foreignServiceMode"><option value="">Escolha</option><option value="1" selected>Transfronteiriço — você presta daqui para a loja lá fora (recomendado)</option><option value="2">Consumo no Brasil</option><option value="3">Presença comercial no exterior</option><option value="4">Movimento temporário de pessoas físicas</option><option value="0">Desconhecido</option></select></label>
-              <label>Vínculo entre você e a loja<select name="foreignRelationship"><option value="">Escolha</option><option value="0" selected>Sem vínculo (recomendado)</option><option value="1">Controlada</option><option value="2">Controladora</option><option value="3">Coligada</option><option value="4">Matriz</option><option value="5">Filial ou sucursal</option><option value="6">Outro vínculo</option><option value="9">Desconhecido</option></select></label>
-              <label>Apoio ao comércio exterior (seu)<select name="foreignSupportProvider"><option value="">Escolha</option><option value="01" selected>Nenhum (recomendado)</option><option value="02">ACC</option><option value="03">ACE</option><option value="04">BNDES-Exim Pós-Embarque</option><option value="05">BNDES-Exim Pré-Embarque</option><option value="06">FGE</option><option value="07">PROEX Equalização</option><option value="08">PROEX Financiamento</option><option value="00">Desconhecido</option></select></label>
-              <label>Apoio ao comércio exterior (da loja)<select name="foreignSupportRecipient"><option value="">Escolha</option><option value="01" selected>Nenhum (recomendado)</option><option value="05">Comissão a agentes externos na exportação</option><option value="14">Promoção de serviços no exterior</option><option value="00">Desconhecido</option></select></label>
-              <label>Movimentação temporária de bens<select name="foreignTemporaryGoods"><option value="">Escolha</option><option value="1" selected>Não (recomendado)</option><option value="2">Vinculada a Declaração de Importação</option><option value="3">Vinculada a Declaração de Exportação</option><option value="0">Desconhecido</option></select></label>
-              <label>Compartilhar com o MDIC<select name="foreignShareMdic"><option value="">Escolha</option><option value="0" selected>Não enviar (recomendado)</option><option value="1">Enviar</option></select></label>
+          <!-- CONFIGURAÇÕES -->
+          <div class="fx-panel hidden" data-fiscal-panel="settings">
+            <div class="fx-alert"><i class="fa-solid fa-triangle-exclamation"></i><div><strong>Os códigos tributários e alíquotas precisam ser validados antes da emissão.</strong><span>As informações desta tela são a configuração padrão. Confirme com o seu contador se os dados, códigos e enquadramento fiscal estão corretos para a sua empresa e município.</span></div><span class="fx-pill" id="fiscal-profile-chip">Cadastro incompleto</span></div>
 
-              <label class="span-2">Descrição do serviço<textarea name="descriptionTemplate" rows="3" maxlength="1000">Serviços de divulgação de produtos como afiliado Shopee, referentes a {mes}/{ano}.</textarea></label>
-              <label class="fiscal-check span-2"><input type="checkbox" name="accountantConfirmed" /><span>Confirmo que códigos, regime, tributação, competência, município e IBS/CBS foram revisados com o contador. Alterar a configuração exige nova confirmação.</span></label>
-              <div class="span-2 fiscal-actions"><button type="submit" class="fiscal-btn primary">Salvar configuração</button></div>
-              <p class="span-2 fiscal-status" id="fiscal-profile-status"></p>
+            <form id="fiscal-profile-form" class="fx-settings" novalidate>
+              <nav class="fx-side" aria-label="Seções da configuração">
+                <button type="button" class="is-active" data-fx-anchor="fx-sec-company"><i class="fa-regular fa-file-lines"></i> Dados da empresa</button>
+                <button type="button" data-fx-anchor="fx-sec-tax"><i class="fa-solid fa-percent"></i> Tributação</button>
+                <button type="button" data-fx-anchor="fx-sec-cert"><i class="fa-solid fa-award"></i> Certificado A1</button>
+                <button type="button" data-fx-anchor="fx-sec-api"><i class="fa-solid fa-code"></i> Integração NFS-e</button>
+                <button type="button" data-fx-anchor="fx-sec-prefs"><i class="fa-solid fa-gear"></i> Preferências de emissão</button>
+              </nav>
+
+              <div class="fx-settings-main">
+                <section class="fx-card" id="fx-sec-company">
+                  <header class="fx-card-head"><div class="fx-head-ico"><span class="fx-ico slate"><i class="fa-regular fa-building"></i></span><div><h2>Dados da empresa</h2><p>Informações cadastrais utilizadas na emissão da NFS-e.</p></div></div></header>
+                  <div class="fx-form fx-form-company">
+                    <label class="fx-field c-6">Razão social *<input name="legalName" maxlength="180" /></label>
+                    <label class="fx-field c-3">Nome fantasia<input name="tradeName" maxlength="180" /></label>
+                    <label class="fx-field c-3">CNPJ *<span class="fx-input-action"><input name="cnpj" inputmode="numeric" maxlength="18" /><button type="button" class="fx-btn sm" id="fiscal-cnpj-lookup">Buscar</button></span><small class="fiscal-field-hint" id="fiscal-cnpj-status">Preenche os dados pelo CNPJ na Receita.</small></label>
+                    <label class="fx-field c-2">Inscrição municipal<input name="municipalRegistration" maxlength="40" /></label>
+                    <label class="fx-field c-2">Inscrição estadual<input name="stateRegistration" maxlength="30" placeholder="Isento" /></label>
+                    <label class="fx-field c-4">Município *<select id="fiscal-city" disabled><option value="">Escolha a UF primeiro</option></select><input type="hidden" name="municipalityCode" /><small class="fiscal-field-hint" id="fiscal-city-code"></small></label>
+                    <label class="fx-field c-2">UF *<select id="fiscal-uf"><option value="">UF</option></select></label>
+                    <label class="fx-field c-2">CEP<input name="companyZip" inputmode="numeric" maxlength="9" /></label>
+                    <label class="fx-field c-5">Endereço<input name="companyStreet" maxlength="120" /></label>
+                    <label class="fx-field c-2">Número<input name="companyNumber" maxlength="20" /></label>
+                    <label class="fx-field c-2">Complemento<input name="companyComplement" maxlength="60" /></label>
+                    <label class="fx-field c-3">Bairro<input name="companyDistrict" maxlength="60" /></label>
+                  </div>
+                  <div class="fx-summary">
+                    <div class="fx-sum orange"><span class="fx-ico orange"><i class="fa-solid fa-layer-group"></i></span><div><small>Regime tributário</small><strong data-fx="sum-regime">Não definido</strong></div></div>
+                    <div class="fx-sum"><span class="fx-ico blue"><i class="fa-regular fa-file-lines"></i></span><div><small>Código de serviço (LC 116)</small><strong data-fx="sum-service">—</strong><em data-fx="sum-service-sub">Escolha em Tributação</em></div></div>
+                    <div class="fx-sum"><span class="fx-ico green"><i class="fa-solid fa-tag"></i></span><div><small>Código NBS</small><strong data-fx="sum-nbs">—</strong><em>Nomenclatura de serviços</em></div></div>
+                    <div class="fx-sum"><span class="fx-ico orange"><i class="fa-solid fa-percent"></i></span><div><small>Alíquota ISS</small><strong data-fx="sum-iss">—</strong><em>Só quando o município exige</em></div></div>
+                  </div>
+                </section>
+
+                <section class="fx-card">
+                  <header class="fx-card-head"><div class="fx-head-ico"><span class="fx-ico slate"><i class="fa-solid fa-sliders"></i></span><div><h2>Demais configurações</h2><p>Ajustes de tributação, certificado, integração e regras de emissão.</p></div></div></header>
+                  <div class="fx-subgrid">
+                    <div class="fx-sub fx-sub-wide" id="fx-sec-tax">
+                      <h3><i class="fa-solid fa-building-columns"></i> Regime e tributação</h3>
+                      <div class="fx-form fx-form-2">
+                        <label class="fx-field">Regime tributário *<select name="taxRegime"><option value="">Escolha o regime</option><option value="MEI">MEI</option><option value="Simples Nacional">Simples Nacional (ME/EPP)</option><option value="Lucro Presumido">Lucro Presumido</option><option value="Lucro Real">Lucro Real</option><option value="Outro não optante">Outro (não optante do Simples)</option></select></label>
+                        <label class="fx-field">Tratamento do IBS/CBS<select name="ibscbsStatus"><option value="pending">Pendente de validação</option><option value="not_applicable">Não se aplica (confirmado)</option><option value="configured">Exige campos adicionais</option></select></label>
+                        <label class="fx-field" data-fiscal-only="simples">Apuração no Simples<select name="simpleAssessmentRegime"><option value="1">Tributos federais e ISS pelo Simples</option><option value="2">Federais pelo Simples, ISS fora do Simples</option><option value="3">Federais e ISS fora do Simples</option></select></label>
+                        <label class="fx-field">Regime especial<select name="specialTaxRegime"><option value="0">Nenhum</option><option value="1">Ato cooperado</option><option value="2">Estimativa</option><option value="3">Microempresa municipal</option><option value="4">Notário ou registrador</option><option value="5">Profissional autônomo</option><option value="6">Sociedade de profissionais</option><option value="9">Outros</option></select></label>
+                        <label class="fx-field c-full">Código de serviço (LC 116) *<select id="fiscal-service-preset">
+                          <option value="">Escolha com o contador</option>
+                          <option value="170601">17.06.01 — Propaganda e publicidade, inclusive promoção de vendas</option>
+                          <option value="172501">17.25.01 — Inserção de textos, desenhos e materiais de propaganda (internet)</option>
+                          <option value="100501">10.05.01 — Agenciamento, corretagem ou intermediação de bens móveis</option>
+                          <option value="100901">10.09.01 — Representação de qualquer natureza, inclusive comercial</option>
+                          <option value="other">Outro código…</option>
+                        </select><input type="hidden" name="serviceCode" /></label>
+                        <label class="fx-field hidden" id="fiscal-service-other-wrap">Outro código nacional (6 dígitos)<input id="fiscal-service-other" inputmode="numeric" maxlength="6" /></label>
+                        <label class="fx-field">Código NBS<input name="nbsCode" inputmode="numeric" maxlength="9" placeholder="Confirmar com o contador" /></label>
+                        <label class="fx-field">Código municipal complementar<input name="municipalServiceCode" maxlength="20" /></label>
+                        <label class="fx-field">Tributação do ISS<select name="issTaxation"><option value="1">Operação tributável</option><option value="2">Imunidade</option><option value="3">Exportação de serviço</option><option value="4">Não incidência</option></select></label>
+                        <label class="fx-field">Retenção do ISS<select name="issRetention"><option value="1">Não retido</option><option value="2">Retido pelo tomador</option><option value="3">Retido pelo intermediário</option></select></label>
+                        <label class="fx-field">Alíquota do ISS (%)<input name="issRate" inputmode="decimal" placeholder="Só quando o município exige" /></label>
+                        <label class="fx-field">Tributos aproximados<select name="totalsMode"><option value="not_informed">Não informar (Decreto 8.264/2014)</option><option value="simple_rate" data-fiscal-only="simples">Percentual do Simples Nacional</option><option value="percent">Percentuais federal, estadual e municipal</option></select></label>
+                        <label class="fx-field" data-fiscal-totals="simple_rate">Percentual do Simples (%)<input name="approximateTaxPct" inputmode="decimal" /></label>
+                        <label class="fx-field" data-fiscal-totals="percent">Federal (%)<input name="approximateFederalPct" inputmode="decimal" /></label>
+                        <label class="fx-field" data-fiscal-totals="percent">Estadual (%)<input name="approximateStatePct" inputmode="decimal" /></label>
+                        <label class="fx-field" data-fiscal-totals="percent">Municipal (%)<input name="approximateMunicipalPct" inputmode="decimal" /></label>
+                        <label class="fx-field" data-fiscal-only="nao-optante">CST de PIS/COFINS<input name="pisCofinsCst" inputmode="numeric" maxlength="2" placeholder="Ex.: 01" /></label>
+                        <label class="fx-field" data-fiscal-only="nao-optante">Alíquota PIS (%)<input name="pisRate" inputmode="decimal" /></label>
+                        <label class="fx-field" data-fiscal-only="nao-optante">Alíquota COFINS (%)<input name="cofinsRate" inputmode="decimal" /></label>
+                        <label class="fx-field" data-fiscal-only="nao-optante">Tipo de retenção PIS/COFINS<input name="pisCofinsRetention" inputmode="numeric" maxlength="1" placeholder="Código do leiaute" /></label>
+                        <label class="fx-field">Retenção IRRF (%)<input name="irrfRetentionPct" inputmode="decimal" /></label>
+                        <label class="fx-field">Retenção CSLL (%)<input name="csllRetentionPct" inputmode="decimal" /></label>
+                        <label class="fx-field">Retenção INSS/CP (%)<input name="cpRetentionPct" inputmode="decimal" /></label>
+                      </div>
+                    </div>
+
+                    <div class="fx-sub" id="fx-sec-cert">
+                      <h3><i class="fa-solid fa-award"></i> Certificado digital <span class="fx-badge" id="fx-cert-badge">Não carregado</span></h3>
+                      <p class="fx-hint">O PFX/P12 e a senha ficam só nesta aba do navegador, para validar, consultar o município e transmitir. Não são guardados no servidor.</p>
+                      <div class="fx-form fx-form-2">
+                        <label class="fx-field">Tipo de certificado<input value="A1 (arquivo .pfx)" disabled /></label>
+                        <label class="fx-field">Validade<input id="fx-cert-validity" value="—" disabled /></label>
+                        <label class="fx-field">Arquivo do certificado<input type="file" id="fiscal-cert-file" accept=".pfx,.p12" /></label>
+                        <label class="fx-field">Senha do certificado<input type="password" id="fiscal-cert-password" autocomplete="off" /></label>
+                      </div>
+                      <div class="fx-actions"><button type="button" class="fx-btn" id="fiscal-cert-test"><i class="fa-solid fa-upload"></i> Validar certificado</button></div>
+                      <p class="fiscal-status" id="fiscal-cert-status"></p>
+                    </div>
+
+                    <div class="fx-sub" id="fx-sec-api">
+                      <h3><i class="fa-solid fa-link"></i> Integração com a NFS-e</h3>
+                      <p class="fx-hint">Ambiente da API nacional (Sefin/ADN).</p>
+                      <div class="fx-radios">
+                        <label class="fx-radio"><input type="radio" name="fxApiEnv" value="restricted" checked /><span>Homologação <small>(testes)</small></span></label>
+                        <label class="fx-radio"><input type="radio" name="fxApiEnv" value="production" /><span>Produção <small>(emissão real)</small></span></label>
+                      </div>
+                      <div class="fx-conn" id="fx-conn"><i class="fa-regular fa-circle"></i><div><strong>Sem teste de conexão</strong><small>Consulte os parâmetros do município com o certificado.</small></div></div>
+                      <p class="fiscal-status" id="fiscal-municipality-status"></p>
+                    </div>
+
+                    <div class="fx-sub" id="fx-sec-prefs">
+                      <h3><i class="fa-regular fa-file-lines"></i> Importação do relatório Shopee</h3>
+                      <div class="fx-form fx-form-2">
+                        <div class="fx-field">Formato aceito<div class="fx-checks"><span class="fx-check-static is-on">CSV (padrão Shopee)</span><span class="fx-check-static is-on">XLSX</span></div></div>
+                        <label class="fx-field">Competência padrão<select name="competenceRule"><option value="">Escolha com o contador</option><option value="last_day">Último dia do mês do relatório</option><option value="per_import">Data informada em cada importação</option></select></label>
+                      </div>
+                      <p class="fx-hint"><i class="fa-regular fa-square-check"></i> Linhas repetidas (mesma loja e competência) são ignoradas automaticamente.</p>
+                    </div>
+
+                    <div class="fx-sub">
+                      <h3><i class="fa-solid fa-diagram-project"></i> Regras de agrupamento</h3>
+                      <div class="fx-form fx-form-2">
+                        <div class="fx-field">Tomadores nacionais (Brasil)<div class="fx-checks"><span class="fx-check-static is-on">1 nota por loja (recomendado)</span></div></div>
+                        <div class="fx-field">Tomadores estrangeiros (exterior)<div class="fx-checks"><span class="fx-check-static is-on">1 nota por loja (recomendado)</span></div></div>
+                      </div>
+                      <p class="fx-hint">Cada loja do relatório da Shopee recebe a sua nota, no próprio e-mail. Lojas diferentes do mesmo CNPJ ou NIF não são somadas.</p>
+                    </div>
+
+                    <div class="fx-sub fx-sub-wide">
+                      <h3><i class="fa-solid fa-gear"></i> Preferências gerais</h3>
+                      <div class="fx-form fx-form-2">
+                        <label class="fx-field">Série DPS<input name="series" inputmode="numeric" maxlength="5" value="49999" /></label>
+                        <div class="fx-field">Automático<div class="fx-checks"><span class="fx-check-static is-on">Validar dados obrigatórios antes da emissão</span><span class="fx-check-static is-on">Enviar a nota por e-mail à loja quando autorizada</span><span class="fx-check-static is-on">Lotes de até 20 notas por envio</span></div></div>
+                        <label class="fx-field c-full">Descrição do serviço<textarea name="descriptionTemplate" rows="2" maxlength="1000">Serviços de divulgação de produtos como afiliado Shopee, referentes a {mes}/{ano}.</textarea></label>
+                      </div>
+                    </div>
+
+                    <div class="fx-sub fx-sub-wide">
+                      <h3><i class="fa-solid fa-earth-americas"></i> Comissões de lojas do exterior</h3>
+                      <p class="fx-hint">Os itens já vêm no que vale para afiliado Shopee. A tributação do ISS decide o contador: se a loja vende para consumidores no Brasil, o resultado do serviço costuma ficar no Brasil (operação tributável), e não é exportação.</p>
+                      <div class="fx-form fx-form-4">
+                        <label class="fx-field">Tributação do ISS no exterior<select name="foreignIssTaxation"><option value="">Escolha com o contador</option><option value="1">Operação tributável (resultado no Brasil)</option><option value="3">Exportação de serviço (resultado no exterior)</option></select></label>
+                        <label class="fx-field">Moeda do contrato<select name="foreignCurrency"><option value="">Escolha</option><option value="790" selected>Real (BRL) (recomendado)</option><option value="220">Dólar dos EUA (USD)</option></select></label>
+                        <label class="fx-field">Modo de prestação<select name="foreignServiceMode"><option value="">Escolha</option><option value="1" selected>Transfronteiriço (recomendado)</option><option value="2">Consumo no Brasil</option><option value="3">Presença comercial no exterior</option><option value="4">Movimento temporário de pessoas físicas</option><option value="0">Desconhecido</option></select></label>
+                        <label class="fx-field">Vínculo entre você e a loja<select name="foreignRelationship"><option value="">Escolha</option><option value="0" selected>Sem vínculo (recomendado)</option><option value="1">Controlada</option><option value="2">Controladora</option><option value="3">Coligada</option><option value="4">Matriz</option><option value="5">Filial ou sucursal</option><option value="6">Outro vínculo</option><option value="9">Desconhecido</option></select></label>
+                        <label class="fx-field">Apoio ao comércio exterior (seu)<select name="foreignSupportProvider"><option value="">Escolha</option><option value="01" selected>Nenhum (recomendado)</option><option value="02">ACC</option><option value="03">ACE</option><option value="04">BNDES-Exim Pós-Embarque</option><option value="05">BNDES-Exim Pré-Embarque</option><option value="06">FGE</option><option value="07">PROEX Equalização</option><option value="08">PROEX Financiamento</option><option value="00">Desconhecido</option></select></label>
+                        <label class="fx-field">Apoio ao comércio exterior (da loja)<select name="foreignSupportRecipient"><option value="">Escolha</option><option value="01" selected>Nenhum (recomendado)</option><option value="05">Comissão a agentes externos na exportação</option><option value="14">Promoção de serviços no exterior</option><option value="00">Desconhecido</option></select></label>
+                        <label class="fx-field">Movimentação temporária de bens<select name="foreignTemporaryGoods"><option value="">Escolha</option><option value="1" selected>Não (recomendado)</option><option value="2">Vinculada a Declaração de Importação</option><option value="3">Vinculada a Declaração de Exportação</option><option value="0">Desconhecido</option></select></label>
+                        <label class="fx-field">Compartilhar com o MDIC<select name="foreignShareMdic"><option value="">Escolha</option><option value="0" selected>Não enviar (recomendado)</option><option value="1">Enviar</option></select></label>
+                      </div>
+                    </div>
+                  </div>
+
+                  <label class="fx-check fx-accountant"><input type="checkbox" name="accountantConfirmed" /><span>Confirmo que códigos, regime, tributação, competência, município e IBS/CBS foram revisados com o contador. Alterar a configuração exige nova confirmação.</span></label>
+                  <footer class="fx-settings-foot">
+                    <p class="fiscal-status" id="fiscal-profile-status"></p>
+                    <button type="button" class="fx-btn lg" id="fiscal-municipality-check"><i class="fa-solid fa-rotate"></i> Testar conexão</button>
+                    <button type="submit" class="fx-btn primary lg"><i class="fa-regular fa-floppy-disk"></i> Salvar alterações</button>
+                  </footer>
+                </section>
+              </div>
             </form>
-
-            <div class="fiscal-cert">
-              <div><h3>Certificado digital A1</h3><p>O certificado da sua empresa de afiliado. O PFX/P12 e a senha são usados somente na requisição e não ficam armazenados. Ele também é usado para consultar o município e transmitir notas.</p></div>
-              <div class="fiscal-cert-fields"><input type="file" id="fiscal-cert-file" accept=".pfx,.p12" /><input type="password" id="fiscal-cert-password" placeholder="Senha do certificado" autocomplete="off" /><button type="button" class="fiscal-btn secondary" id="fiscal-cert-test">Validar certificado</button></div>
-              <p class="fiscal-status" id="fiscal-cert-status"></p>
-              <div class="fiscal-cert-fields"><select id="fiscal-municipality-env"><option value="restricted">Produção restrita</option><option value="production">Produção</option></select><button type="button" class="fiscal-btn secondary" id="fiscal-municipality-check">Consultar parâmetros do município</button></div>
-              <p class="fiscal-status" id="fiscal-municipality-status"></p>
-            </div>
           </div>
 
           <dialog id="fiscal-edit-dialog" class="fiscal-dialog">
             <form method="dialog" id="fiscal-edit-form" class="fiscal-edit-form">
-              <div class="fiscal-dialog-head"><div><h2>Corrigir dados da loja</h2><p>Complete as pendências antes de aprovar.</p></div><button type="button" id="fiscal-edit-x" aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button></div>
+              <div class="fiscal-dialog-head"><div><h2>Corrigir dados da loja</h2><p>Complete as pendências antes de emitir.</p></div><button type="button" id="fiscal-edit-x" aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button></div>
               <input type="hidden" name="draftId" />
               <label class="span-2">Nome / razão social<input name="name" required /></label>
               <label>País (ISO2)<input name="country" maxlength="2" placeholder="BR" /></label>
@@ -1741,10 +1970,10 @@
               <label>Competência<input name="competence" placeholder="AAAA-MM" required /></label>
               <label>Data da prestação<input name="serviceDate" type="date" /></label>
               <label>Valor (R$)<input name="amount" inputmode="decimal" required /></label>
-              <label class="span-2">Logradouro<input name="street" required /></label>
-              <label>Número<input name="number" required /></label>
-              <label>Bairro / distrito<input name="district" required /></label>
-              <label>Cidade<input name="city" required /></label>
+              <label class="span-2">Logradouro<input name="street" /></label>
+              <label>Número<input name="number" /></label>
+              <label>Bairro / distrito<input name="district" /></label>
+              <label>Cidade<input name="city" /></label>
               <label data-fiscal-edit="br">CEP<input name="zip" /></label>
               <label data-fiscal-edit="br">UF<input name="state" maxlength="2" /></label>
               <label data-fiscal-edit="br">Código IBGE da cidade<input name="municipalityCode" maxlength="7" /></label>
@@ -1752,10 +1981,21 @@
               <label data-fiscal-edit="foreign">Estado / província<input name="stateProvince" maxlength="60" /></label>
               <label data-fiscal-edit="foreign">Valor na moeda do contrato<input name="foreignAmount" inputmode="decimal" placeholder="Vazio = valor em reais se a moeda for 790" /></label>
               <label data-fiscal-edit="foreign">País do resultado (ISO2)<input name="resultCountry" maxlength="2" /></label>
-              <div class="span-2 fiscal-actions"><button type="button" id="fiscal-edit-cancel" class="fiscal-btn secondary">Cancelar</button><button type="submit" value="default" class="fiscal-btn primary">Salvar correção</button></div>
+              <p class="span-2 fiscal-hint" data-fiscal-edit="foreign">No exterior o endereço é opcional: deixe tudo em branco ou preencha completo.</p>
+              <div class="span-2 fiscal-actions"><button type="button" id="fiscal-edit-cancel" class="fx-btn">Cancelar</button><button type="submit" value="default" class="fx-btn primary">Salvar correção</button></div>
               <p class="span-2 fiscal-status" id="fiscal-edit-status"></p>
             </form>
           </dialog>
+
+          <dialog id="fx-view-dialog" class="fiscal-dialog">
+            <div class="fx-view">
+              <div class="fiscal-dialog-head"><div><h2 id="fx-view-title">Nota</h2><p id="fx-view-sub"></p></div><button type="button" data-fx-close aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button></div>
+              <div id="fx-view-body"></div>
+              <div class="fx-actions" id="fx-view-actions"></div>
+            </div>
+          </dialog>
+
+          <div class="fx-menu hidden" id="fx-menu" role="menu"></div>
         </section>
 
         <!-- BACKUP & CONTINGÊNCIA PRO -->
@@ -2068,7 +2308,7 @@
     </div>
   </div>
 
-  <script src="/fiscal.js?v=7"></script>
+  <script src="/fiscal.js?v=8"></script>
   <script src="/app.js?v=achadinhos-api-2"></script>
 </body>
 </html>

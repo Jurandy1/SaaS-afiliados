@@ -5,7 +5,7 @@ const https = require("https");
 const zlib = require("zlib");
 const forge = require("node-forge");
 const municipalityIbge = require("municipios-ibge");
-const { unzipSync, strFromU8 } = require("fflate");
+const { unzipSync, zipSync, strFromU8, strToU8 } = require("fflate");
 const { DOMParser } = require("@xmldom/xmldom");
 const { SignedXml } = require("xml-crypto");
 const { validateXML } = require("xmllint-wasm");
@@ -61,6 +61,8 @@ const FIELD_ALIASES = {
 };
 
 const REQUIRED_MAPPING = ["name", "value", "competence"];
+// Endereço da empresa do afiliado: cadastro e relatórios (a DPS usa o cadastro nacional pelo CNPJ).
+const COMPANY_ADDRESS_FIELDS = ["stateRegistration", "companyZip", "companyStreet", "companyNumber", "companyComplement", "companyDistrict"];
 const PROFILE_FIELDS = [
   "legalName", "tradeName", "cnpj", "municipalRegistration", "municipalityCode",
   "taxRegime", "simpleOption", "simpleAssessmentRegime", "specialTaxRegime",
@@ -70,6 +72,7 @@ const PROFILE_FIELDS = [
   "pisCofinsCst", "pisRate", "cofinsRate", "pisCofinsRetention",
   "irrfRetentionPct", "csllRetentionPct", "cpRetentionPct",
   "competenceRule", "ibscbsStatus", "accountantConfirmed",
+  ...COMPANY_ADDRESS_FIELDS,
   "foreignServiceMode", "foreignRelationship", "foreignCurrency", "foreignSupportProvider",
   "foreignSupportRecipient", "foreignTemporaryGoods", "foreignShareMdic", "foreignIssTaxation",
 ];
@@ -482,6 +485,7 @@ function publicProfile(row) {
     cpRetentionPct: pctText(row.cp_retention_pct),
     competenceRule: ["last_day", "per_import"].includes(row.competence_rule) ? row.competence_rule : "",
     foreignDefaults: foreign,
+    ...Object.fromEntries(COMPANY_ADDRESS_FIELDS.map((key) => [key, String(row.company_address?.[key] ?? "")])),
     ...Object.fromEntries(FOREIGN_FIELDS.map((key) => [key, foreign[key] == null ? "" : String(foreign[key])])),
     ibscbsStatus: row.ibscbs_status || "pending",
     accountantConfirmed: Boolean(row.accountant_confirmed_at),
@@ -592,6 +596,7 @@ async function saveProfile(input, userId = requireUserId()) {
     cp_retention_pct: optionalPct(clean.cpRetentionPct),
     competence_rule: ["last_day", "per_import"].includes(clean.competenceRule) ? clean.competenceRule : "",
     foreign_defaults: foreignDefaults,
+    company_address: Object.fromEntries(COMPANY_ADDRESS_FIELDS.map((key) => [key, String(clean[key] ?? "").trim().slice(0, 120)])),
     ibscbs_status: ["pending", "not_applicable", "configured"].includes(clean.ibscbsStatus) ? clean.ibscbsStatus : "pending",
     updated_at: new Date().toISOString(),
   };
@@ -599,7 +604,7 @@ async function saveProfile(input, userId = requireUserId()) {
   const { data: previous, error: previousError } = await sb.from("fiscal_profiles").select("*").eq("user_id", userId).maybeSingle();
   if (previousError && previousError.code !== "PGRST116") throw previousError;
   // Qualquer mudança fiscal relevante invalida a confirmação anterior do contador.
-  const ignored = ["user_id", "updated_at", "legal_name", "trade_name", "description_template"];
+  const ignored = ["user_id", "updated_at", "legal_name", "trade_name", "description_template", "company_address"];
   const changed = !previous || Object.keys(row).filter((key) => !ignored.includes(key))
     .some((key) => JSON.stringify(previous[key] ?? null) !== JSON.stringify(row[key] ?? null));
   row.accountant_confirmed_at = clean.accountantConfirmed
@@ -829,11 +834,27 @@ async function getState(options = {}, userId = requireUserId()) {
     let next = query.eq("user_id", userId);
     if (status) next = next.eq("status", status);
     if (/^\d{4}-\d{2}$/.test(String(options.competence || ""))) next = next.eq("competence", options.competence);
-    if (search) next = next.ilike("recipient_document", `%${onlyDigits(search) || search.replace(/[%_]/g, "")}%`);
+    if (search) {
+      const term = search.replace(/[%_,()]/g, " ").trim();
+      const digits = onlyDigits(search);
+      const parts = [`recipient->>name.ilike.%${term}%`, `recipient->>shopName.ilike.%${term}%`, `recipient_document.ilike.%${digits || term}%`];
+      if (digits) parts.push(`recipient_shop_id.ilike.%${digits}%`);
+      next = next.or(parts.join(","));
+    }
+    const country = String(options.country || "").toUpperCase();
+    if (country === "FOREIGN") next = next.neq("recipient->>country", "BR");
+    else if (/^[A-Z]{2}$/.test(country)) next = next.eq("recipient->>country", country);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(options.from || ""))) next = next.gte("authorized_at", `${options.from}T00:00:00-03:00`);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(options.to || ""))) next = next.lte("authorized_at", `${options.to}T23:59:59-03:00`);
+    if (options.group === "issued") next = next.in("status", ["authorized", "homologated"]);
+    else if (options.group === "open") next = next.in("status", ["pending", "ready", "approved"]);
+    else if (options.group === "error") next = next.in("status", ["rejected", "uncertain"]);
     return next;
   };
+  const SORTS = { amount: ["amount_cents", false], amount_asc: ["amount_cents", true], name: ["recipient->>name", true], shop: ["recipient->>shopName", true], number: ["dps_number", false], status: ["status", true] };
+  const [sortColumn, sortAsc] = SORTS[options.sort] || ["created_at", false];
   const draftsQuery = applyFilters(sb.from("fiscal_drafts").select(DRAFT_COLUMNS, { count: "exact" }))
-    .order("created_at", { ascending: false }).order("id", { ascending: true })
+    .order(sortColumn, { ascending: sortAsc, nullsFirst: false }).order("id", { ascending: true })
     .range((page - 1) * pageSize, page * pageSize - 1);
   const countFor = (value) => sb.from("fiscal_drafts").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", value);
   const [profileResult, importsResult, draftsResult, ...statusResults] = await Promise.all([
@@ -1839,6 +1860,101 @@ async function exportCompetence(competence, userId = requireUserId()) {
   return `﻿${header.join(";")}\n${lines.join("\n")}\n`;
 }
 
+// ---------- Resumo da competência (visão geral, emissão e relatórios) ----------
+const ISSUED = ["authorized", "homologated"];
+const OPEN = ["pending", "ready", "approved"];
+
+async function allDraftRows(userId, columns, filter = (query) => query) {
+  const sb = getSupabaseAdmin();
+  const rows = [];
+  for (let from = 0; from < 200000; from += 1000) {
+    const { data, error } = await filter(sb.from("fiscal_drafts").select(columns).eq("user_id", userId))
+      .order("id", { ascending: true }).range(from, from + 999);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  return rows;
+}
+
+async function getSummary(options = {}, userId = requireUserId()) {
+  const sb = getSupabaseAdmin();
+  const rows = await allDraftRows(userId, "id,import_id,competence,status,amount_cents,recipient->>country,authorized_at,environment");
+  const competences = [...new Set(rows.map((row) => row.competence).filter(Boolean))].sort().reverse();
+  const competence = competences.includes(options.competence) ? options.competence : (competences[0] || "");
+  const current = rows.filter((row) => row.competence === competence && row.status !== "cancelled");
+  const sum = (list) => list.reduce((total, row) => total + Number(row.amount_cents || 0), 0);
+  const byStatus = (list, statuses) => list.filter((row) => statuses.includes(row.status));
+  const countries = new Map();
+  for (const row of current) {
+    const code = String(row.country || "BR").toUpperCase();
+    const item = countries.get(code) || { country: code, stores: 0, cents: 0 };
+    item.stores += 1; item.cents += Number(row.amount_cents || 0);
+    countries.set(code, item);
+  }
+  const counts = Object.fromEntries(DRAFT_STATUSES.map((status) => [status, current.filter((row) => row.status === status).length]));
+  const months = competences.slice(0, 6).reverse().map((month) => {
+    const list = rows.filter((row) => row.competence === month && row.status !== "cancelled");
+    return { competence: month, cents: sum(list), issuedCents: sum(byStatus(list, ISSUED)), records: list.length, issued: byStatus(list, ISSUED).length };
+  });
+  const [importsResult, eventsResult] = await Promise.all([
+    sb.from("fiscal_imports").select("id,filename,row_count,draft_count,total_cents,created_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(24),
+    sb.from("fiscal_events").select("action,details,created_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(8),
+  ]);
+  if (importsResult.error) throw importsResult.error;
+  const imports = (importsResult.data || []).map((row) => {
+    const list = rows.filter((item) => item.import_id === row.id);
+    const months = [...new Set(list.map((item) => item.competence))].sort();
+    const issued = byStatus(list, ISSUED).length;
+    const open = byStatus(list, OPEN).length;
+    return {
+      id: row.id, filename: row.filename, competence: months[months.length - 1] || "", rows: row.row_count, drafts: row.draft_count,
+      totalCents: Number(row.total_cents || 0), issued, open, createdAt: row.created_at,
+      situation: !list.length ? "removed" : (open === 0 ? "done" : (issued ? "partial" : "imported")),
+    };
+  });
+  const lastImport = imports.find((item) => item.competence === competence) || imports[0] || null;
+  const issued = byStatus(current, ISSUED);
+  const errors = byStatus(current, ["rejected", "uncertain", "submitting", "homologating"]);
+  return {
+    competence,
+    competences,
+    totals: {
+      records: current.length,
+      cents: sum(current),
+      nationalCents: sum(current.filter((row) => String(row.country || "BR") === "BR")),
+      nationalStores: current.filter((row) => String(row.country || "BR") === "BR").length,
+      foreignCents: sum(current.filter((row) => String(row.country || "BR") !== "BR")),
+      foreignStores: current.filter((row) => String(row.country || "BR") !== "BR").length,
+      pending: counts.pending, ready: counts.ready + counts.approved,
+      issued: issued.length, issuedCents: sum(issued),
+      open: byStatus(current, OPEN).length, openCents: sum(byStatus(current, OPEN)),
+      errors: errors.length, errorCents: sum(errors),
+    },
+    counts,
+    countries: [...countries.values()].sort((a, b) => b.cents - a.cents),
+    months,
+    imports,
+    lastImport,
+    events: (eventsResult.data || []).map((row) => ({ action: row.action, details: row.details || {}, createdAt: row.created_at })),
+  };
+}
+
+// Pacote para a contabilidade: planilha da competência + XML de cada nota autorizada e cancelada.
+async function accountantPackage(competence, userId = requireUserId()) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(competence || ""))) throw fiscalError("Informe a competência no formato AAAA-MM.", "INVALID_COMPETENCE");
+  const rows = await allDraftRows(userId, "id,dps_series,dps_number,access_key,authorized_xml,cancel_xml,status",
+    (query) => query.eq("competence", competence).eq("environment", "production").in("status", ["authorized", "cancelled"]));
+  const files = { [`NFSe-${competence}.csv`]: strToU8(await exportCompetence(competence, userId)) };
+  for (const row of rows) {
+    const name = row.access_key || `${row.dps_series || "DPS"}-${row.dps_number || row.id}`;
+    if (row.authorized_xml) files[`xml/${name}.xml`] = strToU8(row.authorized_xml);
+    if (row.cancel_xml) files[`cancelamentos/${name}-cancelamento.xml`] = strToU8(row.cancel_xml);
+  }
+  await logEvent(userId, null, "package_exported", { competence, notes: rows.length });
+  return zipSync(files, { level: 6 });
+}
+
 // Dados públicos do CNPJ (Receita Federal via BrasilAPI) para preencher o
 // cadastro do afiliado: razão social, município IBGE e opção MEI/Simples.
 function lookupCompany(cnpj) {
@@ -1862,6 +1978,11 @@ function lookupCompany(cnpj) {
           taxRegime,
           status: json.descricao_situacao_cadastral || "",
           mainActivity: json.cnae_fiscal_descricao || "",
+          zip: onlyDigits(json.cep || ""),
+          street: [json.descricao_tipo_de_logradouro, json.logradouro].filter(Boolean).join(" ").trim(),
+          number: String(json.numero || "").trim(),
+          complement: String(json.complemento || "").trim(),
+          district: String(json.bairro || "").trim(),
         });
       });
     });
@@ -1875,8 +1996,19 @@ async function handleFiscalRoute({ pathname, req, res, readBody, sendJson, sendT
   try {
     const url = new URL(req.url, "http://localhost");
     if (pathname === "/api/fiscal/state" && req.method === "GET") {
-      const query = Object.fromEntries(["page", "pageSize", "status", "competence", "search"].map((key) => [key, url.searchParams.get(key)]));
+      const query = Object.fromEntries(["page", "pageSize", "status", "competence", "search", "country", "from", "to", "group", "sort"].map((key) => [key, url.searchParams.get(key)]));
       sendJson(res, 200, { success: true, ...(await getState(query)) });
+      return true;
+    }
+    if (pathname === "/api/fiscal/summary" && req.method === "GET") {
+      sendJson(res, 200, { success: true, ...(await getSummary({ competence: url.searchParams.get("competence") })) });
+      return true;
+    }
+    if (pathname === "/api/fiscal/package" && req.method === "GET") {
+      const competence = url.searchParams.get("competence");
+      const zip = await accountantPackage(competence);
+      res.writeHead(200, { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename=NFSe-${competence}-contabilidade.zip`, "Cache-Control": "no-store" });
+      res.end(Buffer.from(zip));
       return true;
     }
     if (pathname === "/api/fiscal/profile" && req.method === "POST") {

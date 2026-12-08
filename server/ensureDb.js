@@ -385,6 +385,7 @@ alter table if exists fiscal_profiles add column if not exists cp_retention_pct 
 alter table if exists fiscal_profiles add column if not exists competence_rule text not null default '';
 alter table if exists fiscal_profiles add column if not exists foreign_defaults jsonb not null default '{}'::jsonb;
 alter table if exists fiscal_profiles add column if not exists municipal_params jsonb;
+alter table if exists fiscal_profiles add column if not exists company_address jsonb not null default '{}'::jsonb;
 alter table if exists fiscal_profiles add column if not exists municipal_params_checked_at timestamptz;
 
 alter table if exists fiscal_drafts add column if not exists environment text;
