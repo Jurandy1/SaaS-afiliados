@@ -1354,9 +1354,18 @@ function validateAuthorizedXml(xml, profile, draft, receipt, { dpsId, environmen
   const verifier = new SignedXml({ publicCert });
   verifier.loadSignature(signature);
   if (!verifier.checkSignature(xml)) throw fiscalError("A assinatura do XML autorizado é inválida.", "INVALID_FISCAL_RECEIPT");
-  const keyFromId = infId.replace(/^NFS/, "");
-  const accessKey = String(receipt?.chaveAcesso || keyFromId).replace(/\D/g, "");
-  if (!/^\d{50}$/.test(accessKey) || (keyFromId && keyFromId !== accessKey)) throw fiscalError("A API não retornou uma chave de acesso válida.", "INVALID_FISCAL_RECEIPT");
+  // Chave de 50 posições (aceita CNPJ alfanumérico): 6 dígitos + 14 alfanuméricos +
+  // 30 dígitos. A do Id vem assinada pela Sefin e prevalece; a do recibo, se vier,
+  // precisa ser a mesma.
+  const normalizeKey = (value) => String(value ?? "").trim().toUpperCase().replace(/^NFS/, "").replace(/[^0-9A-Z]/g, "");
+  // O XSD descreve a chave como 6+14+30 e o Id como 9+14+27; aceita as duas leituras.
+  const validKey = (value) => /^(?:[0-9]{6}[0-9A-Z]{14}[0-9]{30}|[0-9]{9}[0-9A-Z]{14}[0-9]{27})$/.test(value);
+  const keyFromId = normalizeKey(infId);
+  const keyFromReceipt = typeof receipt?.chaveAcesso === "string" || typeof receipt?.chaveAcesso === "number" ? normalizeKey(receipt.chaveAcesso) : "";
+  const accessKey = validKey(keyFromId) ? keyFromId : keyFromReceipt;
+  if (!validKey(accessKey) || (keyFromReceipt && validKey(keyFromReceipt) && keyFromReceipt !== accessKey)) {
+    throw fiscalError(`A API não retornou uma chave de acesso válida (Id: ${infId.slice(0, 60) || "vazio"}; recibo: ${String(receipt?.chaveAcesso ?? "sem chave").slice(0, 60)}).`, "INVALID_FISCAL_RECEIPT");
+  }
   return accessKey;
 }
 
@@ -1602,7 +1611,7 @@ async function transmitDraft({ userId, profile, identity, draft, environment, re
     if (["DPS_PRECHECK_INCONCLUSIVE", "DPS_PRECHECK_FAILED", "FISCAL_REJECTED", "FISCAL_UNCERTAIN"].includes(err.code)) throw err;
     await markDraft(userId, draft.id, [inFlight], { status: "uncertain", error_message: String(err.message || err).slice(0, 2000), error_code: err.code || "TRANSPORT_ERROR" });
     await logEvent(userId, draft.id, "emission_uncertain", { error: String(err.message || err).slice(0, 500) });
-    throw fiscalError("A transmissão ficou inconclusiva. Não tente emitir novamente; faça a conciliação desta DPS.", "FISCAL_UNCERTAIN", 503);
+    throw fiscalError(`A transmissão ficou inconclusiva (${String(err.message || err).slice(0, 300)}). Não tente emitir novamente; faça a conciliação desta DPS.`, "FISCAL_UNCERTAIN", 503);
   }
 }
 
