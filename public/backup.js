@@ -165,6 +165,8 @@
     const setCount = (id, n) => {
       const el = $(`#backup-tabs [data-tab-count="${id}"]`);
       if (el) el.textContent = String(n);
+      // Mesmo contador no submenu do menu lateral (no computador as abas ficam só lá).
+      document.querySelectorAll(`[data-backup-count="${id}"]`).forEach((node) => { node.textContent = String(n); });
     };
     setCount("grupos", g);
     setCount("listagem", b);
@@ -183,6 +185,7 @@
     if (state.tab === "grupos") renderGrupos();
     if (state.tab === "listagem") renderListagem();
     if (state.tab === "config") renderConfig();
+    document.dispatchEvent(new CustomEvent("backup:tab", { detail: state.tab }));
   }
 
   function setKpi(key, strong, em) {

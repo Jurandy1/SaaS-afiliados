@@ -1136,7 +1136,7 @@ html.dark .light-card {
   border-radius: 999px;
 }
 .sidebar-afiliado .nav-item.active .nav-badge {
-  background: #0d9488;
+  background: rgba(255, 255, 255, 0.14);
   color: #fff;
 }
 .sidebar-afiliado .nav-sec-title {
@@ -2616,15 +2616,16 @@ html.dark .surface-card {
   border-color: #1e293b;
 }
 /* Dark theme ÃÂ¢ÃÂÃÂ conteÃÂÃÂºdo principal (sidebar permanece escura) */
-html.dark .nav-item { color: #94a3b8; }
-html.dark .nav-item:hover { background: rgba(30,41,59,.6); color: #f1f5f9; }
-html.dark .nav-item.active {
+/* O menu lateral (.sidebar-afiliado) já é escuro e tem estilo próprio: estas regras não se aplicam a ele. */
+html.dark .nav-item:not(.sidebar-afiliado .nav-item) { color: #94a3b8; }
+html.dark .nav-item:not(.sidebar-afiliado .nav-item):hover { background: rgba(30,41,59,.6); color: #f1f5f9; }
+html.dark .nav-item:not(.sidebar-afiliado .nav-item).active {
   background: rgba(16,185,129,.1);
   color: #34d399;
   border-color: rgba(16,185,129,.2);
 }
-html.dark .nav-item .nav-badge { background: #1e293b; color: #94a3b8; }
-html.dark .nav-item.active .nav-badge { background: #10b981; color: #020617; }
+html.dark .nav-item:not(.sidebar-afiliado .nav-item) .nav-badge { background: #1e293b; color: #94a3b8; }
+html.dark .nav-item:not(.sidebar-afiliado .nav-item).active .nav-badge { background: #10b981; color: #020617; }
 html.dark .nav-sec-title { color: #64748b; }
 
 html.dark .data-table:not(.data-table--ops) thead tr {
@@ -7092,19 +7093,83 @@ html.dark .ap-preview { background:rgba(4,120,87,.18); }
 html.dark .ap-preview pre { color:#e2e8f0; }
 html.dark .ap-log-row { border-color:#1e293b; }
 
-/* Submenu do WhatsApp no menu lateral */
-.sidebar-afiliado .nav-sub { display:none; margin:2px 0 6px 22px; padding-left:10px; border-left:1px solid rgba(255,255,255,.08); }
-.sidebar-afiliado .nav-item[data-view="whatsapp"].active + .nav-sub { display:grid; gap:1px; }
-.sidebar-afiliado .nav-sub-item { display:flex; align-items:center; gap:9px; width:100%; padding:6px 10px; border:0; border-radius:7px; color:#94a3b8; background:transparent; font-size:12px; text-align:left; cursor:pointer; }
-.sidebar-afiliado .nav-sub-item i { width:14px; color:#64748b; font-size:11px; text-align:center; }
-.sidebar-afiliado .nav-sub-item:hover { color:#f1f5f9; background:rgba(255,255,255,.04); }
-.sidebar-afiliado .nav-sub-item.active { color:#fff; background:rgba(255,255,255,.07); font-weight:600; }
-.sidebar-afiliado .nav-sub-item.active i { color:#34d399; }
+/* Menu lateral: seções separadas por linha, grupos expansíveis (um aberto por vez) */
+.sidebar-afiliado #sidebar-nav { display:flex; flex-direction:column; }
+.sidebar-afiliado .nav-section { padding:12px 0; border-top:1px solid rgba(148,163,184,.12); }
+.sidebar-afiliado .nav-section:first-child { padding-top:2px; border-top:0; }
+.sidebar-afiliado .nav-section:last-child { padding-bottom:4px; }
+.sidebar-afiliado .nav-list { display:grid; gap:2px; }
+.sidebar-afiliado .nav-item, .sidebar-afiliado .nav-parent { padding:.5rem .75rem; color:#cbd5e1; }
+.sidebar-afiliado .nav-parent {
+  display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%;
+  border:1px solid transparent; border-radius:.5rem; background:transparent; font-size:13px; font-weight:500;
+  text-align:left; cursor:pointer; transition:background .15s, color .15s;
+}
+.sidebar-afiliado .nav-parent:hover { background:rgba(255,255,255,.04); color:#f1f5f9; }
+.sidebar-afiliado .nav-parent .nav-left { display:flex; align-items:center; gap:10px; min-width:0; }
+.sidebar-afiliado .nav-group.is-open > .nav-parent { background:rgba(255,255,255,.05); color:#fff; font-weight:600; }
+.sidebar-afiliado .nav-right { display:inline-flex; align-items:center; gap:6px; flex-shrink:0; }
+.sidebar-afiliado .nav-item .nav-label, .sidebar-afiliado .nav-parent .nav-label { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sidebar-afiliado .nav-item .nav-left, .sidebar-afiliado .nav-parent .nav-left { flex:1 1 auto; }
+.sidebar-afiliado .nav-chevron { flex-shrink:0; width:12px; font-size:10px; color:#64748b; transition:transform .18s ease; }
+.sidebar-afiliado .nav-group.is-open > [aria-expanded] .nav-chevron { color:#e2e8f0; }
+.sidebar-afiliado .nav-group.is-open > [aria-expanded] .fa-chevron-down { transform:rotate(180deg); }
+.sidebar-afiliado .nav-group.is-open > [aria-expanded] .fa-chevron-right { transform:rotate(90deg); }
+
+/* ícones de marca desenhados (sem imagem) */
+.sidebar-afiliado .nav-ico { display:inline-flex !important; align-items:center; justify-content:center; font-size:15px; }
+.sidebar-afiliado .nav-ico--meta { color:#3b82f6; }
+.sidebar-afiliado .nav-ico--campanhas { color:#fb923c; font-size:14px; }
+
+/* Submenus em árvore */
+.sidebar-afiliado .nav-sub { display:none; margin:2px 0 4px 20px; padding-left:10px; border-left:1px solid rgba(148,163,184,.16); }
+.sidebar-afiliado .nav-group.is-open > .nav-sub { display:grid; gap:1px; }
+.sidebar-afiliado .nav-item--sub { padding:.4rem .6rem; font-size:13px; }
+.sidebar-afiliado .nav-sub-ico { display:inline-flex; align-items:center; justify-content:center; width:16px; font-size:13px; }
+.sidebar-afiliado .nav-sub-logo { width:16px; height:16px; object-fit:contain; border-radius:3px; flex-shrink:0; }
+.sidebar-afiliado .nav-sub-item { display:flex; align-items:center; gap:10px; width:100%; padding:6px 10px; border:0; border-radius:7px; color:#cbd5e1; background:transparent; font-size:13px; text-align:left; cursor:pointer; }
+.sidebar-afiliado .nav-sub-item i { width:15px; color:#94a3b8; font-size:12px; text-align:center; }
+.sidebar-afiliado .nav-sub-item:hover { color:#fff; background:rgba(255,255,255,.04); }
+.sidebar-afiliado .nav-sub-item.active { color:#fff; background:rgba(255,255,255,.08); font-weight:600; }
+.sidebar-afiliado .nav-sub-item.active i { color:#fff; }
 .sidebar-afiliado .nav-sub-badge { margin-left:auto; padding:1px 6px; border-radius:99px; color:#064e3b; background:#34d399; font-size:9px; font-weight:800; }
 .sidebar-afiliado .nav-sub-badge:empty { display:none; }
-.sidebar-afiliado .nav-group-whatsapp { padding:8px; border:1px solid rgba(52,211,153,.12); border-radius:12px; background:rgba(16,185,129,.035); }
-.sidebar-afiliado .nav-group-whatsapp .nav-sec-title { color:#6ee7b7; }
-.sidebar-afiliado .nav-item--whatsapp:not(.active) { color:#d1fae5; }
+.sidebar-afiliado .nav-sub-badge--muted { color:#cbd5e1; background:rgba(51,65,85,.8); font-weight:700; }
+
+/* No computador as abas do Backup ficam só no submenu do menu lateral; no celular continuam na tela. */
+.sidebar-afiliado .nav-sub-dot { width:7px; height:7px; margin-left:auto; border-radius:50%; background:#ef4444; flex-shrink:0; }
+.sidebar-afiliado .nav-sub-dot.hidden { display:none; }
+@media (min-width: 1024px) {
+  #backup-tabs,
+  #view-fiscal .fx-tabs,
+  #view-config #cfg-subnav { display:none; }
+}
+
+/* Verde reservado ao WhatsApp e aos estados de conexão */
+.sidebar-afiliado .nav-item--whatsapp.active { background:rgba(16,185,129,.16); color:#fff; }
+.sidebar-afiliado .nav-group--whatsapp .nav-sub-item.active { background:rgba(16,185,129,.22); color:#ecfdf5; }
+.sidebar-afiliado .nav-group--whatsapp .nav-sub-item.active i { color:#34d399; }
+.sidebar-afiliado .nav-pill-online { display:none; padding:2px 8px; border-radius:999px; background:#047857; color:#ecfdf5; font-size:10px; font-weight:700; line-height:1.3; }
+.sidebar-afiliado .nav-pill-online.is-on { display:inline-block; }
+
+/* Rodapé */
+.sidebar-afiliado .sidebar-api-pill {
+  display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 12px;
+  border:1px solid rgba(148,163,184,.16); border-radius:12px; background:rgba(255,255,255,.03); font-size:12px;
+}
+.sidebar-afiliado .sidebar-api-pill.is-off .api-dot { background:#f59e0b; }
+.sidebar-afiliado .sidebar-api-pill.is-off > span:nth-child(2) { color:#fbbf24; }
+.sidebar-afiliado .sidebar-api-pill.is-off > span:nth-child(2)::before { content:"Pendente"; }
+.sidebar-afiliado .sidebar-api-pill.is-off > span:nth-child(2) { font-size:0; }
+.sidebar-afiliado .sidebar-api-pill.is-off > span:nth-child(2)::before { font-size:12px; }
+
+@media (min-width: 1024px) {
+  body.sidebar-collapsed #sidebar .nav-sub,
+  body.sidebar-collapsed #sidebar .nav-chevron,
+  body.sidebar-collapsed #sidebar .nav-right { display:none !important; }
+  body.sidebar-collapsed #sidebar .nav-parent { justify-content:center; padding-left:0; padding-right:0; }
+  body.sidebar-collapsed #sidebar .nav-section { padding:8px 0; }
+}
 .ap-shell.wa-panel { padding-top:4px; }
 .ap-title { margin:0 0 4px; color:#0f172a; font-size:18px; font-weight:800; }
 html.dark .ap-title { color:#e2e8f0; }

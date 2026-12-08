@@ -171,6 +171,7 @@
     closeMenu();
     if (tab === "notes" && !state.notes.data) loadNotes();
     if (tab === "settings") fillUfOptions().catch(() => {});
+    document.dispatchEvent(new CustomEvent("fiscal:tab", { detail: tab }));
   }
 
   function go(target) {
@@ -782,6 +783,8 @@
       chip.classList.toggle("is-ok", !issues.length);
     }
     $("#fx-settings-dot")?.classList.toggle("hidden", !issues.length);
+    // Mesmo aviso no submenu do menu lateral (no computador as abas ficam só lá).
+    $("#nav-fiscal-settings-dot")?.classList.toggle("hidden", !issues.length);
     const check = data.profile?.municipalCheck;
     const conn = $("#fx-conn");
     if (conn && check) {

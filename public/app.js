@@ -1315,6 +1315,76 @@
     });
     if (key === "indefinidos") renderIndefinidos();
     if (key === "assinatura") paintBillingPanel();
+    syncNavSub("cfg", key);
+  }
+
+  // ---------- menu lateral: grupos expansíveis (um aberto por vez) ----------
+  const NAV_SUB_ATTR = { wa: "waJump", cfg: "cfgJump", fiscal: "fiscalJump", backup: "backupJump" };
+
+  function setNavGroupOpen(key) {
+    $$("#sidebar-nav .nav-group").forEach((g) => {
+      const open = Boolean(key) && g.dataset.navGroup === key;
+      g.classList.toggle("is-open", open);
+      g.querySelector(":scope > [aria-expanded]")?.setAttribute("aria-expanded", String(open));
+    });
+  }
+
+  /** Abre o grupo que contém o item ativo e fecha os demais. */
+  function syncNavGroups() {
+    const active = $("#sidebar-nav .nav-item.active");
+    setNavGroupOpen(active?.closest(".nav-group")?.dataset.navGroup || null);
+  }
+
+  function syncNavSub(kind, tab) {
+    const attr = NAV_SUB_ATTR[kind];
+    if (!attr) return;
+    $$(`#sidebar-nav .nav-sub-item`).forEach((b) => {
+      if (b.dataset[attr] != null) b.classList.toggle("active", b.dataset[attr] === tab);
+    });
+  }
+
+  function wireSidebarGroups() {
+    const nav = $("#sidebar-nav");
+    if (!nav) return;
+    // Clique no item-pai já ativo e aberto: só recolhe, sem recarregar a tela.
+    nav.addEventListener("click", (e) => {
+      const parent = e.target.closest(".nav-group > .nav-item[data-view]");
+      if (!parent) return;
+      const group = parent.parentElement;
+      if (parent.classList.contains("active") && group.classList.contains("is-open")) {
+        e.stopImmediatePropagation();
+        setNavGroupOpen(null);
+      }
+    }, true);
+    $$("#sidebar-nav [data-nav-toggle]").forEach((b) => b.addEventListener("click", () => {
+      const group = b.closest(".nav-group");
+      // Menu recolhido não mostra submenus: abre direto o primeiro item do grupo.
+      if (document.body.classList.contains("sidebar-collapsed") && window.matchMedia("(min-width: 1024px)").matches) {
+        const first = group.querySelector(".nav-sub .nav-item[data-view]");
+        if (first) return setView(first.dataset.view);
+      }
+      setNavGroupOpen(group.classList.contains("is-open") ? null : group.dataset.navGroup);
+    }));
+    $$("#sidebar-nav .nav-sub-item[data-fiscal-jump]").forEach((b) => b.addEventListener("click", () => {
+      const tab = b.dataset.fiscalJump;
+      if (state.view !== "fiscal") setView("fiscal");
+      $(`#view-fiscal [data-fiscal-tab="${tab}"]`)?.click();
+      syncNavSub("fiscal", tab);
+    }));
+    $$("#sidebar-nav .nav-sub-item[data-backup-jump]").forEach((b) => b.addEventListener("click", () => {
+      const tab = b.dataset.backupJump;
+      syncNavSub("backup", tab);
+      if (state.view === "produtos" && window.BackupUI) {
+        window.BackupUI.setTab(tab);
+        setSidebarOpen(false);
+        return;
+      }
+      state.backupStartTab = tab;
+      setView("produtos");
+    }));
+    $$("#sidebar-nav .nav-sub-item[data-cfg-jump]").forEach((b) => b.addEventListener("click", () => openConfig(b.dataset.cfgJump)));
+    document.addEventListener("fiscal:tab", (e) => syncNavSub("fiscal", e.detail));
+    document.addEventListener("backup:tab", (e) => syncNavSub("backup", e.detail));
   }
 
   function planLabelFromPriceId(priceId) {
@@ -1387,6 +1457,7 @@
         b.classList.toggle("active", key === navKey);
       }
     });
+    syncNavGroups();
 
     const isData = DATA_VIEWS.has(view);
     $("#view-dashboard").classList.toggle("hidden", view !== "dashboard");
@@ -1469,6 +1540,7 @@
     if (state.view === "dashboard") {
       state.navKey = info.nav;
       $$(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.view === info.nav));
+      syncNavGroups();
       $("#crumb-label").textContent = VIEW_LABELS[info.nav] || info.title;
     }
   }
@@ -2328,7 +2400,7 @@
     }
     await new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "/backup.js?v=pro-6";
+      s.src = "/backup.js?v=pro-8";
       s.async = true;
       s.onload = resolve;
       s.onerror = () => reject(new Error("backup.js"));
@@ -3702,6 +3774,13 @@
     setHard("#canais-count-org", totals.organico);
     setHard("#canais-count-indef", totals.indefinido);
     setHard("#indef-count-pill", totals.indefinido);
+    setNavIndefCount(totals.indefinido);
+  }
+
+  /** Contador de SubIDs indefinidos no submenu lateral de Configurações (some quando é zero). */
+  function setNavIndefCount(n) {
+    const el = $("#nav-indef-count");
+    if (el) el.textContent = Number(n) > 0 ? fmtNum(n) : "";
   }
 
   function allSubidColumnDefs(ch) {
@@ -4493,6 +4572,7 @@
     const list = (state.dash?.subIds || []).filter((r) => (r.canal || "indefinido") === "indefinido");
     const pill = $("#indef-count-pill");
     if (pill) pill.textContent = fmtNum(list.length);
+    setNavIndefCount(list.length);
     tb.innerHTML = list.map((r) => {
       const id = String(r.subid || "");
       const safe = escapeHtml(id);
@@ -5259,7 +5339,13 @@
   async function renderBackupPage() {
     try {
       const ui = await ensureBackupUi();
-      if (ui) await ui.mount();
+      if (ui) {
+        await ui.mount();
+        if (state.backupStartTab) {
+          ui.setTab(state.backupStartTab);
+          state.backupStartTab = null;
+        }
+      }
     } catch (e) {
       console.warn(e);
     }
@@ -5600,7 +5686,8 @@
     $("#sidebar-status").textContent = c.configured ? `Shopee APP ${c.appId}` : "Shopee sem credencial";
     $("#api-status")?.classList.toggle("is-off", !c.configured);
     const apiLabel = $("#api-state-label");
-    if (apiLabel) apiLabel.textContent = c.configured ? "APIs online" : "APIs pendentes";
+    if (apiLabel) apiLabel.textContent = c.configured ? "APIs operacionais" : "APIs pendentes";
+    $("#api-status")?.setAttribute("title", $("#sidebar-status").textContent);
     setStateChip("#cfg-shopee-state", c.configured, "Conectada", "Pendente");
     if (c.appId) $("#app-id").value = c.appId;
     const banner = $("#sync-banner");
@@ -6596,7 +6683,7 @@
       tabsBox.scrollTo({ left: Math.max(0, left - (tabsBox.clientWidth - activeTab.offsetWidth) / 2), behavior: "smooth" });
     }
     Object.keys(WA_TAB_LABELS).forEach((p) => $(`#wa-panel-${p}`)?.classList.toggle("hidden", p !== tab));
-    $$(".nav-sub-item[data-wa-jump]").forEach((b) => b.classList.toggle("active", b.dataset.waJump === tab));
+    syncNavSub("wa", tab);
     if (tab === "automatico") loadAutoPostView();
     if (tab === "campanhas") renderWhatsAppHistory();
     if (tab === "grupos") renderWhatsAppGroupManager();
@@ -6675,8 +6762,7 @@
       $("#wa-qr-wrap")?.classList.add("hidden");
       stopWhatsAppStatusPoll();
     }
-    const badge = $("#nav-count-whatsapp");
-    if (badge) badge.textContent = connected ? "On" : "";
+    $("#nav-wa-online")?.classList.toggle("is-on", connected);
   }
 
   function renderWhatsAppKpis() {
@@ -8784,6 +8870,7 @@
     if (mqMobile.addEventListener) mqMobile.addEventListener("change", onMobileChange);
     else if (mqMobile.addListener) mqMobile.addListener(onMobileChange);
 
+    wireSidebarGroups();
     $$(".nav-item").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
     wireCatalogUi();
     wireStoresUi();

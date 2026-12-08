@@ -18,7 +18,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="/tailwind.css" />
-  <link rel="stylesheet" href="/gemini-app.css?v=radar-afiliado-3" />
+  <link rel="stylesheet" href="/gemini-app.css?v=menu-lateral-5" />
   <link rel="stylesheet" href="/fiscal.css?v=5" />
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen antialiased selection:bg-brand-500 selection:text-white font-sans transition-colors duration-200">
@@ -136,54 +136,61 @@
           </div>
         </div>
 
-        <nav class="flex-1 py-3 overflow-y-auto px-3 space-y-5" id="sidebar-nav">
-          <div>
-            <div class="nav-sec-title">Visão geral</div>
-            <div class="space-y-1">
+        <nav class="flex-1 py-3 overflow-y-auto px-3" id="sidebar-nav" aria-label="Menu principal">
+          <div class="nav-section">
+            <div class="nav-sec-title">Desempenho</div>
+            <div class="nav-list">
               <button type="button" class="nav-item active" data-view="dashboard">
                 <span class="nav-left"><img class="nav-logo is-square" src="/assets/dashboard.png" alt="" loading="lazy" decoding="async" /><span class="nav-label">Dashboard</span></span>
                 <span class="nav-badge" id="nav-subid-count"></span>
               </button>
-            </div>
-          </div>
-          <div>
-            <div class="nav-sec-title">Campanhas</div>
-            <div class="space-y-1">
-              <button type="button" class="nav-item" data-view="campanhas-meta">
-                <span class="nav-left"><img class="nav-logo" src="/assets/meta.png" alt="Meta" /><span class="nav-label">Campanhas Meta</span></span>
-                <span class="nav-badge" id="nav-count-meta"></span>
-              </button>
-              <button type="button" class="nav-item" data-view="campanhas-pinterest">
-                <span class="nav-left"><img class="nav-logo is-square" src="/assets/pinterest.png" alt="Pinterest" /><span class="nav-label">Campanhas Pinterest</span></span>
-                <span class="nav-badge" id="nav-count-pin"></span>
-              </button>
-              <button type="button" class="nav-item" data-view="campanhas-organicas">
-                <span class="nav-left"><img class="nav-logo is-square" src="/assets/shopee.png" alt="Shopee" /><span class="nav-label">Campanhas Orgânicas</span></span>
-                <span class="nav-badge" id="nav-count-org"></span>
-              </button>
-            </div>
-          </div>
-          <div class="nav-group-whatsapp">
-            <div class="nav-sec-title">WhatsApp</div>
-            <div class="space-y-1">
-              <button type="button" class="nav-item nav-item--whatsapp" data-view="whatsapp">
-                <span class="nav-left"><span class="nav-logo is-square wa-nav-icon"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i></span><span class="nav-label">Central WhatsApp</span></span>
-                <span class="nav-badge" id="nav-count-whatsapp"></span>
-              </button>
-              <div class="nav-sub" id="nav-sub-whatsapp">
-                <button type="button" class="nav-sub-item" data-wa-jump="campanhas"><i class="fa-solid fa-bullhorn"></i><span>Campanhas</span></button>
-                <button type="button" class="nav-sub-item" data-wa-jump="automatico"><i class="fa-solid fa-robot"></i><span>Disparo automático</span><span class="nav-sub-badge" id="nav-count-automatico"></span></button>
-                <button type="button" class="nav-sub-item" data-wa-jump="grupos"><i class="fa-solid fa-users"></i><span>Grupos</span></button>
-                <button type="button" class="nav-sub-item" data-wa-jump="conversas"><i class="fa-regular fa-comment"></i><span>Conversas</span></button>
-                <button type="button" class="nav-sub-item" data-wa-jump="automacoes"><i class="fa-solid fa-reply-all"></i><span>Automações por palavras-chave</span></button>
-                <button type="button" class="nav-sub-item" data-wa-jump="relatorios"><i class="fa-solid fa-chart-line"></i><span>Relatórios</span></button>
-                <button type="button" class="nav-sub-item" data-wa-jump="configuracoes"><i class="fa-solid fa-gear"></i><span>Configurações</span></button>
+              <div class="nav-group" data-nav-group="campanhas">
+                <button type="button" class="nav-parent" data-nav-toggle="campanhas" aria-expanded="false" aria-controls="nav-sub-campanhas">
+                  <span class="nav-left"><span class="nav-logo is-square nav-ico nav-ico--campanhas"><i class="fa-solid fa-bullhorn" aria-hidden="true"></i></span><span class="nav-label">Campanhas</span></span>
+                  <i class="fa-solid fa-chevron-down nav-chevron" aria-hidden="true"></i>
+                </button>
+                <div class="nav-sub" id="nav-sub-campanhas">
+                  <button type="button" class="nav-item nav-item--sub" data-view="campanhas-meta">
+                    <span class="nav-left"><span class="nav-sub-ico nav-ico--meta"><i class="fa-brands fa-meta" aria-hidden="true"></i></span><span class="nav-label">Meta Ads</span></span>
+                    <span class="nav-badge" id="nav-count-meta"></span>
+                  </button>
+                  <button type="button" class="nav-item nav-item--sub" data-view="campanhas-pinterest">
+                    <span class="nav-left"><img class="nav-sub-logo" src="/assets/pinterest.png" alt="" /><span class="nav-label">Pinterest Ads</span></span>
+                    <span class="nav-badge" id="nav-count-pin"></span>
+                  </button>
+                  <button type="button" class="nav-item nav-item--sub" data-view="campanhas-organicas">
+                    <span class="nav-left"><img class="nav-sub-logo" src="/assets/shopee.png" alt="" /><span class="nav-label">Orgânicas</span></span>
+                    <span class="nav-badge" id="nav-count-org"></span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-          <div>
-            <div class="nav-sec-title">Ofertas e gestão</div>
-            <div class="space-y-1">
+
+          <div class="nav-section">
+            <div class="nav-sec-title">Divulgação</div>
+            <div class="nav-list">
+              <div class="nav-group nav-group--whatsapp" data-nav-group="whatsapp">
+                <button type="button" class="nav-item nav-item--whatsapp" data-view="whatsapp" aria-expanded="false" aria-controls="nav-sub-whatsapp">
+                  <span class="nav-left"><span class="nav-logo is-square wa-nav-icon"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i></span><span class="nav-label">Central WhatsApp</span></span>
+                  <span class="nav-right"><span class="nav-pill-online" id="nav-wa-online">Online</span><span class="nav-badge" id="nav-count-whatsapp"></span><i class="fa-solid fa-chevron-down nav-chevron" aria-hidden="true"></i></span>
+                </button>
+                <div class="nav-sub" id="nav-sub-whatsapp">
+                  <button type="button" class="nav-sub-item" data-wa-jump="campanhas"><i class="fa-solid fa-paper-plane"></i><span>Campanhas</span></button>
+                  <button type="button" class="nav-sub-item" data-wa-jump="automatico"><i class="fa-solid fa-robot"></i><span>Disparo automático</span><span class="nav-sub-badge" id="nav-count-automatico"></span></button>
+                  <button type="button" class="nav-sub-item" data-wa-jump="grupos"><i class="fa-solid fa-users"></i><span>Grupos</span></button>
+                  <button type="button" class="nav-sub-item" data-wa-jump="conversas"><i class="fa-regular fa-comment"></i><span>Conversas</span></button>
+                  <button type="button" class="nav-sub-item" data-wa-jump="automacoes"><i class="fa-solid fa-rotate"></i><span>Respostas automáticas</span></button>
+                  <button type="button" class="nav-sub-item" data-wa-jump="relatorios"><i class="fa-solid fa-chart-line"></i><span>Relatórios</span></button>
+                  <button type="button" class="nav-sub-item" data-wa-jump="configuracoes"><i class="fa-solid fa-gear"></i><span>Conexão WhatsApp</span></button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="nav-section">
+            <div class="nav-sec-title">Produtos e ofertas</div>
+            <div class="nav-list">
               <button type="button" class="nav-item" data-view="divulgador">
                 <span class="nav-left"><img class="nav-logo is-square" src="/assets/radar.png" alt="" /><span class="nav-label">Radar de Ofertas</span></span>
                 <span class="nav-badge" id="nav-count-divulgador"></span>
@@ -192,57 +199,92 @@
                 <span class="nav-left"><img class="nav-logo is-square" src="/assets/shopee.png" alt="Shopee" /><span class="nav-label">Achadinhos Shopee</span></span>
                 <span class="nav-badge" id="nav-count-achadinhos"></span>
               </button>
-              <button type="button" class="nav-item" data-view="produtos">
-                <span class="nav-left"><img class="nav-logo is-square" src="/assets/produtos.png" alt="" /><span class="nav-label">Backup</span></span>
+              <div class="nav-group" data-nav-group="produtos">
+                <button type="button" class="nav-item" data-view="produtos" aria-expanded="false" aria-controls="nav-sub-produtos">
+                  <span class="nav-left"><img class="nav-logo is-square" src="/assets/produtos.png" alt="" /><span class="nav-label">Backup de produtos</span></span>
+                  <i class="fa-solid fa-chevron-right nav-chevron" aria-hidden="true"></i>
+                </button>
+                <div class="nav-sub" id="nav-sub-produtos">
+                  <button type="button" class="nav-sub-item" data-backup-jump="grupos"><i class="fa-solid fa-layer-group"></i><span>Grupos</span><span class="nav-sub-badge nav-sub-badge--muted" data-backup-count="grupos"></span></button>
+                  <button type="button" class="nav-sub-item" data-backup-jump="cadastrar"><i class="fa-solid fa-link"></i><span>Cadastrar link</span></button>
+                  <button type="button" class="nav-sub-item" data-backup-jump="listagem"><i class="fa-solid fa-box-archive"></i><span>Meus backups</span><span class="nav-sub-badge nav-sub-badge--muted" data-backup-count="listagem"></span></button>
+                  <button type="button" class="nav-sub-item" data-backup-jump="config"><i class="fa-solid fa-sliders"></i><span>Configurações</span></button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="nav-section">
+            <div class="nav-sec-title">Gestão</div>
+            <div class="nav-list">
+              <div class="nav-group" data-nav-group="fiscal">
+                <button type="button" class="nav-item" data-view="fiscal" aria-expanded="false" aria-controls="nav-sub-fiscal">
+                  <span class="nav-left"><img class="nav-logo is-square" src="/assets/imposto.png" alt="" /><span class="nav-label">Gestão fiscal</span></span>
+                  <i class="fa-solid fa-chevron-right nav-chevron" aria-hidden="true"></i>
+                </button>
+                <div class="nav-sub" id="nav-sub-fiscal">
+                  <button type="button" class="nav-sub-item" data-fiscal-jump="overview"><i class="fa-solid fa-chart-pie"></i><span>Visão geral</span></button>
+                  <button type="button" class="nav-sub-item" data-fiscal-jump="emit"><i class="fa-solid fa-file-circle-plus"></i><span>Emitir notas</span></button>
+                  <button type="button" class="nav-sub-item" data-fiscal-jump="notes"><i class="fa-regular fa-file-lines"></i><span>Notas emitidas</span></button>
+                  <button type="button" class="nav-sub-item" data-fiscal-jump="reports"><i class="fa-solid fa-chart-column"></i><span>Relatórios fiscais</span></button>
+                  <button type="button" class="nav-sub-item" data-fiscal-jump="settings"><i class="fa-solid fa-gear"></i><span>Configurações fiscais</span><span class="nav-sub-dot hidden" id="nav-fiscal-settings-dot" title="Há pendências na configuração fiscal"></span></button>
+                </div>
+              </div>
+              <button type="button" class="nav-item" data-view="lojas">
+                <span class="nav-left"><span class="nav-logo is-square stores-nav-icon"><i class="fa-solid fa-store" aria-hidden="true"></i></span><span class="nav-label">Lojas e afiliados</span></span>
+                <span class="nav-badge" id="nav-count-lojas"></span>
               </button>
-              <button type="button" class="nav-item" data-view="fiscal">
-                <span class="nav-left"><img class="nav-logo is-square" src="/assets/imposto.png" alt="" /><span class="nav-label">Notas fiscais</span></span>
+              <button type="button" class="nav-item" data-view="canais">
+                <span class="nav-left"><img class="nav-logo is-square" src="/assets/tag.png" alt="" /><span class="nav-label">Canais e SubIDs</span></span>
               </button>
             </div>
           </div>
-          <div>
+
+          <div class="nav-section">
             <div class="nav-sec-title">Inteligência</div>
-            <div class="space-y-1">
+            <div class="nav-list">
               <button type="button" class="nav-item" data-view="analise-ia">
                 <span class="nav-left"><img class="nav-logo is-square nav-logo--ia" src="/assets/ia.png?v=3" alt="IA" /><span class="nav-label">Análise IA</span></span>
                 <span class="nav-badge" id="nav-count-ia"></span>
               </button>
             </div>
           </div>
-          <div>
-            <div class="nav-sec-title">Sistema</div>
-            <div class="space-y-1">
-              <button type="button" class="nav-item" data-view="lojas">
-                <span class="nav-left"><span class="nav-logo is-square stores-nav-icon"><i class="fa-solid fa-store" aria-hidden="true"></i></span><span class="nav-label">Lojas</span></span>
-                <span class="nav-badge" id="nav-count-lojas"></span>
-              </button>
-              <button type="button" class="nav-item" data-view="canais">
-                <span class="nav-left"><img class="nav-logo is-square" src="/assets/tag.png" alt="" /><span class="nav-label">Canais e Status</span></span>
-              </button>
-              <button type="button" class="nav-item" data-view="config">
-                <span class="nav-left"><img class="nav-logo is-square" src="/assets/configuracao.png" alt="" /><span class="nav-label">Configurações</span></span>
-              </button>
+
+          <div class="nav-section">
+            <div class="nav-sec-title">Preferências</div>
+            <div class="nav-list">
+              <div class="nav-group" data-nav-group="config">
+                <button type="button" class="nav-item" data-view="config" aria-expanded="false" aria-controls="nav-sub-config">
+                  <span class="nav-left"><img class="nav-logo is-square" src="/assets/configuracao.png" alt="" /><span class="nav-label">Configurações</span></span>
+                  <i class="fa-solid fa-chevron-right nav-chevron" aria-hidden="true"></i>
+                </button>
+                <div class="nav-sub" id="nav-sub-config">
+                  <button type="button" class="nav-sub-item" data-cfg-jump="conexoes"><i class="fa-solid fa-plug"></i><span>Conexões</span></button>
+                  <button type="button" class="nav-sub-item" data-cfg-jump="impostos"><i class="fa-solid fa-percent"></i><span>Impostos e equipe</span></button>
+                  <button type="button" class="nav-sub-item" data-cfg-jump="metas"><i class="fa-solid fa-bullseye"></i><span>Metas e bônus</span></button>
+                  <button type="button" class="nav-sub-item" data-cfg-jump="assinatura"><i class="fa-solid fa-credit-card"></i><span>Assinatura</span></button>
+                  <button type="button" class="nav-sub-item" data-cfg-jump="indefinidos"><i class="fa-solid fa-circle-question"></i><span>SubIDs indefinidos</span><span class="nav-sub-badge nav-sub-badge--muted" id="nav-indef-count"></span></button>
+                </div>
+              </div>
             </div>
           </div>
         </nav>
       </div>
 
-      <div class="p-4 border-t border-slate-800/80 space-y-3 shrink-0">
-        <div class="rounded-xl p-3 border border-slate-800/80 bg-white/[0.03]" id="api-status">
-          <div class="flex items-center justify-between text-xs mb-1">
-            <span class="text-slate-400 flex items-center gap-2">
-              <span class="api-dot"></span>
-              <b class="text-slate-300" id="api-state-label">API Backend</b>
-            </span>
-            <span class="text-emerald-400 font-bold text-[11px]">Online</span>
-          </div>
-          <p class="text-[10px] text-slate-500 truncate" id="sidebar-status">Shopee • Meta • Pinterest</p>
+      <div class="p-4 border-t border-slate-800/80 space-y-3 shrink-0 sidebar-foot">
+        <div class="sidebar-api-pill" id="api-status" title="Shopee • Meta • Pinterest">
+          <span class="flex items-center gap-2 min-w-0">
+            <span class="api-dot"></span>
+            <b class="text-slate-200 truncate" id="api-state-label">APIs operacionais</b>
+          </span>
+          <span class="text-emerald-400 font-bold">Online</span>
+          <span class="hidden" id="sidebar-status">Shopee • Meta • Pinterest</span>
         </div>
-        <div class="grid grid-cols-2 gap-2">
-          <a href="/admin" id="admin-entry" class="hidden text-xs bg-white/[0.04] hover:bg-white/[0.08] text-slate-300 py-2 rounded-xl font-medium text-center border border-slate-800">
-            <i class="fa-solid fa-shield-halved mr-1 text-slate-500"></i> Admin
+        <div class="flex gap-2">
+          <a href="/admin" id="admin-entry" class="hidden flex-1 text-xs bg-white/[0.04] hover:bg-white/[0.08] text-slate-200 py-2 rounded-xl font-semibold text-center border border-slate-700/70">
+            <i class="fa-solid fa-shield-halved mr-1 text-slate-400"></i> Admin
           </a>
-          <button type="button" id="btn-logout" class="text-xs bg-red-500/10 hover:bg-red-500/15 text-red-400 border border-red-500/20 py-2 rounded-xl font-medium text-center col-span-2">
+          <button type="button" id="btn-logout" class="flex-1 text-xs bg-red-500/10 hover:bg-red-500/15 text-red-400 border border-red-500/30 py-2 rounded-xl font-semibold text-center">
             <i class="fa-solid fa-right-from-bracket mr-1"></i> Sair
           </button>
         </div>
@@ -2358,7 +2400,7 @@
     </div>
   </div>
 
-  <script src="/fiscal.js?v=8"></script>
-  <script src="/app.js?v=radar-afiliado-3"></script>
+  <script src="/fiscal.js?v=10"></script>
+  <script src="/app.js?v=menu-lateral-2"></script>
 </body>
 </html>
