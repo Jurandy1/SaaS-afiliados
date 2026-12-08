@@ -326,7 +326,7 @@
     const host = $("#fiscal-preview");
     if (!host) return;
     if (preview.needsMapping) { host.classList.add("hidden"); return; }
-    host.innerHTML = `<div class="fiscal-preview-grid"><div><span>Linhas lidas</span><strong>${preview.rows}</strong></div><div><span>Notas agrupadas</span><strong>${preview.ready + preview.pending}</strong></div><div><span>Prontas</span><strong>${preview.ready}</strong></div><div><span>Com pendências</span><strong>${preview.pending}</strong></div><div><span>Lojas do exterior</span><strong>${preview.foreign || 0}</strong></div><div><span>Total de comissão</span><strong>${money(preview.totalCents)}</strong></div><div><span>Duplicadas ignoradas</span><strong>${preview.duplicates}</strong></div><div><span>Data da prestação</span><strong>${escapeHtml(preview.serviceDate || "Regra do perfil")}</strong></div></div>`;
+    host.innerHTML = `<div class="fiscal-preview-grid"><div><span>Linhas lidas</span><strong>${preview.rows}</strong></div><div><span>Notas (uma por loja)</span><strong>${preview.ready + preview.pending}</strong></div><div><span>Prontas</span><strong>${preview.ready}</strong></div><div><span>Com pendências</span><strong>${preview.pending}</strong></div><div><span>Lojas do exterior</span><strong>${preview.foreign || 0}</strong></div><div><span>Total de comissão</span><strong>${money(preview.totalCents)}</strong></div><div><span>Duplicadas ignoradas</span><strong>${preview.duplicates}</strong></div><div><span>Data da prestação</span><strong>${escapeHtml(preview.serviceDate || "Regra do perfil")}</strong></div></div>`;
     host.classList.remove("hidden");
   }
 

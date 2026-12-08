@@ -445,7 +445,8 @@ function prepareImport(payload) {
 function publicProfile(row) {
   if (!row) return null;
   const taxRegime = TAX_REGIMES[row.tax_regime] ? row.tax_regime : "Simples Nacional";
-  const foreign = row.foreign_defaults || {};
+  // Comércio exterior: o que vale para afiliado Shopee já vem preenchido; a tributação do ISS fica com o contador.
+  const foreign = { ...FOREIGN_RECOMMENDED, ...(row.foreign_defaults || {}) };
   return {
     legalName: row.legal_name || "",
     tradeName: row.trade_name || "",
@@ -626,6 +627,15 @@ async function logEvent(userId, draftId, action, details = {}) {
 
 const FOREIGN_FIELDS = ["foreignServiceMode", "foreignRelationship", "foreignCurrency", "foreignSupportProvider", "foreignSupportRecipient", "foreignTemporaryGoods", "foreignShareMdic", "foreignIssTaxation"];
 const BRL_BACEN_CODE = "790";
+const FOREIGN_RECOMMENDED = {
+  foreignCurrency: "790",
+  foreignServiceMode: "1",
+  foreignRelationship: "0",
+  foreignSupportProvider: "01",
+  foreignSupportRecipient: "01",
+  foreignTemporaryGoods: "1",
+  foreignShareMdic: "0",
+};
 
 function money2(value) {
   return (Math.round(Number(value) * 100) / 100).toFixed(2);

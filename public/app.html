@@ -1667,7 +1667,7 @@
               <label>Município da sua empresa<select id="fiscal-city" disabled><option value="">Escolha a UF primeiro</option></select><input type="hidden" name="municipalityCode" /><small class="fiscal-field-hint" id="fiscal-city-code"></small></label>
 
               <h3 class="span-2 fiscal-form-title">Regime tributário</h3>
-              <label>Regime da sua empresa<select name="taxRegime"><option value="MEI">MEI</option><option value="Simples Nacional">Simples Nacional (ME/EPP)</option><option value="Lucro Presumido">Lucro Presumido</option><option value="Lucro Real">Lucro Real</option><option value="Outro não optante">Outro (não optante do Simples)</option></select></label>
+              <label>Regime da sua empresa<select name="taxRegime"><option value="">Escolha o regime</option><option value="MEI">MEI</option><option value="Simples Nacional">Simples Nacional (ME/EPP)</option><option value="Lucro Presumido">Lucro Presumido</option><option value="Lucro Real">Lucro Real</option><option value="Outro não optante">Outro (não optante do Simples)</option></select></label>
               <label data-fiscal-only="simples">Apuração no Simples<select name="simpleAssessmentRegime"><option value="1">Tributos federais e ISS pelo Simples</option><option value="2">Federais pelo Simples, ISS fora do Simples</option><option value="3">Federais e ISS fora do Simples</option></select></label>
               <label>Regime especial<select name="specialTaxRegime"><option value="0">Nenhum</option><option value="1">Ato cooperado</option><option value="2">Estimativa</option><option value="3">Microempresa municipal</option><option value="4">Notário ou registrador</option><option value="5">Profissional autônomo</option><option value="6">Sociedade de profissionais</option><option value="9">Outros</option></select></label>
 
@@ -1705,15 +1705,15 @@
               <label>Tratamento IBS/CBS<select name="ibscbsStatus"><option value="pending">Pendente de validação</option><option value="not_applicable">Não aplicável, confirmado</option><option value="configured">Exige campos adicionais</option></select></label>
 
               <h3 class="span-2 fiscal-form-title">Comissões de lojas do exterior</h3>
-              <p class="span-2 fiscal-hint">Para comissões pagas por lojas de fora do Brasil (ex.: China e Coreia). Valem para todas; cada nota pode ser ajustada. Use os códigos das tabelas do leiaute NFS-e.</p>
-              <label>Tributação do ISS no exterior<select name="foreignIssTaxation"><option value="">Escolha com o contador</option><option value="3">Exportação de serviço</option><option value="1">Operação tributável</option></select></label>
-              <label>Moeda do contrato (código BACEN)<input name="foreignCurrency" inputmode="numeric" maxlength="3" placeholder="790 = real" /></label>
-              <label>Modo de prestação (0–4)<input name="foreignServiceMode" inputmode="numeric" maxlength="1" /></label>
-              <label>Vínculo entre as partes (0–6, 9)<input name="foreignRelationship" inputmode="numeric" maxlength="1" /></label>
-              <label>Apoio ao prestador (00–08)<input name="foreignSupportProvider" inputmode="numeric" maxlength="2" /></label>
-              <label>Apoio ao tomador (00–…)<input name="foreignSupportRecipient" inputmode="numeric" maxlength="2" /></label>
-              <label>Movimentação temporária de bens (0–3)<input name="foreignTemporaryGoods" inputmode="numeric" maxlength="1" /></label>
-              <label>Compartilhar com MDIC (0 ou 1)<input name="foreignShareMdic" inputmode="numeric" maxlength="1" /></label>
+              <p class="span-2 fiscal-hint">Para comissões pagas por lojas de fora do Brasil (ex.: China e Coreia). Valem para todas; cada nota pode ser ajustada. Os itens já vêm no que vale para afiliado Shopee; a tributação do ISS decide o contador: se a loja vende para consumidores no Brasil, o resultado do serviço costuma ficar no Brasil (operação tributável), e não é exportação.</p>
+              <label>Tributação do ISS no exterior<select name="foreignIssTaxation"><option value="">Escolha com o contador</option><option value="1">Operação tributável (resultado no Brasil)</option><option value="3">Exportação de serviço (resultado no exterior)</option></select></label>
+              <label>Moeda do contrato<select name="foreignCurrency"><option value="">Escolha</option><option value="790" selected>Real (BRL) — a Shopee paga em reais (recomendado)</option><option value="220">Dólar dos EUA (USD)</option></select></label>
+              <label>Modo de prestação<select name="foreignServiceMode"><option value="">Escolha</option><option value="1" selected>Transfronteiriço — você presta daqui para a loja lá fora (recomendado)</option><option value="2">Consumo no Brasil</option><option value="3">Presença comercial no exterior</option><option value="4">Movimento temporário de pessoas físicas</option><option value="0">Desconhecido</option></select></label>
+              <label>Vínculo entre você e a loja<select name="foreignRelationship"><option value="">Escolha</option><option value="0" selected>Sem vínculo (recomendado)</option><option value="1">Controlada</option><option value="2">Controladora</option><option value="3">Coligada</option><option value="4">Matriz</option><option value="5">Filial ou sucursal</option><option value="6">Outro vínculo</option><option value="9">Desconhecido</option></select></label>
+              <label>Apoio ao comércio exterior (seu)<select name="foreignSupportProvider"><option value="">Escolha</option><option value="01" selected>Nenhum (recomendado)</option><option value="02">ACC</option><option value="03">ACE</option><option value="04">BNDES-Exim Pós-Embarque</option><option value="05">BNDES-Exim Pré-Embarque</option><option value="06">FGE</option><option value="07">PROEX Equalização</option><option value="08">PROEX Financiamento</option><option value="00">Desconhecido</option></select></label>
+              <label>Apoio ao comércio exterior (da loja)<select name="foreignSupportRecipient"><option value="">Escolha</option><option value="01" selected>Nenhum (recomendado)</option><option value="05">Comissão a agentes externos na exportação</option><option value="14">Promoção de serviços no exterior</option><option value="00">Desconhecido</option></select></label>
+              <label>Movimentação temporária de bens<select name="foreignTemporaryGoods"><option value="">Escolha</option><option value="1" selected>Não (recomendado)</option><option value="2">Vinculada a Declaração de Importação</option><option value="3">Vinculada a Declaração de Exportação</option><option value="0">Desconhecido</option></select></label>
+              <label>Compartilhar com o MDIC<select name="foreignShareMdic"><option value="">Escolha</option><option value="0" selected>Não enviar (recomendado)</option><option value="1">Enviar</option></select></label>
 
               <label class="span-2">Descrição do serviço<textarea name="descriptionTemplate" rows="3" maxlength="1000">Serviços de divulgação de produtos como afiliado Shopee, referentes a {mes}/{ano}.</textarea></label>
               <label class="fiscal-check span-2"><input type="checkbox" name="accountantConfirmed" /><span>Confirmo que códigos, regime, tributação, competência, município e IBS/CBS foram revisados com o contador. Alterar a configuração exige nova confirmação.</span></label>
@@ -2068,7 +2068,7 @@
     </div>
   </div>
 
-  <script src="/fiscal.js?v=6"></script>
+  <script src="/fiscal.js?v=7"></script>
   <script src="/app.js?v=achadinhos-api-2"></script>
 </body>
 </html>
