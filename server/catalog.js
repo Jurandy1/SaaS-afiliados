@@ -159,8 +159,9 @@ async function listCatalogOffers(params = {}) {
 
   const connectedStores = await listConnectedStoreIds(userId);
   const storeFilter = normalizeStoreId(params.store);
-  // Radar só mostra ofertas das lojas que o usuário conectou (como no Afiliado Inteligente).
-  let allowed = connectedStores.filter((id) => ENABLED_STORES.has(id));
+  // Feed global compartilhado: todos veem as mesmas ofertas das lojas liberadas.
+  // O link de afiliado continua pessoal (só fica "pronto" se a loja estiver conectada).
+  let allowed = [...ENABLED_STORES];
   if (storeFilter) allowed = allowed.filter((id) => id === storeFilter);
 
   const emptyMeta = {
@@ -171,10 +172,10 @@ async function listCatalogOffers(params = {}) {
     totalPages: 1,
     achadinhos: false,
     connectedStores,
-    needsStores: connectedStores.length === 0,
+    needsStores: false,
     storeFilter: storeFilter || "",
-    storeOptions: STORES.filter((s) => ENABLED_STORES.has(s.id) && connectedStores.includes(s.id))
-      .map((s) => ({ id: s.id, name: s.name })),
+    storeOptions: STORES.filter((s) => ENABLED_STORES.has(s.id))
+      .map((s) => ({ id: s.id, name: s.name, connected: connectedStores.includes(s.id) })),
   };
   if (!allowed.length) return emptyMeta;
 

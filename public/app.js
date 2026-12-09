@@ -5878,8 +5878,11 @@
     if (ach) return;
     const options = state.catalog.storeOptions || [];
     const current = state.catalog.storeFilter || "";
-    select.innerHTML = `<option value="">Todas conectadas (${options.length || 0})</option>${
-      options.map((s) => `<option value="${escapeHtml(s.id)}" ${s.id === current ? "selected" : ""}>${escapeHtml(s.name)}</option>`).join("")
+    select.innerHTML = `<option value="">Todas as lojas (${options.length || 0})</option>${
+      options.map((s) => {
+        const mark = s.connected ? " · conectada" : "";
+        return `<option value="${escapeHtml(s.id)}" ${s.id === current ? "selected" : ""}>${escapeHtml(s.name)}${mark}</option>`;
+      }).join("")
     }`;
   }
 
@@ -5894,10 +5897,10 @@
         root.innerHTML = `<div class="catalog-empty"><strong>Configure a API da Shopee</strong><span>Os achadinhos vêm direto da Shopee com o seu App ID e Secret de afiliado. Depois de configurar, eles aparecem aqui com o seu link.</span><button type="button" class="catalog-refresh" data-catalog-config>Configurar Shopee</button></div>`;
         root.querySelector("[data-catalog-config]")?.addEventListener("click", () => setView("config"));
       } else if (!ach && state.catalog.needsStores) {
-        root.innerHTML = `<div class="catalog-empty"><strong>Conecte suas lojas</strong><span>O Radar mostra as ofertas das lojas que você conectou em Lojas — cada uma já com o seu link de afiliado.</span><button type="button" class="catalog-refresh" data-catalog-lojas>Abrir Lojas</button></div>`;
+        root.innerHTML = `<div class="catalog-empty"><strong>Conecte suas lojas</strong><span>Para gerar o seu link de afiliado em cada oferta, conecte as lojas em Lojas. O feed de ofertas é o mesmo para todo mundo.</span><button type="button" class="catalog-refresh" data-catalog-lojas>Abrir Lojas</button></div>`;
         root.querySelector("[data-catalog-lojas]")?.addEventListener("click", () => setView("lojas"));
       } else {
-        root.innerHTML = `<div class="catalog-empty"><strong>${ach ? "Nenhum achadinho encontrado" : "Nenhuma oferta nas lojas conectadas"}</strong><span>${ach ? "Tente outra categoria ou outra busca." : "Assim que o raspador ou a extensão capturarem ofertas dessas lojas, elas aparecem aqui com o seu link."}</span></div>`;
+        root.innerHTML = `<div class="catalog-empty"><strong>${ach ? "Nenhum achadinho encontrado" : "Nenhuma oferta no Radar"}</strong><span>${ach ? "Tente outra categoria ou outra busca." : "Assim que o raspador ou a extensão capturarem ofertas, elas aparecem aqui para todos — cada um com o próprio link."}</span></div>`;
       }
       pager?.classList.add("hidden");
       return;
@@ -5945,7 +5948,7 @@
     $("#catalog-eyebrow").textContent = ach ? "ACHADINHOS DA SHOPEE" : "CATÁLOGO DE OFERTAS";
     $("#catalog-subtitle").textContent = ach
       ? "Produtos baratos, bem avaliados e com desconto, direto da API da Shopee. O link já sai com o seu afiliado."
-      : "Ofertas das lojas que você conectou. Cada conta do SaaS vê o mesmo feed com o próprio link de afiliado.";
+      : "Mesmo feed para todos. Cada conta gera o próprio link de afiliado nas lojas que conectou.";
     $("#catalog-search").placeholder = ach ? "Buscar produto na Shopee" : "Buscar por produto ou loja";
     if (!ach) $("#catalog-categories")?.classList.add("hidden");
     $("#catalog-sources-btn")?.classList.toggle("hidden", ach || !state.isAdmin);
@@ -5986,11 +5989,9 @@
       $("#catalog-status").className = "catalog-status";
       $("#catalog-status").textContent = ach
         ? (state.catalog.needsShopee ? "" : `${state.catalog.total.toLocaleString("pt-BR")} achadinhos da Shopee`)
-        : state.catalog.needsStores
-          ? "Conecte pelo menos uma loja em Lojas para ver o Radar."
-          : state.catalog.total
-            ? `${state.catalog.total.toLocaleString("pt-BR")} ofertas · link com o seu afiliado`
-            : "Sem ofertas novas nas lojas conectadas. O raspador e a extensão alimentam o feed.";
+        : state.catalog.total
+          ? `${state.catalog.total.toLocaleString("pt-BR")} ofertas no feed · “Seu link” nas lojas conectadas`
+          : "Radar vazio por enquanto. O raspador e a extensão alimentam o feed para todos.";
       renderCatalog();
     } catch (err) {
       $("#catalog-status").className = "catalog-status is-error";
