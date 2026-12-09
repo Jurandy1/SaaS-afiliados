@@ -1255,8 +1255,8 @@
     } catch (err) {
       if (err?.code !== "UNAUTHORIZED_RETRY") throw err;
       if (await renovarSessao()) return apiOnce(path, opts);
-      clearSession();
-      showAuth();
+        clearSession();
+        showAuth();
       err.code = "UNAUTHORIZED";
       throw err;
     }
@@ -1281,8 +1281,8 @@
       if (e?.name === "AbortError") {
         const err = new Error("aborted");
         err.code = "ABORTED";
-        throw err;
-      }
+      throw err;
+    }
       throw e;
     } finally {
       if (dedupeKey && inflight.get(dedupeKey) === ctrl) inflight.delete(dedupeKey);
@@ -1569,25 +1569,25 @@
           <span class="text-xs font-bold uppercase tracking-wider text-emerald-100 flex items-center gap-1.5 min-w-0">
             <img src="/assets/lucro.png" alt="" width="18" height="18" class="rounded-sm drop-shadow shrink-0" /> Lucro Líquido
           </span>
-        </div>
+          </div>
         <div class="relative mb-4 min-w-0">
           <div class="kpi-hero-value text-white">
             <span class="text-lg font-bold text-emerald-200 shrink-0">R$</span>
             <span>${money(lucro)}</span>
-          </div>
+            </div>
           <p class="text-[11px] text-emerald-100/90 mt-1 font-medium">${kLucro?.bonusMes ? `Inclui ${escapeHtml(kLucro.bonusLabel || "bônus")} · ${money(kLucro.bonusMes)} até ${fmtDia(kLucro.corte)}` : "Lucro real após mídia e impostos"}</p>
-        </div>
+            </div>
         <div class="relative grid grid-cols-2 gap-1.5 sm:gap-2 pt-3 border-t border-white/20 text-center min-w-0">
           <div class="bg-black/10 p-1.5 rounded-xl min-w-0">
             <p class="text-[10px] text-emerald-100">ROI</p>
             <p class="text-xs font-extrabold text-white break-words">${fmtPct(hasRoi ? roi : null)}</p>
-          </div>
+            </div>
           <div class="bg-black/10 p-1.5 rounded-xl min-w-0">
             <p class="text-[10px] text-emerald-100">SubIDs</p>
             <p class="text-xs font-extrabold text-white break-words">${subs}</p>
+            </div>
           </div>
         </div>
-      </div>
 
       <div class="kpi-hero relative overflow-hidden bg-gradient-to-br from-orange-500 via-orange-600 to-red-600 text-white rounded-2xl p-4 sm:p-5 shadow-lg shadow-orange-500/10 min-w-0">
         <div class="absolute -right-6 -bottom-6 w-28 h-28 bg-white/10 rounded-full blur-2xl pointer-events-none" aria-hidden="true"></div>
@@ -1596,19 +1596,19 @@
             <img src="/assets/shopee.png" alt="" width="16" height="16" class="shrink-0" /> Comissão Shopee Total
           </span>
           <span class="text-[10px] bg-white/20 text-white px-2 py-0.5 rounded-md font-bold shrink-0">Shopee API</span>
-        </div>
+          </div>
         <div class="relative mb-4 min-w-0">
           <div class="kpi-hero-value text-white">
             <span class="text-lg font-bold text-orange-200 shrink-0">R$</span>
             <span>${money(com)}</span>
-          </div>
-          <p class="text-[11px] text-orange-100/90 mt-1 font-medium">Comissão gerada pelos SubIDs no período</p>
         </div>
+          <p class="text-[11px] text-orange-100/90 mt-1 font-medium">Comissão gerada pelos SubIDs no período</p>
+          </div>
         <div class="relative kpi-hero-foot bg-black/10 p-2.5 rounded-xl mt-auto">
           <span class="text-xs text-orange-100 shrink-0">Faturamento bruto:</span>
           <span class="text-xs font-black text-white">${fmt(fat)}</span>
         </div>
-      </div>
+        </div>
 
       <div class="kpi-hero relative overflow-hidden bg-gradient-to-br from-blue-600 via-indigo-600 to-blue-700 text-white rounded-2xl p-4 sm:p-5 shadow-lg shadow-blue-500/10 min-w-0">
         <div class="absolute -right-6 -bottom-6 w-28 h-28 bg-white/10 rounded-full blur-2xl pointer-events-none" aria-hidden="true"></div>
@@ -1617,7 +1617,7 @@
             <img src="/assets/meta.png" alt="" width="16" height="16" class="shrink-0" /> Invest. Meta Ads
           </span>
           <span class="text-[10px] bg-white/20 text-white px-2 py-0.5 rounded-md font-bold shrink-0">Meta Ads</span>
-        </div>
+          </div>
         <div class="relative mb-4 min-w-0">
           <div class="kpi-hero-value text-white">
             <span class="text-lg font-bold text-blue-200 shrink-0">R$</span>
@@ -1629,7 +1629,7 @@
           <span class="text-xs text-blue-100 shrink-0">Taxado no ROI:</span>
           <span class="text-xs font-black text-white">${hasData && invMeta > 0 ? (metaHasTax ? "Sim" : "Não") : "—"}</span>
         </div>
-      </div>
+        </div>
 
       <div class="kpi-hero relative overflow-hidden bg-gradient-to-br from-rose-500 via-rose-600 to-red-600 text-white rounded-2xl p-4 sm:p-5 shadow-lg shadow-rose-500/10 min-w-0">
         <div class="absolute -right-6 -bottom-6 w-28 h-28 bg-white/10 rounded-full blur-2xl pointer-events-none" aria-hidden="true"></div>
@@ -1638,7 +1638,7 @@
             <img src="/assets/pinterest.png" alt="" width="16" height="16" class="shrink-0" /> Invest. Pinterest
           </span>
           <span class="text-[10px] bg-white/20 text-white px-2 py-0.5 rounded-md font-bold shrink-0">CSV</span>
-        </div>
+          </div>
         <div class="relative mb-4 min-w-0">
           <div class="kpi-hero-value text-white">
             <span class="text-lg font-bold text-rose-200 shrink-0">R$</span>
@@ -2702,7 +2702,7 @@
       <p>Cada conta usa a própria key da Anthropic (igual Shopee e Meta). Não há key global no servidor.</p>
       <div class="ia-chat-suggestions" id="ia-chat-suggestions">
         <button type="button" class="ia-chip" data-ia-goto-config="1">Abrir Configurações, Conexões</button>
-      </div>
+        </div>
     </div>`;
     }
     return `<div class="ia-welcome" data-welcome="1">
@@ -2982,10 +2982,10 @@
         th.setAttribute("aria-sort", "other");
       } else {
         th.classList.remove("th-status-pin", "pin-teste", "pin-desativada", "pin-ativa");
-        th.title = active
-          ? (sortState.dir === "asc" ? "Ordenado crescente · clique para decrescente" : "Ordenado decrescente · clique para crescente")
-          : "Clique para ordenar";
-        th.setAttribute("aria-sort", active ? (sortState.dir === "asc" ? "ascending" : "descending") : "none");
+      th.title = active
+        ? (sortState.dir === "asc" ? "Ordenado crescente · clique para decrescente" : "Ordenado decrescente · clique para crescente")
+        : "Clique para ordenar";
+      th.setAttribute("aria-sort", active ? (sortState.dir === "asc" ? "ascending" : "descending") : "none");
       }
     });
   }
@@ -3501,15 +3501,15 @@
         body.status_source = "manual";
       }
       const saved = await api("/api/subid-ops", {
-        method: "POST",
+      method: "POST",
         body: JSON.stringify(body),
-      });
-      const list = state.dash?.subIds || [];
+    });
+    const list = state.dash?.subIds || [];
       const key = sid.toLowerCase();
       const nextStatus = saved?.status != null ? normalizeStatus(saved.status) : partial.status;
-      for (const r of list) {
-        if (String(r.subid || "").toLowerCase() === key) {
-          if (partial.canal != null) r.canal = partial.canal;
+    for (const r of list) {
+      if (String(r.subid || "").toLowerCase() === key) {
+        if (partial.canal != null) r.canal = partial.canal;
           if (nextStatus != null) {
             r.status = nextStatus;
             r.status_source = saved?.status_source || partial.status_source || "manual";
@@ -4164,7 +4164,7 @@
       const activeCount = (dash.subIds || []).filter(subHasPeriodActivity).length;
       renderKpis(k, activeCount);
       renderMetaProgressCard(k);
-      renderChart(daily);
+    renderChart(daily);
       defer(() => renderDailyTable(daily, k));
     } else {
       if (!state.subidColPrefs) state.subidColPrefs = {};
@@ -4393,18 +4393,18 @@
       }
       if (table) table.classList.remove("is-mobile-hidden");
       if (!tb) return;
-      tb.innerHTML = slice.map((r) => {
-        const id = String(r.subid || "");
+    tb.innerHTML = slice.map((r) => {
+      const id = String(r.subid || "");
         const canal = r.canal || "indefinido";
         const status = normalizeStatus(r.status);
         const off = status === "desativada" ? " is-desativada" : "";
         return `<tr class="subid-row${off}" data-subid-row="${escapeHtml(id)}" data-subid="${escapeHtml(id)}">
-          <td class="subid">${escapeHtml(id)}</td>
+        <td class="subid">${escapeHtml(id)}</td>
           <td>${canalSelectHtml(id, canal)}</td>
           <td>${statusSelectHtml(id, status)}</td>
-        </tr>`;
+      </tr>`;
       }).join("") || `<tr><td colspan="3" class="cell-muted">${state.dash ? "Nenhum SubID encontrado." : "Carregue o painel para listar SubIDs."}</td></tr>`;
-      wireOpsSelects("#ops-tbody");
+    wireOpsSelects("#ops-tbody");
     }
 
     const pager = $("#ops-pager");
@@ -4857,8 +4857,8 @@
       if (!tbody) return;
       const span = cols.length;
       tbody.innerHTML = slice.map((r) => {
-        const id = String(r.subid || "");
-        const open = Boolean(state.expandedSubIds[id]);
+      const id = String(r.subid || "");
+      const open = Boolean(state.expandedSubIds[id]);
         const cells = cols.map((c) => {
           if (c.key === "subid") {
             return `<td class="subid is-clickable" data-subid="${escapeHtml(id)}" title="Expandir histórico diário">
@@ -4877,7 +4877,7 @@
       if (oldFoot) oldFoot.remove();
       if (all.length) table?.insertAdjacentHTML("beforeend", renderSubidTableFoot(cols, all, ch));
       wireOpsSelects("#subid-tbody");
-      wireSubIdExpand("#subid-tbody", renderSubIdsDash);
+    wireSubIdExpand("#subid-tbody", renderSubIdsDash);
     }
 
     const pager = $("#subid-pager");
@@ -4891,7 +4891,7 @@
         onExpand: () => {
           state.subidMobileExpanded = true;
           state.subidVisible = Math.min(MOBILE_PAGE, total);
-          renderSubIdsDash();
+      renderSubIdsDash();
         },
         onMore: () => {
           state.subidVisible = Math.min(state.subidVisible + MOBILE_PAGE, total);
@@ -5085,15 +5085,15 @@
   }
 
   function renderSubIdCard(r, ch) {
-    const id = String(r.subid || "");
-    const open = Boolean(state.expandedSubIds[id]);
+      const id = String(r.subid || "");
+      const open = Boolean(state.expandedSubIds[id]);
     const details = Boolean(state.subidCardDetails[id]);
     const showHistory = open || details;
     const fat = Number(r.faturamento || 0);
     const com = Number(r.comissao || 0);
-    const inv = investForRoi(r);
+      const inv = investForRoi(r);
     const lucro = subidLucroValue(r);
-    const roi = displayRoi(r);
+      const roi = displayRoi(r);
     const pedidos = Number(r.pedidos ?? r.concluidos ?? 0);
     const cliquesShopee = Number(r.cliques_shopee ?? r.cliques ?? 0);
     const cliquesAds = adsClicksFor(r, ch);
@@ -5794,8 +5794,32 @@
     insider: "Insider",
   };
 
+  const CATALOG_STORE_ICONS = {
+    mercadolivre: "/assets/stores/mercadolivre.png",
+    "mercado-livre": "/assets/stores/mercadolivre.png",
+    amazon: "/assets/stores/amazon.png",
+    shopee: "/assets/stores/shopee.png",
+    aliexpress: "/assets/stores/aliexpress.png",
+    shein: "/assets/stores/shein.png",
+  };
+
+  function catalogStoreId(store) {
+    return String(store || "").toLowerCase().trim();
+  }
+
   function catalogStoreLabel(store) {
-    return CATALOG_STORE_LABELS[String(store || "").toLowerCase()] || String(store || "Loja").replace(/[-_]/g, " ");
+    const id = catalogStoreId(store);
+    return CATALOG_STORE_LABELS[id] || id.replace(/[-_]/g, " ") || "Loja";
+  }
+
+  function catalogStoreBadge(store) {
+    const id = catalogStoreId(store);
+    const label = catalogStoreLabel(id);
+    const icon = CATALOG_STORE_ICONS[id];
+    if (icon) {
+      return `<span class="offer-store offer-store--icon" title="${escapeHtml(label)}"><img src="${escapeHtml(icon)}" alt="" width="18" height="18" loading="lazy" decoding="async" /><span>${escapeHtml(label)}</span></span>`;
+    }
+    return `<span class="offer-store" title="${escapeHtml(label)}">${escapeHtml(label)}</span>`;
   }
 
   function catalogWhen(value) {
@@ -5886,7 +5910,7 @@
       return `<article class="offer-card">
         <div class="offer-card-media">
           <img src="${escapeHtml(offer.imageUrl || "/assets/SHOPLUTICS.png")}" alt="" loading="lazy" decoding="async" />
-          <span class="offer-store">${escapeHtml(catalogStoreLabel(offer.store))}</span>
+          ${catalogStoreBadge(offer.store)}
           ${offer.discountPct > 0 ? `<span class="offer-achadinho">-${Math.round(offer.discountPct)}%</span>` : ""}
           ${ready ? `<span class="offer-aff-ready" title="Link com o seu afiliado">Seu link</span>` : ""}
         </div>
@@ -8592,8 +8616,8 @@
     const btn = force ? $("#btn-sync") : ($("#btn-load") || $("#btn-sync"));
     const prev = btn ? btn.innerHTML : "";
     if (btn) {
-      btn.disabled = true;
-      btn.textContent = force ? "Sincronizando…" : "Carregando…";
+    btn.disabled = true;
+    btn.textContent = force ? "Sincronizando…" : "Carregando…";
     }
     setDashLoading(true);
     try {
@@ -8643,7 +8667,7 @@
     } finally {
       setDashLoading(false);
       if (btn) {
-        btn.disabled = false;
+      btn.disabled = false;
         btn.innerHTML = prev;
       }
     }
@@ -8846,7 +8870,7 @@
         status.textContent = "OK";
         showApp(r.user);
         try {
-          await bootApp();
+        await bootApp();
           startAutoSyncPoller();
         } catch (bootErr) {
           console.warn("[bootApp]", bootErr);
@@ -8977,7 +9001,7 @@
       btn.addEventListener("click", () => {
         const mode = btn.dataset.subidProfit;
         state.subidProfitFilter = !mode || mode === "all" ? null : mode;
-        renderSubIdsDash();
+      renderSubIdsDash();
       });
     });
     $("#ops-search")?.addEventListener("input", debounce(() => { renderOpsTable(); }, 200));
