@@ -1081,7 +1081,11 @@
     setStatus($("#fiscal-import-status"), "Criando as notas…");
     try {
       const result = await api("/api/fiscal/import", { method: "POST", body: JSON.stringify(importPayload()) });
-      setStatus($("#fiscal-import-status"), `Relatório importado: ${int(result.draftsCreated)} notas criadas.`, "ok");
+      const parts = [];
+      if (result.draftsCreated) parts.push(`${int(result.draftsCreated)} criadas`);
+      if (result.draftsUpdated) parts.push(`${int(result.draftsUpdated)} atualizadas/substituídas com o novo valor`);
+      if (result.draftsLocked) parts.push(`${int(result.draftsLocked)} autorizadas/em conciliação (não alteradas)`);
+      setStatus($("#fiscal-import-status"), `Relatório importado: ${parts.join(", ") || "nada a alterar"}.`, "ok");
       state.file = null; state.encoded = null; state.preview = null;
       $("#fx-import-flow").classList.add("hidden");
       $("#fiscal-file-name").textContent = "Formatos aceitos: CSV ou XLSX (máx. 25 MB)";

@@ -1982,7 +1982,7 @@
                         <div class="fx-field">Formato aceito<div class="fx-checks"><span class="fx-check-static is-on">CSV (padrão Shopee)</span><span class="fx-check-static is-on">XLSX</span></div></div>
                         <label class="fx-field">Competência padrão<select name="competenceRule"><option value="">Escolha com o contador</option><option value="last_day">Último dia do mês do relatório</option><option value="per_import">Data informada em cada importação</option></select></label>
                       </div>
-                      <p class="fx-hint"><i class="fa-regular fa-square-check"></i> Linhas repetidas (mesma loja e competência) são ignoradas automaticamente.</p>
+                      <p class="fx-hint"><i class="fa-regular fa-square-check"></i> No mesmo arquivo, linhas iguais da mesma loja/competência são somadas. Reimportar atualiza o valor das prévias ainda não emitidas.</p>
                     </div>
 
                     <div class="fx-sub" data-fx-settings-section="prefs">
@@ -2424,7 +2424,7 @@
     </div>
   </div>
 
-  <script src="/fiscal.js?v=18"></script>
+  <script src="/fiscal.js?v=20"></script>
   <script src="/app.js?v=menu-lateral-2"></script>
 </body>
 </html>

@@ -804,40 +804,164 @@ function buildDpsXml(profile, draft, { environment = "2", series, number } = {})
   return { xml, dpsId, description, amount };
 }
 
+// Prévia ainda aberta: só atualiza valor/dados. Homologada (teste) ou rejeitada:
+// substitui pela nota nova do relatório (mesmo local/empresa, valor corrigido).
+const IMPORT_REPLACEABLE_STATUSES = ["pending", "ready", "approved", "rejected", "homologated"];
+
+function draftMatchKey(document, shopId, competence) {
+  return `${String(document || "").trim()}|${String(shopId || "").trim()}|${String(competence || "").trim()}`;
+}
+
 async function persistPreparedImport(preview, userId) {
   const sb = getSupabaseAdmin();
   const { data: existing } = await sb.from("fiscal_imports").select("id").eq("user_id", userId).eq("digest", preview.digest).maybeSingle();
   if (existing?.id) throw fiscalError("Este arquivo já foi importado.", "DUPLICATE_IMPORT", 409);
+
+  const competences = [...new Set(preview.drafts.map((draft) => draft.recipient.competence).filter(Boolean))];
+  let existingQuery = sb.from("fiscal_drafts")
+    .select("id,status,recipient_document,recipient_shop_id,competence,amount_cents,version,environment")
+    .eq("user_id", userId)
+    .neq("status", "cancelled");
+  if (competences.length) existingQuery = existingQuery.in("competence", competences);
+  const { data: existingDrafts, error: existingError } = await existingQuery;
+  if (existingError) throw existingError;
+
+  const byKey = new Map();
+  for (const row of existingDrafts || []) {
+    byKey.set(draftMatchKey(row.recipient_document, row.recipient_shop_id, row.competence), row);
+  }
+
+  const toInsert = [];
+  const toUpdate = [];
+  const locked = [];
+  for (const draft of preview.drafts) {
+    const document = String(draft.recipient.document || "");
+    const shopId = String(draft.recipient.shopId || "");
+    const competence = draft.recipient.competence;
+    const key = draftMatchKey(document, shopId, competence);
+    const found = byKey.get(key);
+    const nextStatus = draft.issues.length ? "pending" : "ready";
+    if (!found) {
+      toInsert.push({
+        id: crypto.randomUUID(), user_id: userId, import_id: null,
+        recipient: draft.recipient, competence,
+        recipient_document: document, recipient_shop_id: shopId,
+        amount_cents: draft.amountCents, status: nextStatus,
+        issues: draft.issues, warnings: draft.warnings, source_lines: draft.sourceLines,
+      });
+      continue;
+    }
+    // Mesmo local/empresa na competência: a nota nova do relatório substitui a antiga
+    // (ex.: comissão corrigida de 1,89 para o total das vendas do mês).
+    if (IMPORT_REPLACEABLE_STATUSES.includes(found.status)) {
+      toUpdate.push({
+        id: found.id,
+        version: Number(found.version || 1),
+        previousAmount: Number(found.amount_cents || 0),
+        previousStatus: found.status,
+        resetEmission: ["homologated", "rejected", "approved"].includes(found.status),
+        recipient: draft.recipient,
+        amountCents: draft.amountCents,
+        status: nextStatus,
+        issues: draft.issues,
+        warnings: draft.warnings,
+        sourceLines: draft.sourceLines,
+      });
+      continue;
+    }
+    locked.push({
+      document, shopId, competence, status: found.status,
+      amountCents: Number(found.amount_cents || 0),
+    });
+  }
+
+  if (!toInsert.length && !toUpdate.length) {
+    const sample = locked[0];
+    const tip = sample?.status === "authorized"
+      ? "Cancele a nota autorizada na Receita antes de reimportar o valor novo."
+      : "Concilie a transmissão em andamento antes de importar novamente.";
+    throw fiscalError(
+      `Já existe nota emitida/travada para esta loja e competência${sample ? ` (${sample.status})` : ""}. ${tip}`,
+      "DUPLICATE_FISCAL_DRAFT",
+      409,
+    );
+  }
+
   const importId = crypto.randomUUID();
   const importRow = {
     id: importId, user_id: userId, filename: preview.filename, digest: preview.digest,
     mapping: preview.mapping, row_count: preview.rows, duplicate_rows: preview.duplicates,
-    draft_count: preview.drafts.length, total_cents: preview.totalCents,
+    draft_count: toInsert.length + toUpdate.length, total_cents: preview.totalCents,
   };
   const { error: importError } = await sb.from("fiscal_imports").insert(importRow);
   if (importError) throw importError;
-  const rows = preview.drafts.map((draft) => ({
-    id: crypto.randomUUID(), user_id: userId, import_id: importId,
-    recipient: draft.recipient, competence: draft.recipient.competence,
-    recipient_document: String(draft.recipient.document || ""),
-    recipient_shop_id: String(draft.recipient.shopId || ""),
-    amount_cents: draft.amountCents, status: draft.issues.length ? "pending" : "ready",
-    issues: draft.issues, warnings: draft.warnings, source_lines: draft.sourceLines,
-  }));
+
   try {
-    for (let i = 0; i < rows.length; i += 200) {
-      const { error } = await sb.from("fiscal_drafts").insert(rows.slice(i, i + 200));
+    for (const row of toInsert) row.import_id = importId;
+    for (let i = 0; i < toInsert.length; i += 200) {
+      const { error } = await sb.from("fiscal_drafts").insert(toInsert.slice(i, i + 200));
       if (error) throw error;
+    }
+    for (const item of toUpdate) {
+      const now = new Date().toISOString();
+      const patch = {
+        import_id: importId,
+        recipient: item.recipient,
+        recipient_document: String(item.recipient.document || ""),
+        recipient_shop_id: String(item.recipient.shopId || ""),
+        competence: item.recipient.competence,
+        amount_cents: item.amountCents,
+        status: item.status,
+        issues: item.issues,
+        warnings: item.warnings,
+        source_lines: item.sourceLines,
+        approved_at: null,
+        updated_at: now,
+        version: item.version + 1,
+        error_message: null,
+        error_code: null,
+      };
+      if (item.resetEmission) {
+        Object.assign(patch, {
+          dps_series: null, dps_number: null, dps_id: null, signed_xml: null,
+          environment: null, authorized_xml: null, access_key: null, authorized_at: null,
+          cancel_xml: null, cancelled_at: null, danfse_path: null, download_token: null,
+          email_status: "", email_to: "", email_sent_at: null, email_error: "",
+        });
+      }
+      const { data, error } = await sb.from("fiscal_drafts").update(patch)
+        .eq("user_id", userId).eq("id", item.id).eq("version", item.version)
+        .in("status", IMPORT_REPLACEABLE_STATUSES).select("id");
+      if (error) throw error;
+      if (!data?.length) {
+        throw fiscalError("Uma prévia existente mudou durante a importação. Atualize a lista e tente de novo.", "DRAFT_CONFLICT", 409);
+      }
     }
   } catch (err) {
     await sb.from("fiscal_imports").delete().eq("user_id", userId).eq("id", importId);
     if (err.code === "23505") {
-      throw fiscalError("Já existe uma prévia para esta loja e competência. Concilie a nota existente antes de importar novamente.", "DUPLICATE_FISCAL_DRAFT", 409);
+      throw fiscalError("Já existe uma prévia para esta loja e competência. Atualize ou exclua a nota existente antes de importar novamente.", "DUPLICATE_FISCAL_DRAFT", 409);
     }
     throw err;
   }
-  await logEvent(userId, null, "import_created", { importId, filename: preview.filename, drafts: rows.length, totalCents: preview.totalCents, serviceDate: preview.serviceDate });
-  return { importId, summary: { ...preview, drafts: undefined }, draftsCreated: rows.length };
+
+  await logEvent(userId, null, "import_created", {
+    importId,
+    filename: preview.filename,
+    draftsCreated: toInsert.length,
+    draftsUpdated: toUpdate.length,
+    draftsLocked: locked.length,
+    totalCents: preview.totalCents,
+    serviceDate: preview.serviceDate,
+  });
+  return {
+    importId,
+    summary: { ...preview, drafts: undefined },
+    draftsCreated: toInsert.length,
+    draftsUpdated: toUpdate.length,
+    draftsLocked: locked.length,
+    locked,
+  };
 }
 
 async function commitImport(payload, userId = requireUserId()) {
