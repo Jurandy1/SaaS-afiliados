@@ -6949,8 +6949,9 @@ html.dark .wa-link-btn--danger:hover{color:#fecaca}
 .sb-pm b { color:#1d2a8f; font-size:22px; font-weight:900; line-height:.92; }
 .store-banner--epoca { background:#fff; }
 .sb-epoca { color:#e9417f; font-size:42px; font-weight:500; letter-spacing:-.02em; }
-.store-banner--shein { background:#000; }
-.sb-shein { color:#fff; font-size:34px; font-weight:900; letter-spacing:.2em; }
+.store-banner--shein { background:linear-gradient(120deg,#111,#000 55%,#222); }
+.sb-shein { color:#fff; font-size:32px; font-weight:900; letter-spacing:.18em; display:inline-flex; align-items:center; gap:12px; }
+.sb-shein img { width:40px; height:40px; object-fit:cover; border-radius:11px; background:#000; border:1px solid rgba(255,255,255,.12); }
 .store-banner--insider { background:#fff; }
 .sb-insider { color:#000; font-size:36px; font-weight:900; letter-spacing:-.02em; transform:scaleY(1.15); }
 

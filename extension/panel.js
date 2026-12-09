@@ -220,19 +220,15 @@ async function connectShein() {
     if (!at?.value || !member?.value) {
       throw new Error("Faça login em m.shein.com/br/affiliate neste Chrome e tente de novo.");
     }
-    // Testa a API oficial; se vier oneLink com koc, salvamos em Lojas.
+    // Salva UID (memberId) + Token (AT) em Lojas → Shein, padrão do sistema.
     const probe = await sheinLinkFromAffiliateSession("https://br.shein.com/Product-p-429081540.html");
-    const kocFromLink = String(probe || "").match(/affiliate_koc_(\d+)/i)?.[1]
-      || String(probe || "").match(/url_from=([^&]+)/i)?.[1]
-      || "";
-    const koc = (kocFromLink || "").replace(/^affiliate_koc_/i, "") || member.value;
     await api("/extension/store-connect", {
       method: "POST",
-      body: JSON.stringify({ store: "shein", koc, memberId: member.value }),
+      body: JSON.stringify({ store: "shein", uid: member.value, token: at.value }),
     });
     sheinStatus(probe
-      ? "Shein conectada. Agora abra um produto só quando for capturar oferta."
-      : "Sessão salva. Abra um produto só quando for capturar oferta.", "ok");
+      ? "Shein conectada (UID + Token em Lojas). Abra um produto para capturar oferta."
+      : "UID e Token salvos em Lojas → Shein. Abra um produto para capturar oferta.", "ok");
     button.textContent = "Reconectar";
   } catch (error) {
     sheinStatus(error.message || "Não foi possível conectar a Shein.", "error");

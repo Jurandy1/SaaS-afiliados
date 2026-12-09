@@ -104,15 +104,11 @@ const STORES = [
     fields: [{ key: "storeName", label: "Nome da loja", placeholder: "Informe o nome da loja da Época", required: true }],
   },
   {
-    id: "shein", name: "Shein", domains: ["shein.com", "br.shein.com", "onelink.shein.com", "shein.top"],
+    id: "shein", name: "Shein", domains: ["shein.com", "br.shein.com", "onelink.shein.com", "shein.top", "m.shein.com"],
     linkMode: "auto",
     fields: [
-      {
-        key: "koc",
-        label: "ID de afiliado (KOC)",
-        placeholder: "Ex.: 123456 ou cole um link com url_from=affiliate_koc_…",
-        required: true,
-      },
+      { key: "uid", label: "UID", placeholder: "UID / memberId da conta afiliada Shein", required: true },
+      { key: "token", label: "Token", placeholder: "Token AT da sessão de afiliado Shein", secret: true, required: true },
     ],
   },
   {
@@ -230,8 +226,8 @@ async function listStores(userId = requireUserId()) {
   return STORES.filter((def) => ENABLED_STORES.has(def.id)).map((def) => {
     const row = rows.get(def.id);
     let config = def.id === "shopee" ? { ...(row?.config || {}), ...shopee } : { ...(row?.config || {}) };
-    if (def.id === "shein" && !config.koc && (config.uid || config.token)) {
-      config = { ...config, koc: normalizeSheinKoc(config.uid || config.token || "") };
+    if (def.id === "shein" && !config.uid && config.koc) {
+      config = { ...config, uid: String(config.koc || "").trim() };
     }
     const configured = isConfigured(def, config, rows);
     return {
@@ -275,10 +271,14 @@ async function saveStore(storeId, input = {}, userId = requireUserId()) {
     next.tagOptions = [...new Set(incoming.tagOptions.map((t) => cleanValue(t, 80)).filter(Boolean))].slice(0, 50);
   }
   if (def.id === "shein") {
-    // Aceita número, affiliate_koc_N ou link completo com url_from.
-    next.koc = normalizeSheinKoc(next.koc || next.uid || "");
-    delete next.uid;
-    delete next.token;
+    // Extensão manda memberId (UID) + AT (Token). Mantém compatível com KOC antigo.
+    if (!next.uid && next.koc) next.uid = String(next.koc).trim();
+    if (!next.uid && next.memberId) next.uid = String(next.memberId).trim();
+    if (!next.token && next.at) next.token = String(next.at).trim();
+    next.uid = cleanValue(next.uid, 120);
+    delete next.koc;
+    delete next.memberId;
+    delete next.at;
   }
   const active = input.active === undefined ? true : Boolean(input.active);
 
@@ -534,8 +534,34 @@ function normalizeSheinKoc(raw) {
     || "";
 }
 
-function sheinLink(url, cfg) {
-  const koc = normalizeSheinKoc(cfg?.koc || cfg?.uid || "");
+async function sheinLink(url, cfg, fetchImpl = fetch) {
+  const uid = String(cfg?.uid || cfg?.memberId || "").trim();
+  const token = String(cfg?.token || cfg?.at || "").trim();
+  // Preferência: API oficial do painel (UID + Token AT), igual à extensão / Afiliado Inteligente.
+  if (uid && token) {
+    try {
+      const response = await fetchImpl("https://m.shein.com/br/affiliate/api/share/link/from/url", {
+        method: "POST",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json; charset=utf-8",
+          language: "pt-br",
+          siteuid: "mbr",
+          token,
+          mi: uid,
+          origin: "https://m.shein.com",
+          referer: "https://m.shein.com/br/affiliate/convert-link",
+        },
+        body: JSON.stringify({ url, language: "pt-br", uid }),
+      });
+      if (response.ok) {
+        const data = await response.json().catch(() => ({}));
+        const oneLink = data?.info?.oneLink || data?.info?.shareLink || "";
+        if (oneLink) return oneLink;
+      }
+    } catch (_) { /* cai no fallback url_from */ }
+  }
+  const koc = normalizeSheinKoc(cfg?.koc || uid);
   if (!koc) return "";
   const target = new URL(url);
   target.searchParams.set("url_from", `affiliate_koc_${koc}`);
@@ -567,7 +593,7 @@ async function buildAffiliateLink(productUrl, { userId = requireUserId(), subIds
     else if (store === "magalu") out = magaluLink(url, cfg);
     else if (store === "insider") out = insiderLink(url, cfg);
     else if (store === "aliexpress") out = await aliexpressLink(url, cfg);
-    else if (store === "shein") out = sheinLink(url, cfg);
+    else if (store === "shein") out = await sheinLink(url, cfg);
     else if (def.usesAwin) out = awinLink(url, rows.get("awin")?.config?.publisherId, def.awinAdvertiserId);
     if (!out) return { url, store, affiliated: false, reason: "link_manual" };
     return { url: out, store, affiliated: true };

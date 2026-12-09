@@ -6022,7 +6022,7 @@
     boticario: `<span class="sb-boti">O Boticário</span>`,
     paguemenos: `<span class="sb-pm"><i class="fa-solid fa-square-plus"></i><b>Pague<br>Menos</b></span>`,
     epoca: `<span class="sb-epoca">época</span>`,
-    shein: `<span class="sb-shein">SHEIN</span>`,
+    shein: `<span class="sb-shein"><img src="/assets/shein.png" alt="" />SHEIN</span>`,
     insider: `<span class="sb-insider">INSIDER</span>`,
   };
 
@@ -6113,7 +6113,7 @@
     } else if (store.id === "shopee") {
       note = "É a mesma API usada no dashboard. Trocar o App ID apaga os dados sincronizados da Shopee desta conta.<br><br><b>Link da página de cupons:</b> vai no fim das ofertas da Shopee para o cliente pegar os cupons pelo seu link. Deixe em branco e o sistema gera sozinho com o seu afiliado. Se quiser, gere em affiliate.shopee.com.br → Link personalizado com a página shopee.com.br/m/cupom-de-desconto e cole aqui.";
     } else if (store.id === "shein") {
-      note = "A extensão gera o link como o Afiliado Inteligente: com a sessão do <b>painel de afiliados Shein</b> (cookies AT/memberId) neste Chrome. O <b>ID KOC</b> abaixo é o plano B — use se não estiver logado no afiliado. Aceita número ou um link com <code>url_from=affiliate_koc_…</code>.";
+      note = "Mais fácil: logado em <b>m.shein.com/br/affiliate</b>, abra a extensão Shopylitcs e clique em <b>Conectar</b>. Ela preenche o <b>UID</b> (memberId) e o <b>Token</b> (AT). O token fica criptografado.";
     } else if (store.linkMode !== "auto") {
       note = "Os dados ficam salvos. A geração automática do link desta loja chega em breve.";
     }

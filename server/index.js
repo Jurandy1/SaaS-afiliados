@@ -558,7 +558,10 @@ async function requestHandler(req, res) {
               if (Array.isArray(body.tags)) config.tagOptions = body.tags;
               message = "Mercado Livre conectado ao Shopylitcs.";
             } else if (storeId === "shein") {
-              config = { koc: body.koc || body.memberId || "" };
+              config = {
+                uid: body.uid || body.memberId || body.koc || "",
+                token: body.token || body.at || "",
+              };
               message = "Shein conectada ao Shopylitcs.";
             }
             const saved = await saveStore(storeId, { config, active: true });
