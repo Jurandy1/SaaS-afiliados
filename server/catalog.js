@@ -47,8 +47,11 @@ function offerRank(row = {}) {
   const discount = price > 0 && oldPrice > price ? Math.min(30, ((oldPrice - price) / oldPrice) * 30) : 0;
   const hasCoupon = String(row.coupon || "").trim() ? 8 : 0;
   const hasPrice = price > 0 ? 5 : 0;
-  const updated = new Date(row.updated_at || row.updatedAt || row.last_seen_at || 0).getTime() / 1e12;
-  return quality * 10 + hasImage + discount + hasCoupon + hasPrice + updated;
+  // Ofertas recém-capturadas ganham peso para não “sumirem” atrás de rivais antigas.
+  const when = new Date(row.last_seen_at || row.updated_at || row.updatedAt || 0).getTime();
+  const ageHours = Number.isFinite(when) && when > 0 ? Math.max(0, (Date.now() - when) / 3600000) : 999;
+  const freshness = ageHours <= 24 ? Math.max(0, 25 - ageHours) : 0;
+  return quality * 10 + hasImage + discount + hasCoupon + hasPrice + freshness;
 }
 
 function isBetterOffer(candidate, current) {
@@ -331,7 +334,7 @@ function previewScraper(input = {}) {
 
 /**
  * Grava no catálogo global. Se já existir oferta com o mesmo nome na mesma loja,
- * mantém só a melhor (arquiva as piores).
+ * arquiva só as rivais piores — nunca arquiva a oferta que acabou de ser gravada.
  */
 async function upsertCatalogOfferKeepingBest(row) {
   const db = getSupabaseAdmin();
@@ -344,7 +347,6 @@ async function upsertCatalogOfferKeepingBest(row) {
   const key = offerTitleKey(title, store);
   if (!key) return { saved: true, keptBest: true };
 
-  // Busca rivais pelo começo do título (ilike) e filtra pela chave normalizada.
   const tip = String(title).trim().slice(0, 48).replace(/%/g, "");
   let rivals = [];
   if (tip.length >= 8) {
@@ -358,13 +360,13 @@ async function upsertCatalogOfferKeepingBest(row) {
     rivals = data || [];
   }
   const same = rivals.filter((r) => offerTitleKey(r.title, r.store) === key);
-  if (same.length <= 1) return { saved: true, keptBest: true };
-
-  let winner = same[0];
-  for (const rowItem of same.slice(1)) {
-    if (isBetterOffer(rowItem, winner)) winner = rowItem;
-  }
-  const losers = same.filter((r) => r.id !== winner.id);
+  const mine = same.find((r) => r.dedupe_key === payload.dedupe_key) || {
+    ...payload,
+    name: title,
+    original_price: payload.old_price,
+  };
+  // Só arquiva rivais que NÃO são melhores que a captura atual (a recém-salva sempre fica ativa).
+  const losers = same.filter((r) => r.dedupe_key !== payload.dedupe_key && !isBetterOffer(r, mine));
   if (losers.length) {
     const { error: archiveError } = await db
       .from("catalog_offers")
@@ -372,7 +374,7 @@ async function upsertCatalogOfferKeepingBest(row) {
       .in("id", losers.map((r) => r.id));
     if (archiveError) throw new Error(archiveError.message);
   }
-  return { saved: true, keptBest: true, winnerId: winner.id, superseded: losers.length };
+  return { saved: true, keptBest: true, superseded: losers.length };
 }
 
 module.exports = {

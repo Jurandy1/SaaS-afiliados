@@ -3,12 +3,21 @@
 const API_ROOT = "https://www.shoplytics.com.br/api";
 const TOKEN_KEY = "shopylitcs_extension_token";
 const AUTO_OFF_KEY = "shopylitcs_auto_connect_off";
+const STORES_KEY = "shopylitcs_connected_stores";
 const SITE_APP_URL = "https://www.shoplytics.com.br/app";
 const $ = (selector) => document.querySelector(selector);
 
 let sessionToken = "";
 let currentProduct = null;
 let groups = [];
+let connectedStores = [];
+
+function isAuthError(error) {
+  const code = String(error?.code || "");
+  const message = String(error?.message || "");
+  return code === "UNAUTHORIZED"
+    || /token.*inválido|token.*revogad|não autorizad|unauthorized/i.test(message);
+}
 
 function show(selector) {
   ["#login-view", "#app-view"].forEach((id) => $(id).classList.add("hidden"));
@@ -167,6 +176,7 @@ async function connectMercadoLivre() {
     await api("/extension/store-connect", { method: "POST", body: JSON.stringify({ store: "mercadolivre", token, tag, tags }) });
     mlStatus(tag ? `Conectado com a etiqueta "${tag}".` : "Conectado. Confira a etiqueta em Lojas → Mercado Livre.", "ok");
     button.textContent = "Reconectar";
+    await loadAccountData().catch(() => {});
   } catch (error) {
     mlStatus(error.message || "Não foi possível conectar.", "error");
   } finally {
@@ -240,6 +250,7 @@ async function connectShein() {
       ? "Shein conectada (UID + Token em Lojas)."
       : "UID e Token salvos em Lojas → Shein.", "ok");
     button.textContent = "Reconectar";
+    await loadAccountData().catch(() => {});
     // Se já estiver numa página de produto (ex.: /affiliate/product/…), captura na hora.
     await capture();
   } catch (error) {
@@ -394,10 +405,35 @@ function renderGroups() {
   });
 }
 
+function renderConnectedStores(stores = connectedStores) {
+  const root = $("#stores-cache-list");
+  if (!root) return;
+  connectedStores = Array.isArray(stores) ? stores : [];
+  if (!connectedStores.length) {
+    root.innerHTML = `<span class="stores-cache-empty">Nenhuma loja em Lojas ainda — conecte ML/Shein aqui ou no painel</span>`;
+    return;
+  }
+  root.innerHTML = connectedStores
+    .map((s) => `<span title="${String(s.id || "").replace(/"/g, "")}">${String(s.name || s.id || "Loja")}</span>`)
+    .join("");
+}
+
+async function cacheConnectedStores(stores) {
+  connectedStores = Array.isArray(stores) ? stores : [];
+  await chrome.storage.local.set({ [STORES_KEY]: connectedStores });
+  renderConnectedStores(connectedStores);
+}
+
+async function loadCachedStores() {
+  const stored = await chrome.storage.local.get(STORES_KEY);
+  if (Array.isArray(stored[STORES_KEY])) renderConnectedStores(stored[STORES_KEY]);
+}
+
 async function loadAccountData() {
   const data = await api("/extension/data");
   groups = data.groups || [];
   renderGroups();
+  if (Array.isArray(data.stores)) await cacheConnectedStores(data.stores);
 }
 
 function getCookie(url, name) {
@@ -536,11 +572,11 @@ async function login() {
   }
 }
 
-async function logout({ manual = false } = {}) {
+async function logout({ manual = false, clearToken = false } = {}) {
   sessionToken = "";
   currentProduct = null;
-  await chrome.storage.local.remove(TOKEN_KEY);
-  // "Sair" de propósito: não reconecta sozinho pelo site até clicar em "Entrar com o Shopylitcs".
+  // Só apaga o token se o usuário saiu de propósito ou se o servidor disse que foi revogado.
+  if (manual || clearToken) await chrome.storage.local.remove(TOKEN_KEY);
   if (manual) await chrome.storage.local.set({ [AUTO_OFF_KEY]: true });
   $("#token").value = "";
   show("#login-view");
@@ -581,7 +617,11 @@ async function submitProduct(event) {
 async function startSession(token) {
   sessionToken = token;
   await api("/extension/session");
+  // Garante persistência local do token válido (não precisa logar de novo ao reabrir).
+  await chrome.storage.local.set({ [TOKEN_KEY]: token });
+  await chrome.storage.local.remove(AUTO_OFF_KEY);
   show("#app-view");
+  await loadCachedStores();
   await Promise.all([loadAccountData(), capture()]);
 }
 
@@ -664,14 +704,21 @@ document.addEventListener("DOMContentLoaded", async () => {
     $("#submit").textContent = whatsapp ? "Criar disparo" : "Salvar oferta";
   }));
 
+  await loadCachedStores();
   const stored = await chrome.storage.local.get(TOKEN_KEY);
   sessionToken = stored[TOKEN_KEY] || "";
   if (sessionToken) {
     try {
       await startSession(sessionToken);
       return;
-    } catch (_) {
-      await logout();
+    } catch (error) {
+      // Rede fora / SaaS reiniciando: mantém o token e tenta de novo depois.
+      if (!isAuthError(error)) {
+        show("#login-view");
+        status("#login-status", "Sem conexão com o Shopylitcs agora. Seu token continua salvo — tente de novo em instantes.", "error");
+        return;
+      }
+      await logout({ clearToken: true });
     }
   }
   show("#login-view");

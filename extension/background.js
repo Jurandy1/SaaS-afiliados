@@ -13,6 +13,8 @@ async function extensionTokenIsValid(token) {
   if (!token) return false;
   try {
     const response = await fetch(`${API_ROOT}/extension/session`, { headers: { Authorization: `Bearer ${token}` } });
+    // 5xx / rede: considera o token ainda útil para não forçar novo login.
+    if (response.status >= 500) return true;
     return response.ok;
   } catch (_) {
     // Sem rede: não troca o token à toa.

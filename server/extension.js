@@ -93,12 +93,20 @@ async function verifyExtensionToken(token) {
 
 async function getExtensionData() {
   const groups = (await listGroups()).filter((group) => group.active && !group.archived);
+  let stores = [];
+  try {
+    const { listStores } = require("./affiliateStores");
+    stores = (await listStores())
+      .filter((s) => s.configured && s.active)
+      .map((s) => ({ id: s.id, name: s.name, configured: true, active: true }));
+  } catch (_) { /* Lojas indisponíveis não quebram a captura */ }
   return {
     groups: groups.map((group) => ({
       id: group.id,
       name: group.name,
       participants: Number(group.participants_count || 0),
     })),
+    stores,
   };
 }
 

@@ -88,6 +88,11 @@ legend, .groups > span { margin-bottom: 8px; color: #cbd5e1; font-size: 11px; fo
 .ml-tag-label select { height: 34px; padding: 0 8px; border-radius: 9px; font-size: 12px; text-transform: none; letter-spacing: 0; }
 .store-connect button { flex-shrink: 0; width: auto; padding: 0 14px; }
 .shein-connect { background: rgba(34,211,238,.08); border-color: rgba(34,211,238,.22); }
+.stores-cache { margin-bottom: 12px; padding: 11px 12px; border-radius: 14px; border: 1px solid var(--line); background: rgba(14,21,40,.9); }
+.stores-cache strong { display: block; margin-bottom: 8px; color: #cbd5e1; font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.stores-cache-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.stores-cache-list span { border-radius: 99px; padding: 4px 9px; font-size: 10px; font-weight: 700; border: 1px solid rgba(52,211,153,.25); color: #6ee7b7; background: rgba(52,211,153,.1); }
+.stores-cache-empty { border-color: var(--line) !important; color: var(--muted) !important; background: transparent !important; font-weight: 600 !important; }
 .manual-token { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(148,163,184,.18); }
 .manual-token summary { cursor: pointer; color: var(--muted); font-size: 12px; font-weight: 700; }
 .manual-token[open] summary { margin-bottom: 12px; }
