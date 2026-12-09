@@ -26,6 +26,54 @@ function safeSearch(value) {
     .replace(/\s+/g, " ");
 }
 
+/** Chave estável: loja + nome normalizado (sem acento/emoji/ruído). */
+function offerTitleKey(name, store = "") {
+  const title = String(name || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const storeId = String(store || "").toLowerCase().trim();
+  return title ? `${storeId}::${title}` : "";
+}
+
+function offerRank(row = {}) {
+  const quality = Number(row.quality_score ?? row.qualityScore ?? 0);
+  const hasImage = String(row.image_url || row.imageUrl || "").trim() ? 20 : 0;
+  const price = Number(row.price || 0);
+  const oldPrice = Number(row.original_price ?? row.oldPrice ?? row.old_price ?? 0);
+  const discount = price > 0 && oldPrice > price ? Math.min(30, ((oldPrice - price) / oldPrice) * 30) : 0;
+  const hasCoupon = String(row.coupon || "").trim() ? 8 : 0;
+  const hasPrice = price > 0 ? 5 : 0;
+  const updated = new Date(row.updated_at || row.updatedAt || row.last_seen_at || 0).getTime() / 1e12;
+  return quality * 10 + hasImage + discount + hasCoupon + hasPrice + updated;
+}
+
+function isBetterOffer(candidate, current) {
+  if (!current) return true;
+  const a = offerRank(candidate);
+  const b = offerRank(current);
+  if (a !== b) return a > b;
+  const priceA = Number(candidate.price || 0);
+  const priceB = Number(current.price || 0);
+  if (priceA > 0 && priceB > 0 && priceA !== priceB) return priceA < priceB;
+  return String(candidate.updated_at || candidate.updatedAt || "") >= String(current.updated_at || current.updatedAt || "");
+}
+
+/** Mesmo nome na mesma loja → fica só a melhor (qualidade, imagem, desconto, preço). */
+function pickBestOffersByTitle(rows = []) {
+  const best = new Map();
+  for (const row of rows) {
+    const key = offerTitleKey(row.name || row.title, row.store);
+    if (!key) continue;
+    const prev = best.get(key);
+    if (!prev || isBetterOffer(row, prev)) best.set(key, row);
+  }
+  return [...best.values()].sort((a, b) => offerRank(b) - offerRank(a));
+}
+
 function publicOffer(row) {
   const price = Number(row.price || 0);
   const oldPrice = Number(row.original_price || 0);
@@ -129,23 +177,25 @@ async function listCatalogOffers(params = {}) {
 
   const storeValues = [...new Set(allowed.flatMap((id) => storeColumnValues(id)))];
 
-  // Feed global (raspador + o que qualquer extensão gravou). O link afiliado é gerado por conta.
+  // Busca um lote maior, deduplica por nome (melhor oferta) e só então pagina.
+  const fetchCap = Math.min(500, Math.max(120, from + limit * 8));
   let query = getSupabaseAdmin()
     .from("catalog_feed")
-    .select("id,owner_user_id,store,name,price,original_price,coupon,info,cta,image_url,product_url,affiliate_url,caption,is_achadinho,source,status,created_at,updated_at,quality_score", { count: "exact" })
+    .select("id,owner_user_id,store,name,price,original_price,coupon,info,cta,image_url,product_url,affiliate_url,caption,is_achadinho,source,status,created_at,updated_at,quality_score")
     .is("owner_user_id", null)
     .eq("status", "active")
     .in("store", storeValues)
     .order("quality_score", { ascending: false })
     .order("updated_at", { ascending: false })
-    .range(from, from + limit - 1);
+    .range(0, fetchCap - 1);
 
   if (search) query = query.or(`name.ilike.%${search}%,store.ilike.%${search}%`);
 
-  const { data, error, count } = await query;
+  const { data, error } = await query;
   if (error) throw new Error(error.message);
-  const total = Number(count || 0);
-  const rows = data || [];
+  const uniqueRows = pickBestOffersByTitle(data || []);
+  const total = uniqueRows.length;
+  const rows = uniqueRows.slice(from, from + limit);
   const offers = await mapWithConcurrency(rows, 4, async (row) => {
     const offer = publicOffer(row);
     offer.store = normalizeStoreId(row.store) || row.store || "";
@@ -279,4 +329,64 @@ function previewScraper(input = {}) {
   return { preview: parseOfferText(text, normalizeExtractors(input.extractors)) };
 }
 
-module.exports = { listCatalogOffers, catalogAffiliateLink, listCatalogSources, saveCatalogSource, getScraperSettings, saveScraperSettings, previewScraper, clearAffiliateLinkCache };
+/**
+ * Grava no catálogo global. Se já existir oferta com o mesmo nome na mesma loja,
+ * mantém só a melhor (arquiva as piores).
+ */
+async function upsertCatalogOfferKeepingBest(row) {
+  const db = getSupabaseAdmin();
+  const payload = { ...row, status: "active" };
+  const { error } = await db.from("catalog_offers").upsert(payload, { onConflict: "dedupe_key" });
+  if (error) throw new Error(error.message);
+
+  const title = payload.title || payload.name || "";
+  const store = payload.store || "";
+  const key = offerTitleKey(title, store);
+  if (!key) return { saved: true, keptBest: true };
+
+  // Busca rivais pelo começo do título (ilike) e filtra pela chave normalizada.
+  const tip = String(title).trim().slice(0, 48).replace(/%/g, "");
+  let rivals = [];
+  if (tip.length >= 8) {
+    const { data } = await db
+      .from("catalog_offers")
+      .select("id,dedupe_key,title,store,price,old_price,image_url,coupon,quality_score,updated_at,last_seen_at,status")
+      .eq("store", store)
+      .eq("status", "active")
+      .ilike("title", `%${tip}%`)
+      .limit(40);
+    rivals = data || [];
+  }
+  const same = rivals.filter((r) => offerTitleKey(r.title, r.store) === key);
+  if (same.length <= 1) return { saved: true, keptBest: true };
+
+  let winner = same[0];
+  for (const rowItem of same.slice(1)) {
+    if (isBetterOffer(rowItem, winner)) winner = rowItem;
+  }
+  const losers = same.filter((r) => r.id !== winner.id);
+  if (losers.length) {
+    const { error: archiveError } = await db
+      .from("catalog_offers")
+      .update({ status: "superseded", last_seen_at: new Date().toISOString() })
+      .in("id", losers.map((r) => r.id));
+    if (archiveError) throw new Error(archiveError.message);
+  }
+  return { saved: true, keptBest: true, winnerId: winner.id, superseded: losers.length };
+}
+
+module.exports = {
+  listCatalogOffers,
+  catalogAffiliateLink,
+  listCatalogSources,
+  saveCatalogSource,
+  getScraperSettings,
+  saveScraperSettings,
+  previewScraper,
+  clearAffiliateLinkCache,
+  offerTitleKey,
+  isBetterOffer,
+  pickBestOffersByTitle,
+  offerRank,
+  upsertCatalogOfferKeepingBest,
+};

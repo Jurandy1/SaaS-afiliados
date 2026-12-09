@@ -325,8 +325,9 @@ async function ingestCatalogMessage(instance, payload, { downloadImage } = {}) {
   };
   if (offer.imageUrl) row.image_url = offer.imageUrl;
   row.quality_score = offerQualityScore({ ...row, image_url: row.image_url || "" });
-  const { error } = await getSupabase().from("catalog_offers").upsert(row, { onConflict: "dedupe_key" });
-  if (error) throw new Error(error.message);
+  // Mesmo nome na mesma loja: fica a melhor oferta (desconto/imagem/cupom).
+  const { upsertCatalogOfferKeepingBest } = require("./catalog");
+  await upsertCatalogOfferKeepingBest(row);
   return { saved: true, store: product.store, title: row.title };
 }
 

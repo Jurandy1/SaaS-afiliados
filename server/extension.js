@@ -188,8 +188,8 @@ async function upsertGlobalCatalogOffer(product) {
     last_seen_at: now,
   };
   row.quality_score = offerQualityScore(row);
-  const { error } = await getSupabaseAdmin().from("catalog_offers").upsert(row, { onConflict: "dedupe_key" });
-  if (error) throw new Error(error.message);
+  const { upsertCatalogOfferKeepingBest } = require("./catalog");
+  await upsertCatalogOfferKeepingBest(row);
   return { saved: true, dedupeKey, store: product.store };
 }
 
