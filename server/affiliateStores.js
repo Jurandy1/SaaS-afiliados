@@ -104,11 +104,15 @@ const STORES = [
     fields: [{ key: "storeName", label: "Nome da loja", placeholder: "Informe o nome da loja da Época", required: true }],
   },
   {
-    id: "shein", name: "Shein", domains: ["shein.com", "br.shein.com", "onelink.shein.com"],
-    linkMode: "manual",
+    id: "shein", name: "Shein", domains: ["shein.com", "br.shein.com", "onelink.shein.com", "shein.top"],
+    linkMode: "auto",
     fields: [
-      { key: "uid", label: "UID", placeholder: "Informe o UID da Shein", required: true },
-      { key: "token", label: "Token", placeholder: "Informe o Token da Shein", secret: true, required: true },
+      {
+        key: "koc",
+        label: "ID de afiliado (KOC)",
+        placeholder: "Ex.: 123456 ou cole um link com url_from=affiliate_koc_…",
+        required: true,
+      },
     ],
   },
   {
@@ -123,7 +127,7 @@ const STORES = [
 
 const STORE_BY_ID = new Map(STORES.map((s) => [s.id, s]));
 // Lojas liberadas por enquanto. As outras continuam definidas acima para religar depois.
-const ENABLED_STORES = new Set(["mercadolivre", "amazon", "shopee", "aliexpress"]);
+const ENABLED_STORES = new Set(["mercadolivre", "amazon", "shopee", "aliexpress", "shein"]);
 const ENC_PREFIX = "enc:v1.";
 
 // Campos secretos (tokens, senhas) ficam criptografados no banco com AES-256-GCM.
@@ -225,7 +229,10 @@ async function listStores(userId = requireUserId()) {
   const shopee = await loadShopeeConfig(userId);
   return STORES.filter((def) => ENABLED_STORES.has(def.id)).map((def) => {
     const row = rows.get(def.id);
-    const config = def.id === "shopee" ? { ...(row?.config || {}), ...shopee } : row?.config || {};
+    let config = def.id === "shopee" ? { ...(row?.config || {}), ...shopee } : { ...(row?.config || {}) };
+    if (def.id === "shein" && !config.koc && (config.uid || config.token)) {
+      config = { ...config, koc: normalizeSheinKoc(config.uid || config.token || "") };
+    }
     const configured = isConfigured(def, config, rows);
     return {
       id: def.id,
@@ -266,6 +273,12 @@ async function saveStore(storeId, input = {}, userId = requireUserId()) {
   // Lista de etiquetas do ML vinda da extensão: vira as opções do campo Etiqueta na tela Lojas.
   if (def.id === "mercadolivre" && Array.isArray(incoming.tagOptions)) {
     next.tagOptions = [...new Set(incoming.tagOptions.map((t) => cleanValue(t, 80)).filter(Boolean))].slice(0, 50);
+  }
+  if (def.id === "shein") {
+    // Aceita número, affiliate_koc_N ou link completo com url_from.
+    next.koc = normalizeSheinKoc(next.koc || next.uid || "");
+    delete next.uid;
+    delete next.token;
   }
   const active = input.active === undefined ? true : Boolean(input.active);
 
@@ -506,6 +519,29 @@ async function shopeeCouponLink(userId = requireUserId()) {
   }
 }
 
+/** Aceita número, koc_N, affiliate_koc_N ou URL com url_from. Retorna só o número. */
+function normalizeSheinKoc(raw) {
+  const text = String(raw || "").trim();
+  if (!text) return "";
+  let value = text;
+  const fromUrl = text.match(/url_from=([^&\s#]+)/i)?.[1];
+  if (fromUrl) {
+    try { value = decodeURIComponent(fromUrl); } catch (_) { value = fromUrl; }
+  }
+  return value.match(/affiliate_koc_(\d+)/i)?.[1]
+    || value.match(/^koc_(\d+)$/i)?.[1]
+    || value.match(/^(\d{4,})$/)?.[1]
+    || "";
+}
+
+function sheinLink(url, cfg) {
+  const koc = normalizeSheinKoc(cfg?.koc || cfg?.uid || "");
+  if (!koc) return "";
+  const target = new URL(url);
+  target.searchParams.set("url_from", `affiliate_koc_${koc}`);
+  return target.toString();
+}
+
 async function buildAffiliateLink(productUrl, { userId = requireUserId(), subIds = [] } = {}) {
   let url = String(productUrl || "").trim();
   const store = detectStore(url);
@@ -531,6 +567,7 @@ async function buildAffiliateLink(productUrl, { userId = requireUserId(), subIds
     else if (store === "magalu") out = magaluLink(url, cfg);
     else if (store === "insider") out = insiderLink(url, cfg);
     else if (store === "aliexpress") out = await aliexpressLink(url, cfg);
+    else if (store === "shein") out = sheinLink(url, cfg);
     else if (def.usesAwin) out = awinLink(url, rows.get("awin")?.config?.publisherId, def.awinAdvertiserId);
     if (!out) return { url, store, affiliated: false, reason: "link_manual" };
     return { url: out, store, affiliated: true };

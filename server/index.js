@@ -528,7 +528,7 @@ async function requestHandler(req, res) {
     }
 
     // A extensão usa um token persistente e revogável, separado da sessão curta do painel.
-    if (["/api/extension/session", "/api/extension/data", "/api/extension/product", "/api/extension/store-connect"].includes(pathname)) {
+    if (["/api/extension/session", "/api/extension/data", "/api/extension/product", "/api/extension/store-connect", "/api/extension/affiliate-link"].includes(pathname)) {
       const extensionUser = await verifyExtensionToken(bearer(req));
       if (!extensionUser) {
         sendJson(res, 401, { success: false, error: "Token da extensão inválido ou revogado", code: "UNAUTHORIZED" });
@@ -546,15 +546,30 @@ async function requestHandler(req, res) {
             return;
           }
           if (pathname === "/api/extension/store-connect" && req.method === "POST") {
-            // A extensão conecta a conta de afiliado da loja (ex.: token e etiqueta do Mercado Livre).
+            // A extensão conecta a conta de afiliado da loja (ML token/etiqueta ou Shein KOC).
             const body = await readBody(req);
             const storeId = String(body.store || "");
-            if (!["mercadolivre"].includes(storeId)) throw new Error("Loja não suportada pela conexão da extensão");
-            const config = { token: body.token };
-            if (body.tag) config.tag = body.tag;
-            if (Array.isArray(body.tags)) config.tagOptions = body.tags;
+            if (!["mercadolivre", "shein"].includes(storeId)) throw new Error("Loja não suportada pela conexão da extensão");
+            let config = {};
+            let message = "Loja conectada ao Shopylitcs.";
+            if (storeId === "mercadolivre") {
+              config = { token: body.token };
+              if (body.tag) config.tag = body.tag;
+              if (Array.isArray(body.tags)) config.tagOptions = body.tags;
+              message = "Mercado Livre conectado ao Shopylitcs.";
+            } else if (storeId === "shein") {
+              config = { koc: body.koc || body.memberId || "" };
+              message = "Shein conectada ao Shopylitcs.";
+            }
             const saved = await saveStore(storeId, { config, active: true });
-            sendJson(res, 200, { success: true, store: saved.store, message: "Mercado Livre conectado ao Shopylitcs." });
+            sendJson(res, 200, { success: true, store: saved.store, message });
+            return;
+          }
+          if (pathname === "/api/extension/affiliate-link" && req.method === "POST") {
+            const body = await readBody(req);
+            const { buildAffiliateLink } = require("./affiliateStores");
+            const result = await buildAffiliateLink(body.url || "");
+            sendJson(res, 200, { success: true, ...result });
             return;
           }
           if (pathname === "/api/extension/product" && req.method === "POST") {

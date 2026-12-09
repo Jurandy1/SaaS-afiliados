@@ -1,15 +1,56 @@
 "use strict";
 
-// Injetado de novo pelo painel? Não redeclara nada (evita SyntaxError no mesmo contexto).
-if (!globalThis.__shopylitcsCapture) {
-globalThis.__shopylitcsCapture = true;
-
-
+// Reinjeção atualiza os handlers sem empilhar listeners.
+(() => {
 const SHOP_RULES = [
   { host: "mercadolivre.com.br", key: "mercado-livre", label: "Mercado Livre", title: ["h1.ui-pdp-title", ".ui-pdp-title", "h1"], price: [".ui-pdp-price__second-line .andes-money-amount", ".ui-pdp-price__main-container .andes-money-amount", "[itemprop='price']"], original: [".ui-pdp-price__original-value", "s.andes-money-amount--previous", ".andes-money-amount--previous"], image: [".ui-pdp-gallery__figure__image[data-index='0']", ".ui-pdp-gallery__figure img", ".ui-pdp-image"] },
   { host: "amazon.com.br", key: "amazon", label: "Amazon", title: ["#productTitle"], price: [".priceToPay .a-offscreen", ".apex-pricetopay-value .a-offscreen", "#priceblock_ourprice"], original: [".basisPrice .a-offscreen", ".a-price.a-text-price .a-offscreen"], image: ["#landingImage", "#imgTagWrapperId img"] },
   { host: "shopee.com.br", key: "shopee", label: "Shopee", title: [".WBVL_7 h1", "h1"], price: ["section[aria-live='polite'] .pyzxvq", ".IZPeQz", ".B67UQ0"], original: ["section[aria-live='polite'] .CcxgW6", ".CcxgW6"], image: [] },
-  { host: "shein.com", key: "shein", label: "Shein", title: ["h1.product-intro__head-name", ".goods-name", "h1"], price: [".product-intro__head-price", ".sale-price", ".price-item"], image: [".product-intro__main-img img", ".crop-image-container img"] },
+  {
+    host: "shein.com",
+    key: "shein",
+    label: "Shein",
+    // Seletores alinhados ao Afiliado Inteligente + fallbacks novos da Shein BR.
+    title: [
+      "h1.product-intro__head-name",
+      ".product-intro__head-name h1",
+      ".product-intro__head-name",
+      ".goods-name",
+      "h1.fsp-element",
+      "[class*='goods-name']",
+      "[class*='GoodsName']",
+      "[class*='goods-title']",
+      "h1",
+    ],
+    price: [
+      ".product-intro__head-price",
+      ".price-item",
+      ".productPrice__main",
+      ".sale-price",
+      "#productMainPriceId",
+      "[class*='productPrice__main']",
+      "[class*='productPrice']",
+      "[class*='salePrice']",
+      "[class*='from-price']",
+      "[class*='main-price']",
+    ],
+    original: [
+      "[class*='productEstimatedTagNewRetail']",
+      "[class*='productDiscountInfo__retail']",
+      ".product-intro__head-price del",
+      ".del-price",
+      "[class*='retail-price']",
+      "[class*='retailPrice']",
+    ],
+    image: [
+      ".product-intro__main-img img",
+      ".crop-image-container img",
+      ".detail-goods-card-pc__card_info .base-img-pc__cover",
+      ".goods-img__main img",
+      "[class*='crop-image-container'] img",
+      "[class*='goods-img'] img",
+    ],
+  },
   { host: "magazinevoce.com.br", key: "magazine-voce", label: "Magazine Você", title: ["h1[data-testid='heading']", "[data-testid='heading-product-title']"], price: ["[data-testid='price-value']"], original: ["[data-testid='price-original']"], image: ["[data-testid='zoom-container'] img"] },
   { host: "magazineluiza.com.br", key: "magalu", label: "Magalu", title: ["h1[data-testid='heading']", "[data-testid='heading-product-title']"], price: ["[data-testid='price-value']"], original: ["[data-testid='price-original']"], image: ["[data-testid='zoom-container'] img"] },
   { host: "aliexpress.com", key: "aliexpress", label: "AliExpress", title: ["h1[data-pl='product-title']", "h1"], price: ["[data-pl='product-price']", ".product-price-value"], image: [".magnifier--image--RM17RL2", ".slider--img--K0YbWW2"] },
@@ -37,8 +78,14 @@ function compact(value) {
 
 function money(value) {
   const text = compact(value);
-  const match = text.match(/(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*(?:,\d{2})|\d+(?:[.,]\d{2})?)/);
-  return match ? match[1] : "";
+  if (!text) return "";
+  const br = text.match(/R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})\b/);
+  if (br) return br[1];
+  const us = text.match(/R\$\s*(\d+\.\d{2})\b/);
+  if (us) return us[1].replace(".", ",");
+  const bare = text.match(/(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2}|\d+\.\d{2})\b/);
+  if (!bare) return "";
+  return bare[1].includes(",") ? bare[1] : bare[1].replace(".", ",");
 }
 
 // Preço numérico (JSON-LD, meta content): 349.9 → "349,90".
@@ -104,8 +151,215 @@ function findLargeImage() {
     .sort((a, b) => b.size - a.size)[0]?.img || null;
 }
 
+function unescapeJsonString(value) {
+  try { return JSON.parse(`"${value}"`); } catch (_) {
+    return String(value || "").replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+      .replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+  }
+}
+
+function sheinGoodsId(url = location.href) {
+  const href = String(url || location.href || "");
+  const fromUrl = href.match(/-p-(\d{5,})/i)?.[1]
+    || href.match(/[?&#](?:goods_id|goodsId|top_goods_id)=(\d{5,})/i)?.[1]
+    || href.match(/\/goods[_-]?detail\/(\d{5,})/i)?.[1]
+    || "";
+  if (fromUrl) return fromUrl;
+  const attr = document.querySelector("[data-goods-id], [goods-id], [data-goodsid], [data-product-id], [data-top-goods-id]");
+  const fromDom = attr?.getAttribute("data-goods-id")
+    || attr?.getAttribute("goods-id")
+    || attr?.getAttribute("data-goodsid")
+    || attr?.getAttribute("data-product-id")
+    || attr?.getAttribute("data-top-goods-id")
+    || "";
+  if (/^\d{5,}$/.test(fromDom)) return fromDom;
+  try {
+    const raw = globalThis.gbRawData;
+    const goods = raw?.goods_id || raw?.goodsId || raw?.detail?.goods_id || raw?.product?.goods_id || raw?.top_goods_id;
+    if (/^\d{5,}$/.test(String(goods || ""))) return String(goods);
+  } catch (_) { /* ignore */ }
+  return "";
+}
+
+function isSheinAffiliateHub() {
+  return /\/affiliate(\/|$)/i.test(location.pathname || "");
+}
+
+function isSheinProductPage() {
+  if (sheinGoodsId()) return true;
+  if (document.querySelector("h1.product-intro__head-name, .product-intro__head-name, .product-intro__head-price, #productMainPriceId, .productPrice__main")) return true;
+  const path = String(location.pathname || "");
+  if (/\/affiliate\/?$/i.test(path)) return false;
+  if (/\/(cart|user|login|register|wishlist|pdsearch|store\/home)/i.test(path)) return false;
+  return false;
+}
+
+function sheinStorefrontUrl(goodsId) {
+  return `https://br.shein.com/Product-p-${goodsId}.html`;
+}
+
+function cleanSheinTitle(value) {
+  let title = compact(value);
+  if (!title) return "";
+  title = title.replace(/\s*[\|–-]\s*SHEIN.*$/i, "").replace(/^SHEIN\s*[\|–-]\s*/i, "").trim();
+  if (/^(shein|shein br|home)$/i.test(title)) return "";
+  return title;
+}
+
+function walkSheinData(node, depth = 0, out = { title: "", price: "", original: "", image: "" }, budget = { n: 120 }) {
+  if (!node || depth > 5 || budget.n <= 0 || (out.title && out.price)) return out;
+  budget.n -= 1;
+  if (Array.isArray(node)) {
+    for (const item of node.slice(0, 20)) walkSheinData(item, depth + 1, out, budget);
+    return out;
+  }
+  if (typeof node !== "object") return out;
+  const titleKeys = ["goods_name", "goodsName", "productName", "product_name", "goods_title"];
+  const priceKeys = ["salePrice", "sale_price", "salePriceAmount", "unit_discount_price"];
+  const originalKeys = ["retailPrice", "retail_price", "originalPrice", "marketPrice"];
+  const imageKeys = ["goods_img", "goodsImg", "goods_thumb"];
+  for (const [key, value] of Object.entries(node)) {
+    if (!out.title && titleKeys.includes(key) && typeof value === "string" && value.length > 3) {
+      out.title = cleanSheinTitle(value);
+    }
+    if (!out.price && priceKeys.includes(key)) {
+      if (typeof value === "string" || typeof value === "number") out.price = numericPrice(value);
+      else if (value && typeof value === "object") out.price = numericPrice(value.amount || value.value || value.price || "");
+    }
+    if (!out.original && originalKeys.includes(key)) {
+      if (typeof value === "string" || typeof value === "number") out.original = numericPrice(value);
+      else if (value && typeof value === "object") out.original = numericPrice(value.amount || value.value || value.price || "");
+    }
+    if (!out.image && imageKeys.includes(key)) {
+      const img = normalizeJsonImage(value);
+      if (img) out.image = img.startsWith("//") ? `https:${img}` : img;
+    }
+  }
+  for (const value of Object.values(node)) {
+    if (out.title && out.price) break;
+    if (value && typeof value === "object") walkSheinData(value, depth + 1, out, budget);
+  }
+  return out;
+}
+
+function sheinFromEmbedded() {
+  const out = { title: "", price: "", original: "", image: "" };
+  const globals = [globalThis.gbRawData, globalThis.__PRELOADED_STATE__];
+  for (const raw of globals) {
+    try { walkSheinData(raw, 0, out); } catch (_) { /* objeto enorme / cíclico */ }
+    if (out.title && out.price) return out;
+  }
+
+  // Só scripts pequenos — innerHTML inteiro da Shein trava a extensão.
+  const scripts = document.querySelectorAll("script:not([src])");
+  for (const script of scripts) {
+    const text = script.textContent || "";
+    if (text.length < 40 || text.length > 400000) continue;
+    if (!/goods_name|goodsName|salePrice|productName/.test(text)) continue;
+    if (!out.title) {
+      const titleMatch = text.match(/"(?:goods_name|goodsName|productName|product_name)"\s*:\s*"((?:\\.|[^"\\]){4,})"/);
+      if (titleMatch) out.title = cleanSheinTitle(unescapeJsonString(titleMatch[1]));
+    }
+    if (!out.price) {
+      const priceMatch = text.match(/"(?:salePrice|sale_price|salePriceAmount)"\s*:\s*(?:\{\s*"amount"\s*:\s*"([^"]+)"|"(\d+(?:\.\d+)?)"|(\d+(?:\.\d+)?))/);
+      if (priceMatch) out.price = numericPrice(priceMatch[1] || priceMatch[2] || priceMatch[3] || "");
+    }
+    if (!out.original) {
+      const originalMatch = text.match(/"(?:retailPrice|retail_price|originalPrice)"\s*:\s*(?:\{\s*"amount"\s*:\s*"([^"]+)"|"(\d+(?:\.\d+)?)"|(\d+(?:\.\d+)?))/);
+      if (originalMatch) out.original = numericPrice(originalMatch[1] || originalMatch[2] || originalMatch[3] || "");
+    }
+    if (out.title && out.price) break;
+  }
+  if (!out.image) out.image = metaContent("meta[property='og:image']", "meta[name='twitter:image']");
+  return out;
+}
+
+function captureSheinOnce() {
+  const rule = SHOP_RULES.find((item) => item.key === "shein");
+  const json = productJsonLd();
+  const offer = Array.isArray(json?.offers) ? json.offers[0] : json?.offers;
+  const embedded = sheinFromEmbedded();
+  const title = cleanSheinTitle(
+    first(rule?.title || [])?.textContent
+    || json?.name
+    || metaContent("meta[property='og:title']", "meta[name='twitter:title']")
+    || embedded.title
+    || document.title,
+  );
+  const price = priceFromNode(first(rule?.price || []))
+    || numericPrice(offer?.price || offer?.lowPrice || "")
+    || numericPrice(metaContent("meta[property='product:price:amount']", "meta[itemprop='price']"))
+    || embedded.price
+    || money(document.querySelector("[class*='productPrice'], #productMainPriceId")?.textContent || "");
+  const originalPrice = priceFromNode(first(rule?.original || []))
+    || numericPrice(offer?.highPrice || "")
+    || embedded.original;
+  const pickedImage = imageUrl(first(rule?.image || []))
+    || normalizeJsonImage(json?.image)
+    || metaContent("meta[property='og:image']", "meta[name='twitter:image']")
+    || embedded.image
+    || imageUrl(findLargeImage());
+
+  const goodsId = sheinGoodsId();
+  // No hub de afiliados com goods_id (ex.: merchant-cps-items?top_goods_id=…):
+  // monta a URL da loja; o link de afiliado sai dos cookies AT/memberId.
+  if ((!title || !price) && goodsId && isSheinAffiliateHub()) {
+    return {
+      status: "success",
+      store: "shein",
+      storeLabel: "Shein",
+      name: title || `Produto Shein ${goodsId}`,
+      price: price || "0,00",
+      originalPrice: originalPrice || "",
+      image: pickedImage || "",
+      url: sheinStorefrontUrl(goodsId),
+      affiliateUrl: "",
+      fromAffiliateHub: true,
+    };
+  }
+  if (!title || !price) {
+    const missing = [!title && "título", !price && "preço"].filter(Boolean).join(" e ");
+    const onProduct = isSheinProductPage();
+    const shortUrl = String(location.href || "").replace(/^https?:\/\//, "").slice(0, 80);
+    return {
+      status: "empty",
+      reason: onProduct
+        ? `Shein: não achei ${missing} ainda. Espere carregar e clique em Tentar novamente.\n(${shortUrl})`
+        : isSheinAffiliateHub()
+          ? "Shein afiliados: sessão/token fica no login do painel. Entre num produto do impulso (com top_goods_id) ou abra o produto em br.shein.com."
+          : `Shein: abra a página de um produto (link com -p-123…).\nAba: ${shortUrl}`,
+      url: location.href,
+    };
+  }
+  return {
+    status: "success",
+    store: "shein",
+    storeLabel: "Shein",
+    name: title,
+    price,
+    originalPrice,
+    image: pickedImage,
+    url: goodsId && isSheinAffiliateHub() ? sheinStorefrontUrl(goodsId) : location.href,
+    affiliateUrl: "",
+  };
+}
+
+async function captureShein() {
+  const firstTry = captureSheinOnce();
+  if (firstTry.status === "success") return firstTry;
+  // Espera curta só no DOM (sem reler HTML gigante a cada tick).
+  const waited = await waitFor(() => {
+    const rule = SHOP_RULES.find((item) => item.key === "shein");
+    const title = cleanSheinTitle(first(rule?.title || [])?.textContent || metaContent("meta[property='og:title']") || "");
+    const price = priceFromNode(first(rule?.price || [])) || money(document.querySelector("#productMainPriceId, .productPrice__main, .product-intro__head-price")?.textContent || "");
+    return title && price ? captureSheinOnce() : null;
+  }, 4500);
+  return waited || captureSheinOnce();
+}
+
 function captureProduct() {
   const rule = SHOP_RULES.find((item) => location.hostname.includes(item.host));
+  if (rule?.key === "shein") return captureSheinOnce();
   const json = productJsonLd();
   const offer = Array.isArray(json?.offers) ? json.offers[0] : json?.offers;
   const title = compact(first(rule?.title || [])?.textContent || json?.name || metaContent("meta[property='og:title']"));
@@ -219,27 +473,38 @@ async function captureAffiliateLink() {
   return "";
 }
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.type === "SHOPYLITCS_CAPTURE_PRODUCT") {
-    try {
-      sendResponse(captureProduct());
-    } catch (error) {
-      sendResponse({ status: "error", reason: `Erro ao ler a página: ${error?.message || error}`, url: location.href });
+  globalThis.__shopylitcsHandlers = {
+    captureProduct: () => (location.hostname.includes("shein.com") ? captureShein() : Promise.resolve().then(captureProduct)),
+    mercadoLivreTags,
+    captureAffiliateLink,
+  };
+})();
+
+if (!globalThis.__shopylitcsListenerBound) {
+  globalThis.__shopylitcsListenerBound = true;
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    const api = globalThis.__shopylitcsHandlers;
+    if (!api) return false;
+    if (message?.type === "SHOPYLITCS_CAPTURE_PRODUCT") {
+      Promise.resolve(api.captureProduct())
+        .then((result) => sendResponse(result))
+        .catch((error) => sendResponse({
+          status: "error",
+          reason: "Erro ao ler a página: " + (error?.message || error),
+          url: location.href,
+        }));
+      return true;
+    }
+    if (message?.type === "SHOPYLITCS_ML_TAG") {
+      Promise.resolve(api.mercadoLivreTags()).then(sendResponse).catch(() => sendResponse({ tags: [], inUse: "" }));
+      return true;
+    }
+    if (message?.type === "SHOPYLITCS_CAPTURE_AFFILIATE") {
+      Promise.resolve(api.captureAffiliateLink())
+        .then((affiliateUrl) => sendResponse({ status: affiliateUrl ? "success" : "unsupported", affiliateUrl }))
+        .catch(() => sendResponse({ status: "error", affiliateUrl: "" }));
+      return true;
     }
     return false;
-  }
-  if (message?.type === "SHOPYLITCS_ML_TAG") {
-    mercadoLivreTags()
-      .then((result) => sendResponse(result))
-      .catch(() => sendResponse({ tags: [], inUse: "" }));
-    return true;
-  }
-  if (message?.type === "SHOPYLITCS_CAPTURE_AFFILIATE") {
-    captureAffiliateLink()
-      .then((affiliateUrl) => sendResponse({ status: affiliateUrl ? "success" : "unsupported", affiliateUrl }))
-      .catch(() => sendResponse({ status: "error", affiliateUrl: "" }));
-    return true;
-  }
-  return false;
-});
+  });
 }

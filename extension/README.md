@@ -29,6 +29,13 @@ outro navegador reconecta sozinha quando você abrir o Shopylitcs nele.
 
 Há captura dedicada para Mercado Livre, Amazon, Shopee, Shein, Magalu/Magazine Você e captura por seletores + JSON-LD/Open Graph para AliExpress, Terabyte, Samsung, Casas Bahia, Natura, O Boticário, Pague Menos, Época Cosméticos e Insider.
 
+### Shein — captura e link (igual ao Afiliado Inteligente)
+
+1. Neste Chrome, entre no **painel de afiliados** Shein (`m.shein.com/br/affiliate`) com a conta aprovada.
+2. Abra um **produto** em `br.shein.com` (URL com `-p-…`).
+3. A extensão captura título/preço/imagem e gera o **oneLink** com os cookies `AT` + `memberId`.
+4. Se não houver sessão de afiliado, usa o **KOC** cadastrado em **Lojas → Shein** no Shopylitcs.
+
 Awin e Rakuten são redes de afiliação, não páginas de produto. Nessas campanhas, capture o produto na loja anunciante e cole no painel da extensão o link gerado pela rede.
 
 O endereço de produção Railway é `https://www.shoplytics.com.br` e está em
