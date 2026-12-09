@@ -1772,9 +1772,9 @@ async function transmitDraft({ userId, profile, identity, draft, environment, re
         response_payload: { ...receipt.json, nfseXmlGZipB64: undefined }, authorized_at: new Date().toISOString(),
       });
       await logEvent(userId, draft.id, "emission_authorized", { environment, accessKey, alerts: receipt.json.alertas || null });
-      // Produção: prepara XML/PDF para o afiliado baixar no painel. E-mail à loja
-      // só se emailToRecipient estiver ligado (opt-in; padrão off).
-      if (isProduction && saved) {
+      // Prepara XML/PDF para download. E-mail ao tomador só com opt-in
+      // (emailToRecipient); vale em produção e em homologação de teste.
+      if (saved) {
         try { await prepareInvoiceDownload({ userId, profile, draft: saved }); }
         catch (_) { /* download fica disponível depois via danfse/xml */ }
         if (profile?.emailToRecipient === true) {
@@ -2054,10 +2054,10 @@ async function prepareInvoiceDownload({ userId, profile, draft }) {
   return { url: `${publicBaseUrl()}/nota/${token}`, hasPdf: Boolean(pdfPath) };
 }
 
-async function deliverInvoiceEmail({ userId, profile, draft }) {
+async function deliverInvoiceEmail({ userId, profile, draft, to: toOverride = "" }) {
   const { sendEmail, isMailConfigured } = require("./mailer");
   const sb = getSupabaseAdmin();
-  const to = String(draft.recipient?.email || "").trim();
+  const to = String(toOverride || draft.recipient?.email || "").trim();
   const record = (changes) => sb.from("fiscal_drafts").update({ ...changes, updated_at: new Date().toISOString() }).eq("user_id", userId).eq("id", draft.id);
   // Mesmo sem e-mail, deixa o PDF guardado e o link pronto.
   const download = await prepareInvoiceDownload({ userId, profile, draft }).catch(() => null);
@@ -2117,7 +2117,7 @@ async function draftByDownloadToken(token) {
   const { data } = await getSupabaseAdmin().from("fiscal_drafts")
     .select("id,user_id,recipient,competence,amount_cents,status,dps_number,access_key,authorized_xml,danfse_path,authorized_at,cancelled_at")
     .eq("download_token", token).maybeSingle();
-  if (!data || !data.access_key || !["authorized", "cancelled"].includes(data.status)) return null;
+  if (!data || !data.access_key || !["authorized", "homologated", "cancelled"].includes(data.status)) return null;
   return data;
 }
 
@@ -2165,13 +2165,16 @@ ${cancelled ? `<p style="margin:16px 0 0;padding:10px 12px;border-radius:10px;ba
 }
 
 
-async function sendInvoiceEmail(id, _certificateInput, userId = requireUserId()) {
+async function sendInvoiceEmail(id, input = {}, userId = requireUserId()) {
   const profile = await getProfile(userId);
   const draft = await getDraftInternal(id, userId);
-  if (draft.status !== "authorized" || !draft.access_key) throw fiscalError("Só notas autorizadas em produção podem ser enviadas por e-mail.", "INVALID_STATUS", 409);
-  const result = await deliverInvoiceEmail({ userId, profile, draft });
+  if (!["authorized", "homologated"].includes(draft.status) || !draft.access_key) {
+    throw fiscalError("Só notas autorizadas ou homologadas (teste) podem ser enviadas por e-mail.", "INVALID_STATUS", 409);
+  }
+  const toOverride = String(input.to || input.email || "").trim();
+  const result = await deliverInvoiceEmail({ userId, profile, draft, to: toOverride });
   if (result.status === "failed") throw fiscalError(`Não foi possível enviar o e-mail: ${result.error}`, "EMAIL_FAILED", 502);
-  if (result.status === "skipped") throw fiscalError("O tomador não tem e-mail. Corrija o cadastro e tente de novo.", "EMAIL_MISSING", 422);
+  if (result.status === "skipped") throw fiscalError("Informe um e-mail ou cadastre o e-mail do tomador.", "EMAIL_MISSING", 422);
   if (result.status === "pending") throw fiscalError("O envio de e-mail ainda não está configurado no servidor.", "MAIL_NOT_CONFIGURED", 503);
   return { draft: publicDraft(await getDraftInternal(id, userId)), to: result.to };
 }
@@ -2620,7 +2623,7 @@ async function handleFiscalRoute({ pathname, req, res, readBody, sendJson, sendT
       }
       if (action === "send-email" && req.method === "POST") {
         const body = await readBody(req);
-        sendJson(res, 200, { success: true, ...(await sendInvoiceEmail(id, body.certificate || {})) });
+        sendJson(res, 200, { success: true, ...(await sendInvoiceEmail(id, body || {})) });
         return true;
       }
       if (action === "events" && req.method === "GET") {
@@ -2663,4 +2666,6 @@ module.exports = {
   sealCertificate,
   openCertificate,
   icpIdentifiers,
+  sendInvoiceEmail,
+  deliverInvoiceEmail,
 };

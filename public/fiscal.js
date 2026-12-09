@@ -1207,7 +1207,7 @@
     if (draft.status === "approved") add("emit", "fa-paper-plane", "Transmitir esta nota");
     if (["uncertain", "submitting", "homologating"].includes(draft.status)) add("reconcile", "fa-rotate", "Conciliar com a Receita");
     if (["authorized", "homologated"].includes(draft.status)) { add("danfse", "fa-file-pdf", "Baixar DANFSe (PDF)"); add("xml", "fa-file-code", "Baixar XML"); }
-    if (draft.status === "authorized") add("send-email", "fa-envelope", draft.emailStatus === "sent" ? "Reenviar por e-mail" : "Enviar por e-mail");
+    if (["authorized", "homologated"].includes(draft.status)) add("send-email", "fa-envelope", draft.emailStatus === "sent" ? "Reenviar por e-mail" : "Enviar por e-mail");
     if (draft.status === "cancelled") { add("xml", "fa-file-code", "Baixar XML"); add("cancel-xml", "fa-file-code", "XML do cancelamento"); }
     if (["homologated", "rejected"].includes(draft.status)) add("reopen", "fa-arrow-rotate-left", "Voltar para aprovada");
     add("events", "fa-clock-rotate-left", "Histórico");
