@@ -14,7 +14,7 @@ if (!fs.existsSync(gitDir)) {
 }
 
 const hookBody = `#!/bin/sh
-# Instalado por scripts/install-git-hooks.cjs — remove Co-authored-by de Cursor/Claude
+# Autor único Jurandy1 — remove qualquer Co-authored-by / menção de IA
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 node "$ROOT/scripts/git-hooks/strip-coauthors.cjs" "$1"
 exit $?
@@ -30,4 +30,4 @@ for (const name of hookNames) {
   try { fs.chmodSync(target, 0o755); } catch (_) { /* Windows */ }
 }
 
-console.log("[install-git-hooks] Hooks ativos:", hookNames.join(", "));
+console.log("[install-git-hooks] Hooks ativos (autor único Jurandy1):", hookNames.join(", "));

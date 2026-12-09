@@ -3,12 +3,18 @@
   "hooks": {
     "sessionStart": [
       {
-        "command": ".cursor/hooks/install-git-hooks.cjs"
+        "command": "node .cursor/hooks/install-git-hooks.cjs"
+      }
+    ],
+    "preToolUse": [
+      {
+        "command": "node .cursor/hooks/strip-coauthor-shell.cjs",
+        "matcher": "Shell"
       }
     ],
     "beforeShellExecution": [
       {
-        "command": ".cursor/hooks/block-coauthor-trailers.cjs",
+        "command": "node .cursor/hooks/block-coauthor-trailers.cjs",
         "matcher": "git\\s+commit"
       }
     ]

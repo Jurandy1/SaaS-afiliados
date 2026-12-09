@@ -1016,7 +1016,7 @@
     const raw = Object.fromEntries(new FormData(form));
     delete raw.fxApiEnv;
     raw.accountantConfirmed = form.elements.accountantConfirmed.checked;
-    raw.emailToRecipient = Boolean(form.elements.emailToRecipient?.checked);
+    raw.emailToRecipient = false;
     setStatus($("#fiscal-profile-status"), "Salvando…");
     try {
       const result = await api("/api/fiscal/profile", { method: "POST", body: JSON.stringify(raw) });

@@ -1772,16 +1772,13 @@ async function transmitDraft({ userId, profile, identity, draft, environment, re
         response_payload: { ...receipt.json, nfseXmlGZipB64: undefined }, authorized_at: new Date().toISOString(),
       });
       await logEvent(userId, draft.id, "emission_authorized", { environment, accessKey, alerts: receipt.json.alertas || null });
-      // Prepara XML/PDF para download. E-mail ao tomador só com opt-in
-      // (emailToRecipient); vale em produção e em homologação de teste.
+      // Prepara XML/PDF e envia a nota para o e-mail do afiliado (não da loja).
       if (saved) {
         try { await prepareInvoiceDownload({ userId, profile, draft: saved }); }
         catch (_) { /* download fica disponível depois via danfse/xml */ }
-        if (profile?.emailToRecipient === true) {
-          try { await deliverInvoiceEmail({ userId, profile, draft: saved }); }
-          catch (err) {
-            await logEvent(userId, draft.id, "email_failed", { error: String(err.message || err).slice(0, 300) }).catch(() => {});
-          }
+        try { await deliverInvoiceEmail({ userId, profile, draft: saved }); }
+        catch (err) {
+          await logEvent(userId, draft.id, "email_failed", { error: String(err.message || err).slice(0, 300) }).catch(() => {});
         }
       }
       return saved ? publicDraft(saved) : publicDraft(await getDraftInternal(draft.id, userId));
@@ -2054,15 +2051,31 @@ async function prepareInvoiceDownload({ userId, profile, draft }) {
   return { url: `${publicBaseUrl()}/nota/${token}`, hasPdf: Boolean(pdfPath) };
 }
 
+// Conta demo (teste@gmail.com) não é o e-mail real do operador — redireciona.
+const DEMO_ACCOUNT_EMAIL = String(process.env.ADMIN_EMAIL || process.env.DEMO_EMAIL || "teste@gmail.com").trim().toLowerCase();
+const DEMO_INVOICE_EMAIL = String(process.env.FISCAL_DEMO_EMAIL || "mestreafil@gmail.com").trim().toLowerCase();
+
+async function resolveAffiliateEmail(userId, toOverride = "") {
+  const override = String(toOverride || "").trim();
+  if (override) return override;
+  const sb = getSupabaseAdmin();
+  let accountEmail = "";
+  try { accountEmail = String((await sb.auth.admin.getUserById(userId)).data?.user?.email || "").trim(); } catch (_) { /* sem e-mail */ }
+  const normalized = accountEmail.toLowerCase();
+  if (normalized && normalized === DEMO_ACCOUNT_EMAIL) return DEMO_INVOICE_EMAIL;
+  return accountEmail;
+}
+
 async function deliverInvoiceEmail({ userId, profile, draft, to: toOverride = "" }) {
   const { sendEmail, isMailConfigured } = require("./mailer");
   const sb = getSupabaseAdmin();
-  const to = String(toOverride || draft.recipient?.email || "").trim();
+  // A nota vai para o afiliado (conta), não para a loja tomadora.
+  const to = await resolveAffiliateEmail(userId, toOverride);
   const record = (changes) => sb.from("fiscal_drafts").update({ ...changes, updated_at: new Date().toISOString() }).eq("user_id", userId).eq("id", draft.id);
   // Mesmo sem e-mail, deixa o PDF guardado e o link pronto.
   const download = await prepareInvoiceDownload({ userId, profile, draft }).catch(() => null);
   if (!to) {
-    await record({ email_status: "skipped", email_error: "Tomador sem e-mail." });
+    await record({ email_status: "skipped", email_error: "Afiliado sem e-mail na conta." });
     return { status: "skipped" };
   }
   if (!isMailConfigured()) {
@@ -2073,36 +2086,34 @@ async function deliverInvoiceEmail({ userId, profile, draft, to: toOverride = ""
     await record({ email_status: "failed", email_to: to, email_error: "Não foi possível preparar o link da nota." });
     return { status: "failed", error: "Não foi possível preparar o link da nota." };
   }
-  const company = profile?.trade_name || profile?.legal_name || "Shoplytics";
+  const company = profile?.tradeName || profile?.legalName || profile?.trade_name || profile?.legal_name || "Shoplytics";
   const [year, month] = String(draft.competence || "").split("-");
   const period = month && year ? `${month}/${year}` : draft.competence || "";
   const number = draft.dps_number ? ` nº ${draft.dps_number}` : "";
-  let replyTo = "";
-  try { replyTo = (await sb.auth.admin.getUserById(userId)).data?.user?.email || ""; } catch (_) { /* sem resposta-para */ }
-  const name = draft.recipient?.name || "";
-  const subject = `Nota fiscal de serviço${number} – ${company} – ${period}`;
+  const shop = draft.recipient?.name || draft.recipient?.shopName || "tomador";
+  const subject = `Sua NFS-e${number} – ${company} – ${period}`;
   const text = [
-    `Olá${name ? `, ${name}` : ""}!`,
+    "Olá!",
     "",
-    `A nota fiscal de serviço (NFS-e)${number} emitida por ${company}, referente a ${period}, no valor de ${centsBrl(draft.amount_cents)}, está disponível.`,
+    `A NFS-e${number} que você emitiu como afiliado (${company}), referente a ${period}, para ${shop}, no valor de ${centsBrl(draft.amount_cents)}, está disponível.`,
     "",
     `Baixe a nota aqui: ${download.url}`,
     "",
     `Chave de acesso: ${draft.access_key}`,
     "",
-    company,
+    "Shopylitcs",
   ].join("\n");
   const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#0f172a;line-height:1.6;max-width:560px">
-<p>Olá${name ? `, ${htmlEscape(name)}` : ""}!</p>
-<p>A nota fiscal de serviço (NFS-e)${htmlEscape(number)} emitida por <b>${htmlEscape(company)}</b>, referente a <b>${htmlEscape(period)}</b>, no valor de <b>${centsBrl(draft.amount_cents)}</b>, está disponível.</p>
+<p>Olá!</p>
+<p>A NFS-e${htmlEscape(number)} que você emitiu como afiliado (<b>${htmlEscape(company)}</b>), referente a <b>${htmlEscape(period)}</b>, para <b>${htmlEscape(shop)}</b>, no valor de <b>${centsBrl(draft.amount_cents)}</b>, está disponível.</p>
 <p style="margin:24px 0"><a href="${htmlEscape(download.url)}" style="display:inline-block;padding:12px 22px;border-radius:10px;background:#059669;color:#fff;font-weight:bold;text-decoration:none">Baixar nota fiscal</a></p>
 <p style="color:#64748b;font-size:12px">Se o botão não abrir, copie este endereço no navegador:<br>${htmlEscape(download.url)}</p>
 <p style="color:#475569;font-size:12px">Chave de acesso: ${htmlEscape(draft.access_key)}</p>
-<p>${htmlEscape(company)}</p></div>`;
+<p>Shopylitcs</p></div>`;
   try {
-    const sent = await sendEmail({ fromName: company, to, replyTo, subject, text, html });
+    const sent = await sendEmail({ fromName: company, to, subject, text, html });
     await record({ email_status: "sent", email_to: to, email_sent_at: new Date().toISOString(), email_error: "" });
-    await logEvent(userId, draft.id, "email_sent", { to, messageId: sent.messageId, pdf: download.hasPdf });
+    await logEvent(userId, draft.id, "email_sent", { to, messageId: sent.messageId, pdf: download.hasPdf, affiliate: true });
     return { status: "sent", to };
   } catch (err) {
     await record({ email_status: "failed", email_to: to, email_error: String(err.message || err).slice(0, 500) });
@@ -2174,7 +2185,7 @@ async function sendInvoiceEmail(id, input = {}, userId = requireUserId()) {
   const toOverride = String(input.to || input.email || "").trim();
   const result = await deliverInvoiceEmail({ userId, profile, draft, to: toOverride });
   if (result.status === "failed") throw fiscalError(`Não foi possível enviar o e-mail: ${result.error}`, "EMAIL_FAILED", 502);
-  if (result.status === "skipped") throw fiscalError("Informe um e-mail ou cadastre o e-mail do tomador.", "EMAIL_MISSING", 422);
+  if (result.status === "skipped") throw fiscalError("A conta do afiliado não tem e-mail para receber a nota.", "EMAIL_MISSING", 422);
   if (result.status === "pending") throw fiscalError("O envio de e-mail ainda não está configurado no servidor.", "MAIL_NOT_CONFIGURED", 503);
   return { draft: publicDraft(await getDraftInternal(id, userId)), to: result.to };
 }

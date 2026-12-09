@@ -22,4 +22,4 @@ Regra permanente: commits e pushes deste repositório são **sempre** só de Jur
 - Qualquer co-autor de cursoragent, claude, anthropic ou outra IA
 - Mencionar IA na mensagem de commit
 
-Os hooks do projeto removem/bloqueiam isso automaticamente. Não contorne com `--no-verify`.
+Os hooks do projeto **reescrevem** o comando Shell (removem `--trailer`), **bloqueiam** se sobrar, e **limpam** a mensagem no `commit-msg`. Não contorne com `--no-verify`.
