@@ -164,6 +164,11 @@ async function saveExtensionProduct(input = {}) {
 
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
+  // Normaliza para o id das Lojas (ex.: mercado-livre → mercadolivre) — Radar filtra por loja conectada.
+  try {
+    const { detectStore, normalizeStoreId } = require("./affiliateStores");
+    product.store = detectStore(product.url) || normalizeStoreId(product.store) || product.store;
+  } catch (_) { /* mantém o store da extensão */ }
   product.isAchadinho = product.store === "shopee" && product.isAchadinho;
   const caption = buildMessage(product);
   const externalKey = crypto.createHash("sha256")

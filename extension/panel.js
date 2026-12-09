@@ -51,11 +51,21 @@ async function activeTab() {
 }
 
 function isSheinProductUrl(url) {
-  return /shein\.com/i.test(url || "") && /(?:-p-\d{5,}|(?:goods_id|goodsId|top_goods_id)=\d{5,})/i.test(url || "");
+  const u = String(url || "");
+  if (!/shein\.com/i.test(u)) return false;
+  if (/(?:-p-\d{5,}|(?:goods_id|goodsId|top_goods_id)=\d{5,})/i.test(u)) return true;
+  if (/\/affiliate\/product(?:\/|$|\?)/i.test(u)) return true;
+  if (/\/goods[_-]?detail\/\d{5,}/i.test(u)) return true;
+  return false;
 }
 
 function isSheinAffiliateHub(url) {
-  return /shein\.com/i.test(url || "") && /\/affiliate(\/|$|\?)/i.test(url || "");
+  const u = String(url || "");
+  if (!/shein\.com/i.test(u) || !/\/affiliate(\/|$|\?)/i.test(u)) return false;
+  // Produto / impulso dentro do afiliado = captura, não tela de "só conectar".
+  if (isSheinProductUrl(u)) return false;
+  if (/\/affiliate\/(?:product|goods|item|detail|convert-link|share)/i.test(u)) return false;
+  return true;
 }
 
 // Side panel às vezes fica com a aba do afiliado/home ativa — prefere a aba do produto.
@@ -227,9 +237,11 @@ async function connectShein() {
       body: JSON.stringify({ store: "shein", uid: member.value, token: at.value }),
     });
     sheinStatus(probe
-      ? "Shein conectada (UID + Token em Lojas). Abra um produto para capturar oferta."
-      : "UID e Token salvos em Lojas → Shein. Abra um produto para capturar oferta.", "ok");
+      ? "Shein conectada (UID + Token em Lojas)."
+      : "UID e Token salvos em Lojas → Shein.", "ok");
     button.textContent = "Reconectar";
+    // Se já estiver numa página de produto (ex.: /affiliate/product/…), captura na hora.
+    await capture();
   } catch (error) {
     sheinStatus(error.message || "Não foi possível conectar a Shein.", "error");
   } finally {

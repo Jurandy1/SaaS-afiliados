@@ -666,6 +666,7 @@ async function requestHandler(req, res) {
               page: url.searchParams.get("page"),
               limit: url.searchParams.get("limit"),
               category: url.searchParams.get("category"),
+              store: url.searchParams.get("store"),
             };
             // Achadinhos vêm da API da Shopee do usuário; o Radar é o catálogo raspado de todas as lojas.
             const achadinhos = url.searchParams.get("achadinhos") === "1";

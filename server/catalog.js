@@ -104,6 +104,30 @@ async function listCatalogOffers(params = {}) {
   const limit = clamp(params.limit, 12, 120, 12);
   const from = (page - 1) * limit;
   const search = safeSearch(params.search);
+  const { listConnectedStoreIds, storeColumnValues, normalizeStoreId, ENABLED_STORES, STORES } = require("./affiliateStores");
+
+  const connectedStores = await listConnectedStoreIds(userId);
+  const storeFilter = normalizeStoreId(params.store);
+  // Radar só mostra ofertas das lojas que o usuário conectou (como no Afiliado Inteligente).
+  let allowed = connectedStores.filter((id) => ENABLED_STORES.has(id));
+  if (storeFilter) allowed = allowed.filter((id) => id === storeFilter);
+
+  const emptyMeta = {
+    offers: [],
+    total: 0,
+    page,
+    limit,
+    totalPages: 1,
+    achadinhos: false,
+    connectedStores,
+    needsStores: connectedStores.length === 0,
+    storeFilter: storeFilter || "",
+    storeOptions: STORES.filter((s) => ENABLED_STORES.has(s.id) && connectedStores.includes(s.id))
+      .map((s) => ({ id: s.id, name: s.name })),
+  };
+  if (!allowed.length) return emptyMeta;
+
+  const storeValues = [...new Set(allowed.flatMap((id) => storeColumnValues(id)))];
 
   // Catálogo global (raspador) + o que o próprio usuário salvou pela extensão.
   let query = getSupabaseAdmin()
@@ -111,6 +135,7 @@ async function listCatalogOffers(params = {}) {
     .select("id,owner_user_id,store,name,price,original_price,coupon,info,cta,image_url,product_url,affiliate_url,caption,is_achadinho,source,status,created_at,updated_at,quality_score", { count: "exact" })
     .or(`owner_user_id.is.null,owner_user_id.eq.${userId}`)
     .eq("status", "active")
+    .in("store", storeValues)
     .order("quality_score", { ascending: false })
     .order("updated_at", { ascending: false })
     .range(from, from + limit - 1);
@@ -123,6 +148,7 @@ async function listCatalogOffers(params = {}) {
   const rows = data || [];
   const offers = await mapWithConcurrency(rows, 4, async (row) => {
     const offer = publicOffer(row);
+    offer.store = normalizeStoreId(row.store) || row.store || "";
     const result = await resolveAffiliateForRow(row, userId);
     offer.affiliateUrl = result.affiliated ? result.url : "";
     offer.affiliateReady = Boolean(result.affiliated);
@@ -136,6 +162,10 @@ async function listCatalogOffers(params = {}) {
     limit,
     totalPages: Math.max(1, Math.ceil(total / limit)),
     achadinhos: false,
+    connectedStores,
+    needsStores: false,
+    storeFilter: storeFilter || "",
+    storeOptions: emptyMeta.storeOptions,
   };
 }
 

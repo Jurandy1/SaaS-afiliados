@@ -163,6 +163,8 @@ function sheinGoodsId(url = location.href) {
   const fromUrl = href.match(/-p-(\d{5,})/i)?.[1]
     || href.match(/[?&#](?:goods_id|goodsId|top_goods_id)=(\d{5,})/i)?.[1]
     || href.match(/\/goods[_-]?detail\/(\d{5,})/i)?.[1]
+    || href.match(/\/affiliate\/product\/(?:[^/?#]*-)?(\d{5,})(?:\/|$|\?|#)/i)?.[1]
+    || href.match(/\/affiliate\/product\/(\d{5,})(?:\/|$|\?|#)/i)?.[1]
     || "";
   if (fromUrl) return fromUrl;
   const attr = document.querySelector("[data-goods-id], [goods-id], [data-goodsid], [data-product-id], [data-top-goods-id]");
@@ -182,11 +184,16 @@ function sheinGoodsId(url = location.href) {
 }
 
 function isSheinAffiliateHub() {
-  return /\/affiliate(\/|$)/i.test(location.pathname || "");
+  const path = String(location.pathname || "");
+  if (!/\/affiliate(\/|$)/i.test(path)) return false;
+  if (/\/affiliate\/product(?:\/|$)/i.test(path)) return false;
+  if (sheinGoodsId()) return false;
+  return true;
 }
 
 function isSheinProductPage() {
   if (sheinGoodsId()) return true;
+  if (/\/affiliate\/product(?:\/|$)/i.test(location.pathname || "")) return true;
   if (document.querySelector("h1.product-intro__head-name, .product-intro__head-name, .product-intro__head-price, #productMainPriceId, .productPrice__main")) return true;
   const path = String(location.pathname || "");
   if (/\/affiliate\/?$/i.test(path)) return false;
@@ -201,9 +208,92 @@ function sheinStorefrontUrl(goodsId) {
 function cleanSheinTitle(value) {
   let title = compact(value);
   if (!title) return "";
-  title = title.replace(/\s*[\|–-]\s*SHEIN.*$/i, "").replace(/^SHEIN\s*[\|–-]\s*/i, "").trim();
-  if (/^(shein|shein br|home)$/i.test(title)) return "";
+  title = title
+    .replace(/^[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\s]+/u, "")
+    .replace(/\s*[\|–-]\s*SHEIN.*$/i, "")
+    .replace(/^SHEIN\s*[\|–-]\s*/i, "")
+    .trim();
+  if (/^(shein(\s+affiliate)?|shein br|home|affiliate)$/i.test(title)) return "";
   return title;
+}
+
+/** Página "Compartilhe para ganhar": título/preço/link estão no bloco da mensagem. */
+function sheinFromSharePage() {
+  const out = { title: "", price: "", original: "", image: "", affiliateUrl: "" };
+  const nodes = [
+    ...document.querySelectorAll("textarea, [contenteditable='true'], pre"),
+    ...document.querySelectorAll("[class*='share' i], [class*='Share'], [class*='message' i], [class*='Message'], [class*='copy' i]"),
+  ];
+  let best = "";
+  for (const node of nodes) {
+    const text = compact(node.value || node.innerText || node.textContent || "");
+    if (text.length < 24 || text.length > 2500) continue;
+    if (!/R\$\s*\d/.test(text)) continue;
+    if (text.length > best.length) best = text;
+  }
+  if (!best) {
+    for (const node of document.querySelectorAll("div, section, p, span, label")) {
+      const text = compact(node.innerText || "");
+      if (text.length < 40 || text.length > 1800) continue;
+      if (!/R\$\s*\d/.test(text)) continue;
+      if (!/(Mensagem de compartilhamento|Compartilhe para ganhar|Agora\s*R\$|🔥|😍)/i.test(text)) continue;
+      if (text.length > best.length) best = text;
+    }
+  }
+  if (best) {
+    const agora = best.match(/Agora\s*R\$\s*([\d.]+,\d{2}|\d+,\d{2}|\d+\.\d{2})/i);
+    const antes = best.match(/(?:antes|de)\s*R\$\s*([\d.]+,\d{2}|\d+,\d{2}|\d+\.\d{2})/i);
+    const all = [...best.matchAll(/R\$\s*([\d.]+,\d{2}|\d+,\d{2}|\d+\.\d{2})/g)].map((m) => money(`R$ ${m[1]}`)).filter(Boolean);
+    out.price = agora ? money(`R$ ${agora[1]}`) : (all[0] || "");
+    out.original = antes ? money(`R$ ${antes[1]}`) : (all[1] || "");
+    for (const line of best.split(/\n+/)) {
+      const title = cleanSheinTitle(line);
+      if (!title || title.length < 8) continue;
+      if (/^(agora|antes|frete|link|http|copiar|mensagem)/i.test(title)) continue;
+      if (/^R\$/.test(title)) continue;
+      out.title = title;
+      break;
+    }
+  }
+
+  // Preços visíveis no card (R$9,09 e R$12,99 riscados).
+  if (!out.price || !out.original) {
+    const struck = [];
+    const normal = [];
+    for (const node of document.querySelectorAll("del, s, [class*='retail' i], [class*='origin' i], [style*='line-through']")) {
+      const value = money(node.textContent || "");
+      if (value) struck.push(value);
+    }
+    for (const node of document.querySelectorAll("[class*='price' i], [class*='Price'], [class*='sale' i]")) {
+      const value = money(node.textContent || "");
+      if (!value) continue;
+      if (/line-through/i.test(getComputedStyle(node).textDecorationLine || "")) struck.push(value);
+      else normal.push(value);
+    }
+    if (!out.price && normal[0]) out.price = normal[0];
+    if (!out.original && (struck[0] || normal[1])) out.original = struck[0] || normal[1] || "";
+  }
+
+  // Título no card do produto (acima do preço), se a mensagem não deu.
+  if (!out.title) {
+    for (const sel of ["h1", "h2", "h3", "[class*='goods-name' i], [class*='GoodsName'], [class*='product-name' i], [class*='title' i]"]) {
+      const node = document.querySelector(sel);
+      const title = cleanSheinTitle(node?.textContent || "");
+      if (title && title.length >= 8) { out.title = title; break; }
+    }
+  }
+
+  const linkInput = [...document.querySelectorAll("input, textarea")].find((el) => /onelink\.shein\.com|shein\.top|url_from=/i.test(el.value || ""));
+  if (linkInput?.value) out.affiliateUrl = compact(linkInput.value);
+  if (!out.affiliateUrl) {
+    const href = [...document.querySelectorAll("a[href*='onelink.shein'], a[href*='shein.top']")].map((a) => a.href).find(Boolean);
+    if (href) out.affiliateUrl = href;
+  }
+  if (!out.image) {
+    out.image = imageUrl(document.querySelector("[class*='goods'] img, [class*='product'] img, main img, img"))
+      || metaContent("meta[property='og:image']");
+  }
+  return out;
 }
 
 function walkSheinData(node, depth = 0, out = { title: "", price: "", original: "", image: "" }, budget = { n: 120 }) {
@@ -279,47 +369,41 @@ function captureSheinOnce() {
   const json = productJsonLd();
   const offer = Array.isArray(json?.offers) ? json.offers[0] : json?.offers;
   const embedded = sheinFromEmbedded();
+  const shared = sheinFromSharePage();
   const title = cleanSheinTitle(
     first(rule?.title || [])?.textContent
     || json?.name
-    || metaContent("meta[property='og:title']", "meta[name='twitter:title']")
     || embedded.title
+    || shared.title
+    || metaContent("meta[property='og:title']", "meta[name='twitter:title']")
     || document.title,
   );
   const price = priceFromNode(first(rule?.price || []))
     || numericPrice(offer?.price || offer?.lowPrice || "")
     || numericPrice(metaContent("meta[property='product:price:amount']", "meta[itemprop='price']"))
     || embedded.price
+    || shared.price
     || money(document.querySelector("[class*='productPrice'], #productMainPriceId")?.textContent || "");
   const originalPrice = priceFromNode(first(rule?.original || []))
     || numericPrice(offer?.highPrice || "")
-    || embedded.original;
+    || embedded.original
+    || shared.original;
   const pickedImage = imageUrl(first(rule?.image || []))
     || normalizeJsonImage(json?.image)
     || metaContent("meta[property='og:image']", "meta[name='twitter:image']")
     || embedded.image
+    || shared.image
     || imageUrl(findLargeImage());
 
   const goodsId = sheinGoodsId();
-  // No hub de afiliados com goods_id (ex.: merchant-cps-items?top_goods_id=…):
-  // monta a URL da loja; o link de afiliado sai dos cookies AT/memberId.
-  if ((!title || !price) && goodsId && isSheinAffiliateHub()) {
-    return {
-      status: "success",
-      store: "shein",
-      storeLabel: "Shein",
-      name: title || `Produto Shein ${goodsId}`,
-      price: price || "0,00",
-      originalPrice: originalPrice || "",
-      image: pickedImage || "",
-      url: sheinStorefrontUrl(goodsId),
-      affiliateUrl: "",
-      fromAffiliateHub: true,
-    };
-  }
-  if (!title || !price) {
-    const missing = [!title && "título", !price && "preço"].filter(Boolean).join(" e ");
-    const onProduct = isSheinProductPage();
+  const onAffiliateApp = /\/affiliate(\/|$)/i.test(location.pathname || "");
+  const realPrice = price && price !== "0,00" ? price : "";
+  const realTitle = title || "";
+
+  // Sem título/preço reais não inventa "0,00" / "SHEIN Affiliate".
+  if (!realTitle || !realPrice) {
+    const missing = [!realTitle && "título", !realPrice && "preço"].filter(Boolean).join(" e ");
+    const onProduct = isSheinProductPage() || Boolean(shared.title || shared.price) || /compartilh/i.test(document.body?.innerText || "");
     const shortUrl = String(location.href || "").replace(/^https?:\/\//, "").slice(0, 80);
     return {
       status: "empty",
@@ -335,25 +419,28 @@ function captureSheinOnce() {
     status: "success",
     store: "shein",
     storeLabel: "Shein",
-    name: title,
-    price,
-    originalPrice,
-    image: pickedImage,
-    url: goodsId && isSheinAffiliateHub() ? sheinStorefrontUrl(goodsId) : location.href,
-    affiliateUrl: "",
+    name: realTitle,
+    price: realPrice,
+    originalPrice: originalPrice || "",
+    image: pickedImage || "",
+    url: goodsId && onAffiliateApp ? sheinStorefrontUrl(goodsId) : location.href,
+    affiliateUrl: shared.affiliateUrl || "",
+    fromAffiliateHub: onAffiliateApp,
   };
 }
 
 async function captureShein() {
   const firstTry = captureSheinOnce();
   if (firstTry.status === "success") return firstTry;
-  // Espera curta só no DOM (sem reler HTML gigante a cada tick).
   const waited = await waitFor(() => {
+    const shared = sheinFromSharePage();
     const rule = SHOP_RULES.find((item) => item.key === "shein");
-    const title = cleanSheinTitle(first(rule?.title || [])?.textContent || metaContent("meta[property='og:title']") || "");
-    const price = priceFromNode(first(rule?.price || [])) || money(document.querySelector("#productMainPriceId, .productPrice__main, .product-intro__head-price")?.textContent || "");
-    return title && price ? captureSheinOnce() : null;
-  }, 4500);
+    const title = cleanSheinTitle(first(rule?.title || [])?.textContent || shared.title || "");
+    const price = priceFromNode(first(rule?.price || []))
+      || shared.price
+      || money(document.querySelector("#productMainPriceId, .productPrice__main, .product-intro__head-price")?.textContent || "");
+    return title && price && price !== "0,00" ? captureSheinOnce() : null;
+  }, 5000);
   return waited || captureSheinOnce();
 }
 

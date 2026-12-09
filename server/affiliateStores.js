@@ -338,6 +338,48 @@ function detectStore(url) {
   return null;
 }
 
+// Extensão grava "mercado-livre"; catálogo/Lojas usam "mercadolivre".
+const STORE_COLUMN_ALIASES = {
+  mercadolivre: ["mercadolivre", "mercado-livre", "mercado_livre"],
+  amazon: ["amazon"],
+  shopee: ["shopee"],
+  aliexpress: ["aliexpress"],
+  shein: ["shein"],
+  magalu: ["magalu", "magazine-voce", "magazinevoce"],
+  terabyte: ["terabyte"],
+  samsung: ["samsung"],
+  casasbahia: ["casasbahia", "casas-bahia"],
+  natura: ["natura"],
+  boticario: ["boticario"],
+  paguemenos: ["paguemenos", "pague-menos"],
+  epoca: ["epoca"],
+  insider: ["insider"],
+};
+
+function normalizeStoreId(value) {
+  const raw = String(value || "").trim().toLowerCase();
+  if (!raw) return "";
+  if (STORE_BY_ID.has(raw)) return raw;
+  const compact = raw.replace(/_/g, "-");
+  for (const [id, aliases] of Object.entries(STORE_COLUMN_ALIASES)) {
+    if (aliases.includes(compact) || aliases.includes(raw)) return id;
+  }
+  const noHyphen = compact.replace(/-/g, "");
+  if (STORE_BY_ID.has(noHyphen)) return noHyphen;
+  return compact;
+}
+
+function storeColumnValues(storeId) {
+  const id = normalizeStoreId(storeId);
+  return STORE_COLUMN_ALIASES[id] || (id ? [id] : []);
+}
+
+/** Lojas ativas e configuradas da conta — base do Radar com link afiliado próprio. */
+async function listConnectedStoreIds(userId = requireUserId()) {
+  const stores = await listStores(userId);
+  return stores.filter((s) => s.configured && s.active).map((s) => s.id);
+}
+
 const SHORT_HOSTS = new Set(["amzn.to", "a.co", "meli.la", "a.aliexpress.com", "s.click.aliexpress.com", "magalu.com"]);
 
 // Abre links encurtados para chegar na página real do produto.
@@ -608,6 +650,9 @@ module.exports = {
   saveStore,
   clearStore,
   detectStore,
+  normalizeStoreId,
+  storeColumnValues,
+  listConnectedStoreIds,
   buildAffiliateLink,
   shopeeCouponLink,
   expandShortLink,

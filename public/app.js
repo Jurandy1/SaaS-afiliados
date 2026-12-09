@@ -924,6 +924,10 @@
       categories: [],
       couponUrl: "",
       needsShopee: false,
+      needsStores: false,
+      connectedStores: [],
+      storeOptions: [],
+      storeFilter: "",
       mode: "divulgador",
       offers: [],
       total: 0,
@@ -5770,6 +5774,7 @@
 
   // ======================= Catálogo de ofertas da extensão =======================
   const CATALOG_STORE_LABELS = {
+    mercadolivre: "Mercado Livre",
     "mercado-livre": "Mercado Livre",
     amazon: "Amazon",
     shopee: "Shopee",
@@ -5779,9 +5784,11 @@
     terabyte: "Terabyte",
     shein: "Shein",
     samsung: "Clube Samsung",
+    casasbahia: "Casas Bahia",
     "casas-bahia": "Casas Bahia",
     natura: "Natura",
     boticario: "O Boticário",
+    paguemenos: "Pague Menos",
     "pague-menos": "Pague Menos",
     epoca: "Época Cosméticos",
     insider: "Insider",
@@ -5838,17 +5845,35 @@
     }));
   }
 
+  function renderCatalogStoreFilter() {
+    const wrap = $("#catalog-store-wrap");
+    const select = $("#catalog-store-filter");
+    if (!wrap || !select) return;
+    const ach = state.catalog.mode === "achadinhos";
+    wrap.classList.toggle("hidden", ach);
+    if (ach) return;
+    const options = state.catalog.storeOptions || [];
+    const current = state.catalog.storeFilter || "";
+    select.innerHTML = `<option value="">Todas conectadas (${options.length || 0})</option>${
+      options.map((s) => `<option value="${escapeHtml(s.id)}" ${s.id === current ? "selected" : ""}>${escapeHtml(s.name)}</option>`).join("")
+    }`;
+  }
+
   function renderCatalog() {
     const root = $("#catalog-grid");
     const pager = $("#catalog-pagination");
     if (!root) return;
+    renderCatalogStoreFilter();
     if (!state.catalog.offers.length) {
       const ach = state.catalog.mode === "achadinhos";
       if (ach && state.catalog.needsShopee) {
         root.innerHTML = `<div class="catalog-empty"><strong>Configure a API da Shopee</strong><span>Os achadinhos vêm direto da Shopee com o seu App ID e Secret de afiliado. Depois de configurar, eles aparecem aqui com o seu link.</span><button type="button" class="catalog-refresh" data-catalog-config>Configurar Shopee</button></div>`;
         root.querySelector("[data-catalog-config]")?.addEventListener("click", () => setView("config"));
+      } else if (!ach && state.catalog.needsStores) {
+        root.innerHTML = `<div class="catalog-empty"><strong>Conecte suas lojas</strong><span>O Radar mostra as ofertas das lojas que você conectou em Lojas — cada uma já com o seu link de afiliado.</span><button type="button" class="catalog-refresh" data-catalog-lojas>Abrir Lojas</button></div>`;
+        root.querySelector("[data-catalog-lojas]")?.addEventListener("click", () => setView("lojas"));
       } else {
-        root.innerHTML = `<div class="catalog-empty"><strong>${ach ? "Nenhum achadinho encontrado" : "Nenhuma oferta capturada"}</strong><span>${ach ? "Tente outra categoria ou outra busca." : "Chegam dos grupos do raspador ou do que você salvar pela extensão."}</span></div>`;
+        root.innerHTML = `<div class="catalog-empty"><strong>${ach ? "Nenhum achadinho encontrado" : "Nenhuma oferta nas lojas conectadas"}</strong><span>${ach ? "Tente outra categoria ou outra busca." : "Assim que o raspador ou a extensão capturarem ofertas dessas lojas, elas aparecem aqui com o seu link."}</span></div>`;
       }
       pager?.classList.add("hidden");
       return;
@@ -5857,11 +5882,13 @@
       const old = Number(offer.oldPrice || 0);
       const price = Number(offer.price || 0);
       const link = offer.affiliateUrl || offer.productUrl || "#";
+      const ready = offer.affiliateReady !== false && Boolean(offer.affiliateUrl);
       return `<article class="offer-card">
         <div class="offer-card-media">
           <img src="${escapeHtml(offer.imageUrl || "/assets/SHOPLUTICS.png")}" alt="" loading="lazy" decoding="async" />
           <span class="offer-store">${escapeHtml(catalogStoreLabel(offer.store))}</span>
           ${offer.discountPct > 0 ? `<span class="offer-achadinho">-${Math.round(offer.discountPct)}%</span>` : ""}
+          ${ready ? `<span class="offer-aff-ready" title="Link com o seu afiliado">Seu link</span>` : ""}
         </div>
         <div class="offer-card-body">
           <p class="offer-card-time">${offer.source === "shopee_api" ? escapeHtml(catalogApiMeta(offer)) : escapeHtml(catalogWhen(offer.createdAt))}</p>
@@ -5869,7 +5896,7 @@
           ${offer.coupon ? `<span class="offer-coupon">Cupom ${escapeHtml(offer.coupon)}</span>` : ""}
           <div class="offer-prices">${old > price ? `<del>${fmtMoney(old)}</del>` : ""}<strong>${fmtMoney(price)}</strong></div>
           <div class="offer-actions">
-            <a class="offer-open" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" title="Abrir produto na loja">Ver produto</a>
+            <a class="offer-open" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" title="${ready ? "Abrir com o seu link de afiliado" : "Abrir produto na loja"}">${ready ? "Abrir link" : "Ver produto"}</a>
             <button type="button" class="offer-send" data-catalog-send="${escapeHtml(offer.id)}"><i class="fa-brands fa-whatsapp"></i> Divulgar agora</button>
           </div>
         </div>
@@ -5894,7 +5921,7 @@
     $("#catalog-eyebrow").textContent = ach ? "ACHADINHOS DA SHOPEE" : "CATÁLOGO DE OFERTAS";
     $("#catalog-subtitle").textContent = ach
       ? "Produtos baratos, bem avaliados e com desconto, direto da API da Shopee. O link já sai com o seu afiliado."
-      : "Ofertas de todas as lojas garimpadas nos grupos e as que você salvar pela extensão. Ao divulgar, o link sai com o seu afiliado.";
+      : "Ofertas das lojas que você conectou. Cada conta do SaaS vê o mesmo feed com o próprio link de afiliado.";
     $("#catalog-search").placeholder = ach ? "Buscar produto na Shopee" : "Buscar por produto ou loja";
     if (!ach) $("#catalog-categories")?.classList.add("hidden");
     $("#catalog-sources-btn")?.classList.toggle("hidden", ach || !state.isAdmin);
@@ -5913,6 +5940,7 @@
         achadinhos: ach ? "1" : "0",
       });
       if (ach && state.catalog.category) qs.set("category", state.catalog.category);
+      if (!ach && state.catalog.storeFilter) qs.set("store", state.catalog.storeFilter);
       const result = await api(`/api/catalog/offers?${qs}`);
       if (state.catalog.mode !== requestMode || requestSeq !== state.catalog.requestSeq) return;
       state.catalog.offers = result.offers || [];
@@ -5923,15 +5951,22 @@
         state.catalog.categories = result.categories || [];
         state.catalog.couponUrl = result.couponUrl || "";
         state.catalog.needsShopee = Boolean(result.needsShopee);
+        state.catalog.needsStores = false;
         renderCatalogCategories();
+      } else {
+        state.catalog.connectedStores = result.connectedStores || [];
+        state.catalog.storeOptions = result.storeOptions || [];
+        state.catalog.needsStores = Boolean(result.needsStores);
       }
       $(ach ? "#nav-count-achadinhos" : "#nav-count-divulgador").textContent = state.catalog.total ? state.catalog.total.toLocaleString("pt-BR") : "";
       $("#catalog-status").className = "catalog-status";
       $("#catalog-status").textContent = ach
         ? (state.catalog.needsShopee ? "" : `${state.catalog.total.toLocaleString("pt-BR")} achadinhos da Shopee`)
-        : state.catalog.total
-          ? `${state.catalog.total.toLocaleString("pt-BR")} ofertas encontradas`
-          : "Ainda sem ofertas. Elas chegam dos grupos do raspador e do que você salvar pela extensão.";
+        : state.catalog.needsStores
+          ? "Conecte pelo menos uma loja em Lojas para ver o Radar."
+          : state.catalog.total
+            ? `${state.catalog.total.toLocaleString("pt-BR")} ofertas · link com o seu afiliado`
+            : "Sem ofertas novas nas lojas conectadas. O raspador e a extensão alimentam o feed.";
       renderCatalog();
     } catch (err) {
       $("#catalog-status").className = "catalog-status is-error";
@@ -6200,7 +6235,7 @@
 
   // ---------- Disparo automático ----------
   const autoPost = { data: null, groups: [], search: "", previewTimer: null };
-  const AP_STORES = [["", "Todas as ofertas"], ["ach", "Só achadinhos Shopee"], ["shopee", "Só Shopee"], ["mercadolivre", "Só Mercado Livre"], ["amazon", "Só Amazon"], ["aliexpress", "Só AliExpress"]];
+  const AP_STORES = [["", "Todas as ofertas"], ["ach", "Só achadinhos Shopee"], ["shopee", "Só Shopee"], ["mercadolivre", "Só Mercado Livre"], ["amazon", "Só Amazon"], ["aliexpress", "Só AliExpress"], ["shein", "Só Shein"]];
   const AP_REASONS = {
     loja_nao_configurada: "loja não configurada em Lojas",
     integracao_desativada: "integração desativada em Lojas",
@@ -6482,6 +6517,11 @@
       state.catalog.limit = Number(event.target.value || 12);
       state.catalog.page = 1;
       try { localStorage.setItem("catalog_page_size", String(state.catalog.limit)); } catch (_) {}
+      loadCatalogView(state.catalog.mode, { force: true });
+    });
+    $("#catalog-store-filter")?.addEventListener("change", (event) => {
+      state.catalog.storeFilter = String(event.target.value || "").trim();
+      state.catalog.page = 1;
       loadCatalogView(state.catalog.mode, { force: true });
     });
     $("#catalog-prev")?.addEventListener("click", () => {

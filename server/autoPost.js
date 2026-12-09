@@ -41,7 +41,14 @@ const VARIABLES = [
   { key: "link_cupons", label: "Seu link de cupons da Shopee" },
 ];
 
-const STORE_NAMES = { shopee: "Shopee", mercadolivre: "Mercado Livre", amazon: "Amazon", aliexpress: "AliExpress", magalu: "Magalu" };
+const STORE_NAMES = {
+  shopee: "Shopee",
+  mercadolivre: "Mercado Livre",
+  amazon: "Amazon",
+  aliexpress: "AliExpress",
+  magalu: "Magalu",
+  shein: "Shein",
+};
 
 function money(value) {
   const n = Number(value || 0);
@@ -208,10 +215,12 @@ function previewAutoPost(input = {}) {
 
 // ---------- Robô ----------
 function groupsForOffer(offer, rules) {
+  const { normalizeStoreId } = require("./affiliateStores");
+  const offerStore = normalizeStoreId(offer.store) || offer.store;
   return rules.filter((r) => {
     // Grupos "só achadinhos" recebem os achadinhos da API da Shopee, não as ofertas raspadas.
     if (r.only_achadinhos) return false;
-    if (r.stores?.length && !r.stores.includes(offer.store)) return false;
+    if (r.stores?.length && !r.stores.includes(offerStore) && !r.stores.includes(offer.store)) return false;
     return true;
   });
 }
