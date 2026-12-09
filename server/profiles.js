@@ -84,6 +84,71 @@ async function createPendingProfile({ id, email, displayName, company }) {
   });
 }
 
+function randomPassword(len = 12) {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$";
+  const crypto = require("crypto");
+  const bytes = crypto.randomBytes(len);
+  let out = "";
+  for (let i = 0; i < len; i++) out += alphabet[bytes[i] % alphabet.length];
+  return out;
+}
+
+/** Admin cria conta: grava em auth.users + user_profiles. */
+async function createUserByAdmin({
+  email,
+  password,
+  displayName,
+  company,
+  status = "approved",
+  notes = "",
+  adminId = null,
+} = {}) {
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) throw new Error("E-mail inválido");
+  if (isAdminEmail(cleanEmail)) throw new Error("Não é possível recriar o e-mail administrador principal");
+
+  const allowed = new Set(["pending", "approved", "suspended"]);
+  const nextStatus = allowed.has(status) ? status : "approved";
+  const pass = String(password || "").trim() || randomPassword(14);
+  if (pass.length < 8) throw new Error("Senha precisa ter pelo menos 8 caracteres");
+
+  const sb = getSupabaseAdmin();
+  const { data, error } = await sb.auth.admin.createUser({
+    email: cleanEmail,
+    password: pass,
+    email_confirm: true,
+    user_metadata: {
+      display_name: String(displayName || "").slice(0, 120),
+      company: String(company || "").slice(0, 120),
+      created_by_admin: adminId || true,
+    },
+  });
+  if (error) throw new Error(error.message);
+  const userId = data.user.id;
+
+  try {
+    const profile = await upsertProfile({
+      user_id: userId,
+      email: cleanEmail,
+      role: "user",
+      status: nextStatus,
+      display_name: String(displayName || "").slice(0, 120),
+      company: String(company || "").slice(0, 120),
+      notes: String(notes || "").slice(0, 500),
+      approved_at: nextStatus === "approved" ? new Date().toISOString() : null,
+      approved_by: nextStatus === "approved" ? adminId || null : null,
+    });
+    return {
+      user: profilePublic(profile),
+      temporaryPassword: String(password || "").trim() ? null : pass,
+      createdIn: ["auth.users", "user_profiles"],
+    };
+  } catch (err) {
+    try { await sb.auth.admin.deleteUser(userId); } catch (_) { /* ignore rollback fail */ }
+    throw err;
+  }
+}
+
 function profilePublic(p) {
   if (!p) return null;
   return {
@@ -144,7 +209,7 @@ async function requireAdmin() {
   return profile;
 }
 
-async function listProfiles({ status, q, limit = 200 } = {}) {
+async function listProfiles({ status, q, limit = 2000 } = {}) {
   const sb = getSupabaseAdmin();
   let query = sb.from("user_profiles").select("*").order("created_at", { ascending: false }).limit(limit);
   if (status && status !== "all") query = query.eq("status", status);
@@ -154,7 +219,8 @@ async function listProfiles({ status, q, limit = 200 } = {}) {
   const needle = String(q || "").trim().toLowerCase();
   if (needle) {
     rows = rows.filter((r) =>
-      [r.email, r.display_name, r.company, r.status, r.role, r.notes]
+      [r.email, r.display_name, r.company, r.status, r.role, r.notes,
+        r.stripe_customer_id, r.stripe_subscription_id, r.stripe_price_id]
         .some((v) => String(v || "").toLowerCase().includes(needle)));
   }
   return rows.map(profilePublic);
@@ -248,7 +314,7 @@ async function deleteUserAccount(userId, actorId) {
 }
 
 async function adminStats() {
-  const rows = await listProfiles({ status: "all", limit: 1000 });
+  const rows = await listProfiles({ status: "all", limit: 5000 });
   const stats = {
     total: rows.length,
     pending: 0,
@@ -257,11 +323,31 @@ async function adminStats() {
     suspended: 0,
     admins: 0,
     withShopee: 0,
+    activeUsers: 0,
+    trialUsers: 0,
+    delinquentUsers: 0,
+    canceledUsers: 0,
+    mrrCents: 0,
+  };
+  const PRICE_MRR = {
+    [process.env.STRIPE_PRICE_MONTHLY || "price_1U87aaLcve75re8rKD3UjDZa"]: 6990,
+    [process.env.STRIPE_PRICE_6M || "price_1U87aaLcve75re8rXjAdHqri"]: Math.round(34990 / 6),
+    [process.env.STRIPE_PRICE_12M || "price_1U87aZLcve75re8rgdyW6j06"]: Math.round(59990 / 12),
   };
   for (const r of rows) {
     if (stats[r.status] != null) stats[r.status] += 1;
     if (r.role === "admin") stats.admins += 1;
+    const sub = String(r.subscriptionStatus || "none").toLowerCase();
+    if (r.status === "approved" || sub === "active") stats.activeUsers += 1;
+    if (sub === "trialing" || (r.status === "pending" && r.stripeCustomerId)) stats.trialUsers += 1;
+    if (sub === "past_due" || sub === "unpaid") stats.delinquentUsers += 1;
+    if (sub === "canceled" || r.status === "rejected") stats.canceledUsers += 1;
+    if (sub === "active" || sub === "trialing") {
+      stats.mrrCents += PRICE_MRR[r.stripePriceId] || 0;
+    }
   }
+  const denom = Math.max(1, stats.total);
+  stats.cancelRate = Number(((stats.canceledUsers / denom) * 100).toFixed(1));
   return { stats, recentPending: rows.filter((r) => r.status === "pending").slice(0, 8) };
 }
 
@@ -271,6 +357,7 @@ module.exports = {
   getProfile,
   ensureProfile,
   createPendingProfile,
+  createUserByAdmin,
   touchLogin,
   profilePublic,
   hasActiveSubscription,

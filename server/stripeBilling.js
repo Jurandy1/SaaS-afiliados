@@ -264,10 +264,81 @@ async function handleCheckoutCompleted(session) {
   return { linked: true, userId: profile.user_id };
 }
 
+async function upsertBillingPayment(row) {
+  const sb = getSupabaseAdmin();
+  const payload = {
+    ...row,
+    updated_at: new Date().toISOString(),
+  };
+  const { error } = await sb.from("billing_payments").upsert(payload, { onConflict: "stripe_id" });
+  if (error) console.warn("[stripe] billing_payments upsert:", error.message);
+}
+
+async function recordCheckoutPayment(session, { userId = null } = {}) {
+  const amount = Number(session.amount_total || 0);
+  const email = session.customer_details?.email || session.customer_email || null;
+  const customerId = typeof session.customer === "string" ? session.customer : session.customer?.id;
+  const subscriptionId = typeof session.subscription === "string"
+    ? session.subscription
+    : session.subscription?.id;
+  await upsertBillingPayment({
+    stripe_id: session.id,
+    kind: "checkout",
+    user_id: userId || session.client_reference_id || session.metadata?.user_id || null,
+    email: email ? String(email).toLowerCase() : null,
+    customer_id: customerId || null,
+    subscription_id: subscriptionId || null,
+    amount_cents: amount,
+    currency: String(session.currency || "brl").toLowerCase(),
+    status: session.status || "unknown",
+    paid: session.payment_status === "paid",
+    description: "Checkout Stripe",
+    price_id: null,
+    occurred_at: session.created ? new Date(session.created * 1000).toISOString() : new Date().toISOString(),
+    raw: {
+      payment_status: session.payment_status,
+      mode: session.mode,
+    },
+  });
+}
+
+async function recordInvoicePayment(invoice, { userId = null } = {}) {
+  const email = invoice.customer_email || null;
+  const customerId = typeof invoice.customer === "string" ? invoice.customer : invoice.customer?.id;
+  const subscriptionId = typeof invoice.subscription === "string"
+    ? invoice.subscription
+    : invoice.subscription?.id;
+  const priceId = invoice.lines?.data?.[0]?.price?.id || null;
+  await upsertBillingPayment({
+    stripe_id: invoice.id,
+    kind: "invoice",
+    user_id: userId || null,
+    email: email ? String(email).toLowerCase() : null,
+    customer_id: customerId || null,
+    subscription_id: subscriptionId || null,
+    amount_cents: Number(invoice.amount_paid || invoice.amount_due || 0),
+    currency: String(invoice.currency || "brl").toLowerCase(),
+    status: invoice.status || "unknown",
+    paid: invoice.status === "paid" || Boolean(invoice.paid),
+    description: invoice.description || invoice.lines?.data?.[0]?.description || "Fatura Stripe",
+    price_id: priceId,
+    occurred_at: invoice.created ? new Date(invoice.created * 1000).toISOString() : new Date().toISOString(),
+    raw: {
+      hosted_invoice_url: invoice.hosted_invoice_url || null,
+      invoice_pdf: invoice.invoice_pdf || null,
+      attempt_count: invoice.attempt_count,
+    },
+  });
+}
+
 async function handleWebhookEvent(event) {
   switch (event.type) {
-    case "checkout.session.completed":
-      return handleCheckoutCompleted(event.data.object);
+    case "checkout.session.completed": {
+      const session = event.data.object;
+      const result = await handleCheckoutCompleted(session);
+      await recordCheckoutPayment(session, { userId: result?.userId || null });
+      return result;
+    }
     case "customer.subscription.created":
     case "customer.subscription.updated":
     case "customer.subscription.deleted":
@@ -278,16 +349,73 @@ async function handleWebhookEvent(event) {
       const subId = typeof invoice.subscription === "string"
         ? invoice.subscription
         : invoice.subscription?.id;
-      if (!subId) return null;
-      const stripe = getStripe();
-      const sub = await stripe.subscriptions.retrieve(subId);
-      return syncFromSubscription(sub, {
-        email: invoice.customer_email || null,
-      });
+      let synced = null;
+      if (subId) {
+        const stripe = getStripe();
+        const sub = await stripe.subscriptions.retrieve(subId);
+        synced = await syncFromSubscription(sub, {
+          email: invoice.customer_email || null,
+        });
+      }
+      await recordInvoicePayment(invoice, { userId: synced?.user_id || null });
+      return synced;
     }
     default:
       return { ignored: event.type };
   }
+}
+
+function publicPayment(row) {
+  return {
+    id: row.id,
+    stripeId: row.stripe_id,
+    kind: row.kind,
+    userId: row.user_id,
+    email: row.email,
+    customerId: row.customer_id,
+    subscriptionId: row.subscription_id,
+    amountCents: Number(row.amount_cents || 0),
+    currency: row.currency || "brl",
+    status: row.status,
+    paid: Boolean(row.paid),
+    description: row.description || "",
+    priceId: row.price_id,
+    occurredAt: row.occurred_at,
+    invoiceUrl: row.raw?.hosted_invoice_url || null,
+  };
+}
+
+/** Sincroniza checkouts/faturas recentes do Stripe → billing_payments e devolve a lista. */
+async function listAdminPayments({ limit = 50, sync = true } = {}) {
+  const sb = getSupabaseAdmin();
+  let synced = 0;
+  if (sync) {
+    const stripe = getStripe();
+    const [sessions, invoices] = await Promise.all([
+      stripe.checkout.sessions.list({ limit: Math.min(40, limit) }),
+      stripe.invoices.list({ limit: Math.min(40, limit) }),
+    ]);
+    for (const session of sessions.data || []) {
+      await recordCheckoutPayment(session);
+      synced += 1;
+    }
+    for (const invoice of invoices.data || []) {
+      await recordInvoicePayment(invoice);
+      synced += 1;
+    }
+  }
+
+  const { data, error } = await sb
+    .from("billing_payments")
+    .select("*")
+    .order("occurred_at", { ascending: false })
+    .limit(Math.min(200, Math.max(1, Number(limit) || 50)));
+  if (error) throw new Error(error.message);
+  return {
+    payments: (data || []).map(publicPayment),
+    synced,
+    storedIn: "billing_payments",
+  };
 }
 
 module.exports = {
@@ -299,5 +427,6 @@ module.exports = {
   createPortalSession,
   constructEvent,
   handleWebhookEvent,
+  listAdminPayments,
   getStripe,
 };

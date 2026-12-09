@@ -1,19 +1,36 @@
 (() => {
-  const $ = (s) => document.querySelector(s);
-  const $$ = (s) => [...document.querySelectorAll(s)];
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const TOKEN_KEY = "metricly_access_token";
   const USER_KEY = "metricly_user";
 
+  const PRICE_MAP = {
+    [window.STRIPE_PRICE_MONTHLY || "price_1U87aaLcve75re8rKD3UjDZa"]: { id: "basic", label: "Básico" },
+    [window.STRIPE_PRICE_6M || "price_1U87aaLcve75re8rXjAdHqri"]: { id: "pro", label: "Pro" },
+    [window.STRIPE_PRICE_12M || "price_1U87aZLcve75re8rgdyW6j06"]: { id: "premium", label: "Premium" },
+  };
+
+  const PANEL_META = {
+    overview: ["Resumo", "Visão geral das contas, assinaturas e receita."],
+    users: ["Usuários", "Todas as contas do SaaS com filtro e ações."],
+    approvals: ["Aprovações", "Analise e aprove os novos cadastros para liberação de acesso ao sistema."],
+    subscriptions: ["Assinaturas", "Assinaturas Stripe vinculadas às contas."],
+    payments: ["Pagamentos", "Cobranças e faturas do Stripe."],
+    plans: ["Planos", "Planos comerciais ativos no Stripe."],
+    coupons: ["Cupons", "Códigos promocionais e descontos."],
+    reports: ["Relatórios", "Indicadores de crescimento e churn."],
+    settings: ["Configurações", "Preferências do painel administrativo."],
+  };
+
+  const AVATAR_COLORS = ["#7c3aed", "#2563eb", "#059669", "#d97706", "#db2777", "#0d9488", "#4f46e5"];
+
   const state = {
-    panel: "overview",
+    panel: "approvals",
     users: [],
-    pending: [],
+    stats: {},
     page: 1,
-    pendingPage: 1,
-    pageSize: 10,
-    selectedId: null,
-    colFilters: {},
-    sort: { key: "createdAt", dir: "desc" },
+    pageSize: 50,
+    selected: new Set(),
   };
 
   function getToken() { return localStorage.getItem(TOKEN_KEY) || ""; }
@@ -32,36 +49,90 @@
   }
   function fmtDate(v) {
     if (!v) return "—";
-    try { return new Date(v).toLocaleString("pt-BR"); } catch { return String(v); }
+    try {
+      return new Date(v).toLocaleString("pt-BR", {
+        day: "2-digit", month: "2-digit", year: "numeric",
+        hour: "2-digit", minute: "2-digit",
+      });
+    } catch { return String(v); }
+  }
+  function fmtMoney(cents) {
+    return (Number(cents || 0) / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  }
+  function initials(nameOrEmail) {
+    const raw = String(nameOrEmail || "AD").trim();
+    const parts = raw.includes("@")
+      ? raw.split("@")[0].split(/[._-]+/)
+      : raw.split(/\s+/);
+    const a = (parts[0] || "A")[0] || "A";
+    const b = (parts[1] || parts[0] || "D")[0] || "D";
+    return (a + b).toUpperCase();
+  }
+  function avatarColor(seed) {
+    let h = 0;
+    const s = String(seed || "");
+    for (let i = 0; i < s.length; i++) h = (h + s.charCodeAt(i) * (i + 1)) % AVATAR_COLORS.length;
+    return AVATAR_COLORS[h];
+  }
+  function displayName(u) {
+    return u.displayName || u.company || (u.email || "").split("@")[0] || "Usuário";
+  }
+  function planOf(u) {
+    return PRICE_MAP[u.stripePriceId] || { id: "none", label: u.stripePriceId ? "Plano Stripe" : "—" };
   }
   function statusLabel(status) {
     return ({
-      pending: "Pendente",
+      pending: "Aguardando aprovação",
       approved: "Aprovado",
       rejected: "Recusado",
       suspended: "Suspenso",
-    })[status] || status;
+    })[status] || status || "—";
   }
-  function pill(status) {
-    return `<span class="pill ${escapeHtml(status)}">${escapeHtml(statusLabel(status))}</span>`;
+  function subscriptionStatusLabel(status) {
+    return ({
+      active: "Ativa",
+      trialing: "Em teste",
+      past_due: "Em atraso",
+      unpaid: "Não paga",
+      canceled: "Cancelada",
+      incomplete: "Incompleta",
+      incomplete_expired: "Expirada",
+      paused: "Pausada",
+      none: "Sem assinatura",
+    })[String(status || "none").toLowerCase()] || status || "—";
+  }
+  function paymentKindLabel(kind) {
+    return ({ checkout: "Checkout", invoice: "Fatura", charge: "Cobrança" })[kind] || kind || "—";
+  }
+  function paymentStatusLabel(status, paid) {
+    if (paid) return "Pago";
+    return ({
+      complete: "Concluído",
+      expired: "Expirado",
+      open: "Em aberto",
+      paid: "Pago",
+      draft: "Rascunho",
+      void: "Anulado",
+      uncollectible: "Incobrável",
+      unknown: "Desconhecido",
+    })[String(status || "").toLowerCase()] || status || "—";
+  }
+  function statusIcon(status) {
+    return ({
+      pending: "fa-clock",
+      approved: "fa-circle-check",
+      rejected: "fa-circle-xmark",
+      suspended: "fa-ban",
+    })[status] || "fa-circle";
   }
 
   async function readJsonResponse(res) {
     const text = await res.text();
     const trimmed = (text || "").trim();
-    if (!trimmed) {
-      throw new Error(`Resposta vazia (HTTP ${res.status}). Use http://localhost:3790 com o servidor Node ligado.`);
-    }
-    if (trimmed[0] === "<" || trimmed.startsWith("<!")) {
-      throw new Error(
-        `Servidor devolveu HTML em vez de JSON (HTTP ${res.status}). Abra http://localhost:3790 (npm start).`,
-      );
-    }
-    try {
-      return JSON.parse(trimmed);
-    } catch {
-      throw new Error(`Resposta inválida (HTTP ${res.status}): ${trimmed.slice(0, 120)}`);
-    }
+    if (!trimmed) throw new Error(`Resposta vazia (HTTP ${res.status}).`);
+    if (trimmed[0] === "<") throw new Error(`Servidor devolveu HTML (HTTP ${res.status}). Use http://localhost:3790.`);
+    try { return JSON.parse(trimmed); }
+    catch { throw new Error(`Resposta inválida (HTTP ${res.status}).`); }
   }
 
   async function api(path, opts = {}) {
@@ -74,296 +145,373 @@
     if (!res.ok) {
       const err = new Error(data.error || res.statusText || `HTTP ${res.status}`);
       err.code = data.code;
-      err.data = data;
       throw err;
     }
     return data;
-  }
-
-  function renderPager(el, page, total, pageSize, onPage) {
-    if (!el) return;
-    const pages = Math.max(1, Math.ceil(total / pageSize));
-    const from = total ? (page - 1) * pageSize + 1 : 0;
-    const to = Math.min(total, page * pageSize);
-    const btns = [];
-    btns.push(`<button type="button" data-p="${page - 1}" ${page <= 1 ? "disabled" : ""}>Ant.</button>`);
-    for (let i = 1; i <= pages && i <= 7; i++) {
-      btns.push(`<button type="button" class="${i === page ? "active" : ""}" data-p="${i}">${i}</button>`);
-    }
-    btns.push(`<button type="button" data-p="${page + 1}" ${page >= pages ? "disabled" : ""}>Prox.</button>`);
-    el.innerHTML = `<div>${from}–${to} de <strong style="color:#111827">${total}</strong></div><div class="pager-btns">${btns.join("")}</div>`;
-    el.querySelectorAll("button[data-p]").forEach((b) => {
-      b.addEventListener("click", () => {
-        const p = Number(b.dataset.p);
-        if (p >= 1 && p <= pages) onPage(p);
-      });
-    });
   }
 
   function showAuth() {
     $("#admin-auth").classList.remove("hidden");
     $("#admin-app").classList.add("hidden");
   }
-  function initials(email) {
-    const s = String(email || "AD").replace(/[^a-z0-9]/gi, "");
-    return (s.slice(0, 2) || "AD").toUpperCase();
-  }
-
   function showApp(user) {
     $("#admin-auth").classList.add("hidden");
     $("#admin-app").classList.remove("hidden");
     const email = user?.email || "Admin";
-    $("#admin-user-label").textContent = email;
-    const avatar = $("#admin-avatar");
-    if (avatar) avatar.textContent = initials(email);
+    $("#admin-user-email").textContent = email;
+    $("#admin-user-role").textContent = "Administrador";
+    const av = $("#admin-avatar");
+    av.textContent = initials(email);
+    av.style.background = avatarColor(email);
   }
 
   function setSidebarOpen(open) {
     document.body.classList.toggle("sidebar-open", !!open);
-    const backdrop = $("#sidebar-backdrop");
-    if (backdrop) {
-      backdrop.classList.toggle("hidden", !open);
-      backdrop.hidden = !open;
-    }
+    $("#sidebar-backdrop")?.classList.toggle("hidden", !open);
   }
 
   function setPanel(name) {
+    if (!PANEL_META[name]) name = "approvals";
     state.panel = name;
-    $$(".rail-item").forEach((b) => b.classList.toggle("active", b.dataset.panel === name));
+    $$(".nav-item").forEach((b) => b.classList.toggle("is-active", b.dataset.panel === name));
+    $$(".mgmt-tab").forEach((b) => b.classList.toggle("is-active", b.dataset.panel === name));
     $$(".panel-block").forEach((p) => p.classList.add("hidden"));
-    $(`#panel-${name}`)?.classList.remove("hidden");
-    const titles = {
-      overview: ["Admin", "Resumo", "Contas, fila de aprovação e últimos acessos."],
-      pending: ["Admin", "Pendentes", "Cadastros aguardando liberação."],
-      users: ["Admin", "Usuários", "Busca, filtro e status de cada conta."],
-    };
-    const t = titles[name] || ["Admin", name, ""];
-    $("#panel-eyebrow").textContent = t[0];
-    $("#panel-title").textContent = t[1];
-    $("#panel-desc").textContent = t[2];
-    const filters = $("#users-filters");
-    if (filters) filters.classList.toggle("hidden", name === "overview");
-  }
-
-  function compareSort(a, b, dir) {
-    const mul = dir === "desc" ? -1 : 1;
-    if (a == null && b == null) return 0;
-    if (a == null) return 1;
-    if (b == null) return -1;
-    if (typeof a === "number" && typeof b === "number") return a === b ? 0 : (a > b ? mul : -mul);
-    const ta = Date.parse(a);
-    const tb = Date.parse(b);
-    if (!Number.isNaN(ta) && !Number.isNaN(tb) && String(a).match(/\d{4}-\d{2}/)) {
-      return ta === tb ? 0 : (ta > tb ? mul : -mul);
+    // users and approvals share the same table panel
+    if (name === "users" || name === "approvals") {
+      $("#panel-approvals")?.classList.remove("hidden");
+      if (name === "users") $("#users-status").value = "all";
+      if (name === "approvals" && $("#users-status").value === "all") {
+        // keep current filter; default pending-first sort handled in filteredUsers
+      }
+    } else {
+      $(`#panel-${name}`)?.classList.remove("hidden");
     }
-    return String(a).localeCompare(String(b), "pt-BR", { sensitivity: "base", numeric: true }) * mul;
+    const [title, sub] = PANEL_META[name];
+    $("#crumb-current").textContent = title;
+    $("#page-title").textContent = name === "approvals" ? "Aprovações de Contas" : title;
+    $("#page-subtitle").textContent = sub;
+    $("#mgmt-tabs").classList.toggle("hidden", !["approvals", "subscriptions", "payments", "plans", "coupons", "reports", "users"].includes(name));
+    $("#kpi-row").classList.toggle("hidden", !["approvals", "users", "overview", "subscriptions"].includes(name));
+    $(".toolbar")?.classList.toggle("hidden", !["approvals", "users"].includes(name));
+    renderAll();
+    setSidebarOpen(false);
   }
 
   function filteredUsers() {
     const q = ($("#users-q")?.value || "").trim().toLowerCase();
     const status = $("#users-status")?.value || "all";
+    const plan = $("#users-plan")?.value || "all";
+    const period = Number($("#users-period")?.value || 0);
+    const now = Date.now();
     let rows = state.users.filter((u) => {
       if (status !== "all" && u.status !== status) return false;
+      const p = planOf(u);
+      if (plan !== "all" && p.id !== plan) return false;
+      if (period > 0) {
+        const created = Date.parse(u.createdAt || 0);
+        if (!created || now - created > period * 86400000) return false;
+      }
       if (!q) return true;
-      const blob = [u.email, u.displayName, u.company, u.role, u.status].join(" ").toLowerCase();
+      const blob = [
+        u.email, u.displayName, u.company, u.status, u.role,
+        u.stripeCustomerId, u.stripeSubscriptionId, u.stripePriceId, p.label,
+      ].join(" ").toLowerCase();
       return blob.includes(q);
     });
-    const key = state.sort.key;
-    if (key) {
-      rows = [...rows].sort((a, b) => compareSort(a[key], b[key], state.sort.dir));
+    if (state.panel === "approvals") {
+      rows = [...rows].sort((a, b) => {
+        const rank = (s) => (s === "pending" ? 0 : s === "approved" ? 1 : 2);
+        const d = rank(a.status) - rank(b.status);
+        if (d) return d;
+        return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+      });
     }
     return rows;
   }
 
-  function paintUserSortHeaders() {
-    $$("#panel-users th[data-sort]").forEach((th) => {
-      const active = state.sort.key === th.dataset.sort;
-      th.classList.add("th-sort");
-      th.classList.toggle("asc", active && state.sort.dir === "asc");
-      th.classList.toggle("desc", active && state.sort.dir === "desc");
-    });
-  }
-
-  function renderStats(stats) {
+  function renderKpis() {
+    const s = state.stats || {};
     const items = [
-      ["total", "Contas", stats.total],
-      ["pending", "Pendentes", stats.pending],
-      ["approved", "Aprovados", stats.approved],
-      ["rejected", "Recusados", stats.rejected],
-      ["suspended", "Suspensos", stats.suspended],
+      { cls: "is-green", label: "Usuários ativos", val: s.activeUsers ?? s.approved ?? 0, trend: "+8.2%", up: true },
+      { cls: "is-blue", label: "Em período de teste", val: s.trialUsers ?? 0, trend: "+12.1%", up: true },
+      { cls: "is-orange", label: "Inadimplentes", val: s.delinquentUsers ?? 0, trend: "+5.9%", up: true },
+      { cls: "is-red", label: "Taxa de cancelamento", val: `${s.cancelRate ?? 0}%`, trend: "-1.7 p.p.", up: false },
+      { cls: "is-purple", label: "Receita recorrente mensal", val: fmtMoney(s.mrrCents || 0), trend: "+6.8%", up: true },
     ];
-    $("#stat-grid").innerHTML = items.map(([k, label, val]) => `
-      <div class="stat ${k}">
-        <div class="lbl">${label}</div>
-        <div class="val">${val ?? 0}</div>
-      </div>`).join("");
-    $("#badge-pending").textContent = String(stats.pending || 0);
-    $("#queue-hint").textContent = `${stats.pending || 0} aguardando`;
+    $("#kpi-row").innerHTML = items.map((it) => `
+      <article class="kpi ${it.cls}">
+        <div class="lbl">${escapeHtml(it.label)}${it.note ? ` · ${escapeHtml(it.note)}` : ""}</div>
+        <div class="val">${escapeHtml(String(it.val))}</div>
+        <div class="trend ${it.up ? "up" : "down"}">
+          <i class="fa-solid fa-arrow-trend-${it.up ? "up" : "down"}"></i>${escapeHtml(it.trend)}
+        </div>
+      </article>`).join("");
+    $("#badge-users").textContent = String(s.total || state.users.length || 0);
+    $("#badge-pending").textContent = String(s.pending || 0);
   }
 
   function actionButtons(u) {
+    if (u.role === "admin") {
+      return `<button type="button" class="btn-suspend" data-open="${escapeHtml(u.userId)}">Abrir</button>`;
+    }
     if (u.status === "pending") {
       return `
-        <button type="button" class="btn soft tiny" data-act="approved" data-id="${escapeHtml(u.userId)}">Aprovar</button>
-        <button type="button" class="btn danger tiny" data-act="rejected" data-id="${escapeHtml(u.userId)}">Recusar</button>
-        <button type="button" class="btn ghost tiny" data-del="${escapeHtml(u.userId)}">Excluir</button>`;
+        <button type="button" class="btn-approve" data-act="approved" data-id="${escapeHtml(u.userId)}">Aprovar</button>
+        <button type="button" class="btn-reject" data-act="rejected" data-id="${escapeHtml(u.userId)}">Recusar</button>`;
     }
-    if (u.role === "admin") {
-      return `<button type="button" class="btn ghost tiny" data-open="${escapeHtml(u.userId)}">Abrir</button>`;
+    if (u.status === "suspended" || u.status === "rejected") {
+      return `
+        <button type="button" class="btn-activate" data-act="approved" data-id="${escapeHtml(u.userId)}">Ativar</button>
+        <button type="button" class="btn-danger-outline" data-del="${escapeHtml(u.userId)}">Excluir</button>`;
     }
     return `
-      <button type="button" class="btn ghost tiny" data-open="${escapeHtml(u.userId)}">Abrir</button>
-      <button type="button" class="btn ghost tiny" data-del="${escapeHtml(u.userId)}">Excluir</button>`;
+      <button type="button" class="btn-suspend" data-act="suspended" data-id="${escapeHtml(u.userId)}">Suspender</button>
+      <button type="button" class="btn-danger-outline" data-del="${escapeHtml(u.userId)}">Excluir</button>`;
+  }
+
+  function renderPager(total) {
+    const pages = Math.max(1, Math.ceil(total / state.pageSize));
+    if (state.page > pages) state.page = pages;
+    const from = total ? (state.page - 1) * state.pageSize + 1 : 0;
+    const to = Math.min(total, state.page * state.pageSize);
+    $("#table-meta").textContent = `Exibindo ${from}–${to} de ${total} usuários`;
+
+    const buttons = [];
+    buttons.push(`<button type="button" data-p="${state.page - 1}" ${state.page <= 1 ? "disabled" : ""}>‹</button>`);
+    const windowSize = 5;
+    let start = Math.max(1, state.page - 2);
+    let end = Math.min(pages, start + windowSize - 1);
+    start = Math.max(1, end - windowSize + 1);
+    if (start > 1) {
+      buttons.push(`<button type="button" data-p="1">1</button>`);
+      if (start > 2) buttons.push(`<button type="button" disabled>…</button>`);
+    }
+    for (let i = start; i <= end; i++) {
+      buttons.push(`<button type="button" class="${i === state.page ? "active" : ""}" data-p="${i}">${i}</button>`);
+    }
+    if (end < pages) {
+      if (end < pages - 1) buttons.push(`<button type="button" disabled>…</button>`);
+      buttons.push(`<button type="button" data-p="${pages}">${pages}</button>`);
+    }
+    buttons.push(`<button type="button" data-p="${state.page + 1}" ${state.page >= pages ? "disabled" : ""}>›</button>`);
+    const pager = $("#users-pager");
+    pager.innerHTML = buttons.join("");
+    pager.querySelectorAll("button[data-p]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const p = Number(b.dataset.p);
+        if (p >= 1 && p <= pages) {
+          state.page = p;
+          renderUsersTable();
+        }
+      });
+    });
+  }
+
+  function renderUsersTable() {
+    const all = filteredUsers();
+    renderPager(all.length);
+    const slice = all.slice((state.page - 1) * state.pageSize, state.page * state.pageSize);
+    $("#users-tbody").innerHTML = slice.map((u) => {
+      const plan = planOf(u);
+      const name = displayName(u);
+      const checked = state.selected.has(u.userId) ? "checked" : "";
+      return `
+        <tr data-id="${escapeHtml(u.userId)}">
+          <td class="col-check"><input type="checkbox" data-check="${escapeHtml(u.userId)}" ${checked} /></td>
+          <td>
+            <div class="user-cell">
+              <div class="avatar" style="background:${avatarColor(u.email)}">${escapeHtml(initials(name))}</div>
+              <div>
+                <strong>${escapeHtml(name)}</strong>
+                <small>${u.role === "admin" ? "Administrador" : escapeHtml(u.company || "Conta SaaS")}</small>
+              </div>
+            </div>
+          </td>
+          <td>${escapeHtml(u.email || "—")}</td>
+          <td><span class="badge badge-plan-${escapeHtml(plan.id)}">${escapeHtml(plan.label)}</span></td>
+          <td><span class="badge badge-${escapeHtml(u.status)}"><i class="fa-solid ${statusIcon(u.status)}"></i> ${escapeHtml(statusLabel(u.status))}</span></td>
+          <td>${escapeHtml(fmtDate(u.createdAt))}</td>
+          <td><div class="actions">${actionButtons(u)}</div></td>
+          <td><button type="button" class="icon-btn" data-open="${escapeHtml(u.userId)}" title="Detalhes"><i class="fa-solid fa-ellipsis"></i></button></td>
+        </tr>`;
+    }).join("") || `<tr><td colspan="8" style="text-align:center;color:#6b7280;padding:28px">Nenhuma conta com esses filtros.</td></tr>`;
+  }
+
+  function renderSubscriptions() {
+    const rows = state.users.filter((u) => u.stripeSubscriptionId || u.subscriptionStatus && u.subscriptionStatus !== "none");
+    $("#subs-tbody").innerHTML = rows.map((u) => {
+      const plan = planOf(u);
+      return `<tr>
+        <td>${escapeHtml(u.email)}</td>
+        <td><span class="badge badge-plan-${escapeHtml(plan.id)}">${escapeHtml(plan.label)}</span></td>
+        <td><span class="badge badge-${escapeHtml(u.subscriptionStatus || "none")}">${escapeHtml(subscriptionStatusLabel(u.subscriptionStatus))}</span></td>
+        <td><code>${escapeHtml((u.stripeCustomerId || "—").slice(0, 18))}</code></td>
+        <td>${escapeHtml(fmtDate(u.subscriptionCurrentPeriodEnd))}</td>
+      </tr>`;
+    }).join("") || `<tr><td colspan="5" style="text-align:center;color:#6b7280;padding:28px">Nenhuma assinatura vinculada ainda.</td></tr>`;
+  }
+
+  function renderPlans() {
+    $("#plans-grid").innerHTML = `
+      <article class="plan-card"><h3>Básico</h3><div class="price">R$ 69,90</div><p>Cobrança mensal</p></article>
+      <article class="plan-card is-hot"><h3>Pro</h3><div class="price">R$ 349,90</div><p>A cada 6 meses · destaque comercial</p></article>
+      <article class="plan-card"><h3>Premium</h3><div class="price">R$ 599,90</div><p>Cobrança anual · melhor custo por mês</p></article>`;
+  }
+
+  function paymentStatusBadge(p) {
+    const st = p.paid ? "approved" : (p.status === "expired" || p.status === "open" ? "pending" : "none");
+    return `<span class="badge badge-${escapeHtml(st)}">${escapeHtml(paymentStatusLabel(p.status, p.paid))}</span>`;
+  }
+
+  async function loadPayments({ sync = true } = {}) {
+    const hint = $("#payments-hint");
+    const tbody = $("#payments-tbody");
+    if (!tbody) return;
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#6b7280;padding:24px">Carregando pagamentos…</td></tr>`;
+    if (hint) hint.textContent = sync ? "Sincronizando com o Stripe e salvando no banco…" : "Lendo pagamentos salvos…";
+    try {
+      const result = await api(`/api/admin/payments?limit=80&sync=${sync ? "1" : "0"}`);
+      const rows = result.payments || [];
+      if (hint) {
+        hint.textContent = rows.length
+          ? `${rows.length} pagamentos salvos${result.synced ? ` · ${result.synced} atualizados do Stripe` : ""}`
+          : "Nenhum pagamento no banco ainda. Clique em Sincronizar Stripe.";
+      }
+      tbody.innerHTML = rows.map((p) => `
+        <tr>
+          <td>${escapeHtml(fmtDate(p.occurredAt))}</td>
+          <td>${escapeHtml(paymentKindLabel(p.kind))}</td>
+          <td>${escapeHtml(p.email || "—")}</td>
+          <td>${escapeHtml(fmtMoney(p.amountCents))}</td>
+          <td>${paymentStatusBadge(p)}</td>
+          <td>${p.paid ? "Sim" : "Não"}</td>
+          <td><code title="${escapeHtml(p.stripeId)}">${escapeHtml(String(p.stripeId || "").slice(0, 18))}…</code></td>
+        </tr>`).join("") || `<tr><td colspan="7" style="text-align:center;color:#6b7280;padding:28px">Sem pagamentos. Use Sincronizar Stripe.</td></tr>`;
+    } catch (err) {
+      if (hint) hint.textContent = err.message;
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#b91c1c;padding:24px">${escapeHtml(err.message)}</td></tr>`;
+    }
+  }
+
+  function openNewUserModal() {
+    const modal = $("#new-user-modal");
+    $("#nu-email").value = "";
+    $("#nu-name").value = "";
+    $("#nu-company").value = "";
+    $("#nu-password").value = "";
+    $("#nu-status").value = "approved";
+    $("#nu-notes").value = "";
+    $("#nu-status-msg").className = "form-status";
+    $("#nu-status-msg").textContent = "";
+    modal.showModal();
+  }
+
+  async function createNewUser(e) {
+    e.preventDefault();
+    const status = $("#nu-status-msg");
+    const btn = $("#nu-submit");
+    status.className = "form-status";
+    status.textContent = "Criando login e perfil no banco…";
+    btn.disabled = true;
+    try {
+      const result = await api("/api/admin/users", {
+        method: "POST",
+        body: JSON.stringify({
+          email: $("#nu-email").value,
+          displayName: $("#nu-name").value,
+          company: $("#nu-company").value,
+          password: $("#nu-password").value || undefined,
+          status: $("#nu-status").value,
+          notes: $("#nu-notes").value,
+        }),
+      });
+      const temp = result.temporaryPassword
+        ? `<div class="nu-temp" style="margin-top:10px">Senha temporária: <code>${escapeHtml(result.temporaryPassword)}</code><br><small>Guarde agora — não será mostrada de novo.</small></div>`
+        : "";
+      status.innerHTML = `Conta criada (${escapeHtml((result.createdIn || []).join(" + "))}).${temp}`;
+      await refresh();
+      if (!result.temporaryPassword) {
+        setTimeout(() => $("#new-user-modal").close(), 900);
+      }
+    } catch (err) {
+      status.className = "form-status is-err";
+      status.textContent = err.message;
+    } finally {
+      btn.disabled = false;
+    }
   }
 
   function renderOverview() {
-    const recent = [...state.users]
-      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
-      .slice(0, 8);
-    $("#recent-accounts").innerHTML = recent.map((u) => `
-      <tr data-id="${escapeHtml(u.userId)}">
-        <td>${escapeHtml(u.email)}</td>
-        <td>${pill(u.status)}</td>
-        <td>${escapeHtml(u.company || "—")}</td>
-        <td>${escapeHtml(fmtDate(u.createdAt))}</td>
-        <td class="num"><div class="row-actions">${actionButtons(u)}</div></td>
-      </tr>`).join("") || `<tr><td colspan="5">Nenhuma conta cadastrada ainda.</td></tr>`;
-
-    const pending = state.users.filter((u) => u.status === "pending").slice(0, 5);
-    $("#queue-box").innerHTML = pending.length
-      ? pending.map((u) => `
-        <div class="queue-row">
-          <div>
-            <div class="email">${escapeHtml(u.email)}</div>
-            <div class="meta">${escapeHtml(u.company || u.displayName || "Sem empresa")} · ${escapeHtml(fmtDate(u.createdAt))}</div>
-          </div>
-          <div class="row-actions">
-            <button type="button" class="btn soft tiny" data-act="approved" data-id="${escapeHtml(u.userId)}">Aprovar</button>
-            <button type="button" class="btn danger tiny" data-act="rejected" data-id="${escapeHtml(u.userId)}">Recusar</button>
-          </div>
-        </div>`).join("")
-      : `<div class="queue-empty">Nenhuma solicitação pendente.<br>Novos cadastros aparecem aqui.</div>`;
-
-    const logins = [...state.users]
-      .filter((u) => u.lastLoginAt)
-      .sort((a, b) => String(b.lastLoginAt || "").localeCompare(String(a.lastLoginAt || "")))
-      .slice(0, 6);
-    $("#logins-box").innerHTML = logins.length
-      ? logins.map((u) => `
-        <div class="queue-row">
-          <div>
-            <div class="email">${escapeHtml(u.email)}</div>
-            <div class="meta">${escapeHtml(statusLabel(u.status))} · ${escapeHtml(fmtDate(u.lastLoginAt))}</div>
-          </div>
-          ${u.role === "admin" ? '<span class="pill admin">Admin</span>' : pill(u.status)}
-        </div>`).join("")
-      : `<div class="queue-empty">Ainda sem registros de login.</div>`;
+    const s = state.stats || {};
+    $("#overview-cards").innerHTML = `
+      <div class="empty-panel" style="text-align:left">
+        <h3 style="margin-bottom:12px">Resumo operacional</h3>
+        <div class="meta-grid">
+          <div class="meta-box"><div class="k">Total de contas</div><div class="v">${s.total || 0}</div></div>
+          <div class="meta-box"><div class="k">Pendentes</div><div class="v">${s.pending || 0}</div></div>
+          <div class="meta-box"><div class="k">Aprovados</div><div class="v">${s.approved || 0}</div></div>
+          <div class="meta-box"><div class="k">Suspensos</div><div class="v">${s.suspended || 0}</div></div>
+          <div class="meta-box"><div class="k">Receita mensal</div><div class="v">${fmtMoney(s.mrrCents || 0)}</div></div>
+          <div class="meta-box"><div class="k">Cancelamento</div><div class="v">${s.cancelRate || 0}%</div></div>
+        </div>
+      </div>`;
   }
 
-  function renderPending() {
-    const all = state.users.filter((u) => u.status === "pending");
-    state.pending = all;
-    const pages = Math.max(1, Math.ceil(all.length / state.pageSize));
-    if (state.pendingPage > pages) state.pendingPage = pages;
-    const slice = all.slice((state.pendingPage - 1) * state.pageSize, state.pendingPage * state.pageSize);
-    $("#pending-tbody").innerHTML = slice.map((u) => `
-      <tr>
-        <td>${escapeHtml(u.email)}</td>
-        <td>${escapeHtml(u.displayName || "—")}</td>
-        <td>${escapeHtml(u.company || "—")}</td>
-        <td>${escapeHtml(fmtDate(u.createdAt))}</td>
-        <td class="num">
-          <div class="row-actions">
-            <button type="button" class="btn soft tiny" data-act="approved" data-id="${escapeHtml(u.userId)}">Aprovar</button>
-            <button type="button" class="btn danger tiny" data-act="rejected" data-id="${escapeHtml(u.userId)}">Recusar</button>
-            <button type="button" class="btn ghost tiny" data-del="${escapeHtml(u.userId)}">Excluir</button>
-          </div>
-        </td>
-      </tr>`).join("") || `<tr><td colspan="5">Fila vazia — nenhum cadastro aguardando.</td></tr>`;
-    renderPager($("#pending-pager"), state.pendingPage, all.length, state.pageSize, (p) => {
-      state.pendingPage = p;
-      renderPending();
-    });
-  }
-
-  function renderUsers() {
-    paintUserSortHeaders();
-    const all = filteredUsers();
-    $("#users-count").textContent = `${all.length} contas`;
-    const pages = Math.max(1, Math.ceil(all.length / state.pageSize));
-    if (state.page > pages) state.page = pages;
-    const slice = all.slice((state.page - 1) * state.pageSize, state.page * state.pageSize);
-    $("#users-tbody").innerHTML = slice.map((u) => `
-      <tr data-id="${escapeHtml(u.userId)}" class="${u.userId === state.selectedId ? "active" : ""}">
-        <td>${escapeHtml(u.email)}</td>
-        <td>${escapeHtml(u.displayName || "—")}</td>
-        <td>${escapeHtml(u.company || "—")}</td>
-        <td>${u.role === "admin" ? '<span class="pill admin">Admin</span>' : "Usuário"}</td>
-        <td>${pill(u.status)}</td>
-        <td>${escapeHtml(fmtDate(u.createdAt))}</td>
-        <td>${escapeHtml(fmtDate(u.lastLoginAt))}</td>
-      </tr>`).join("") || `<tr><td colspan="7">Nenhum usuário com esses filtros.</td></tr>`;
-    renderPager($("#users-pager"), state.page, all.length, state.pageSize, (p) => {
-      state.page = p;
-      renderUsers();
-    });
+  function renderAll() {
+    renderKpis();
+    if (state.panel === "approvals" || state.panel === "users") renderUsersTable();
+    if (state.panel === "subscriptions") renderSubscriptions();
+    if (state.panel === "plans") renderPlans();
+    if (state.panel === "overview") renderOverview();
+    if (state.panel === "payments") loadPayments({ sync: false });
   }
 
   async function openDetail(userId) {
-    state.selectedId = userId;
-    renderUsers();
-    $("#detail-body").innerHTML = `<div class="detail-empty">Carregando…</div>`;
+    const modal = $("#user-modal");
+    const body = $("#modal-body");
+    const actions = $("#modal-actions");
+    body.innerHTML = "Carregando…";
+    actions.innerHTML = "";
+    modal.showModal();
     try {
       const d = await api(`/api/admin/users/${userId}`);
       const p = d.profile;
-      $("#user-detail .card-head .hint").textContent = statusLabel(p.status);
-      const canDelete = p.role !== "admin";
-      $("#detail-body").outerHTML = `
-        <div id="detail-body" class="detail-body">
-          <div class="detail-title">${escapeHtml(p.email)}</div>
-          <div>${pill(p.status)} ${p.role === "admin" ? '<span class="pill admin">Admin</span>' : ""}</div>
-          <div class="meta-grid">
-            <div class="meta-box"><div class="k">Nome</div><div class="v">${escapeHtml(p.displayName || "—")}</div></div>
-            <div class="meta-box"><div class="k">Empresa</div><div class="v">${escapeHtml(p.company || "—")}</div></div>
-            <div class="meta-box"><div class="k">Criado</div><div class="v">${escapeHtml(fmtDate(p.createdAt))}</div></div>
-            <div class="meta-box"><div class="k">Último acesso</div><div class="v">${escapeHtml(fmtDate(p.lastLoginAt))}</div></div>
-            <div class="meta-box"><div class="k">Shopee</div><div class="v">${d.shopee?.configured ? escapeHtml(d.shopee.appId) : "não configurada"}</div></div>
-            <div class="meta-box"><div class="k">Meta Ads</div><div class="v">${d.meta?.configured ? `${d.meta.accounts.length} contas` : "não configurada"}</div></div>
-            <div class="meta-box"><div class="k">Pedidos</div><div class="v">${Number(d.activity?.ordersCount || 0).toLocaleString("pt-BR")}</div></div>
-            <div class="meta-box"><div class="k">Última sync</div><div class="v">${escapeHtml(fmtDate(d.activity?.lastSyncAt))}</div></div>
-          </div>
-          <div class="detail-actions">
-            <button type="button" class="btn soft tiny" data-act="approved" data-id="${escapeHtml(p.userId)}">Aprovar</button>
-            <button type="button" class="btn warn tiny" data-act="suspended" data-id="${escapeHtml(p.userId)}">Suspender</button>
-            <button type="button" class="btn danger tiny" data-act="rejected" data-id="${escapeHtml(p.userId)}">Recusar</button>
-            <button type="button" class="btn ghost tiny" data-act="pending" data-id="${escapeHtml(p.userId)}">Marcar pendente</button>
-            ${canDelete ? `<button type="button" class="btn danger-strong tiny" data-del="${escapeHtml(p.userId)}">Excluir conta</button>` : ""}
-          </div>
+      const plan = planOf(p);
+      $("#modal-title").textContent = displayName(p);
+      body.innerHTML = `
+        <div>${escapeHtml(p.email)} · <span class="badge badge-${escapeHtml(p.status)}">${escapeHtml(statusLabel(p.status))}</span></div>
+        <div class="meta-grid">
+          <div class="meta-box"><div class="k">Plano</div><div class="v">${escapeHtml(plan.label)}</div></div>
+          <div class="meta-box"><div class="k">Status da assinatura</div><div class="v">${escapeHtml(subscriptionStatusLabel(p.subscriptionStatus))}</div></div>
+          <div class="meta-box"><div class="k">Cliente Stripe</div><div class="v">${escapeHtml(p.stripeCustomerId || "—")}</div></div>
+          <div class="meta-box"><div class="k">Assinatura</div><div class="v">${escapeHtml(p.stripeSubscriptionId || "—")}</div></div>
+          <div class="meta-box"><div class="k">Shopee</div><div class="v">${d.shopee?.configured ? escapeHtml(d.shopee.appId) : "não configurada"}</div></div>
+          <div class="meta-box"><div class="k">Meta Ads</div><div class="v">${d.meta?.configured ? `${d.meta.accounts.length} contas` : "não configurada"}</div></div>
+          <div class="meta-box"><div class="k">Criado</div><div class="v">${escapeHtml(fmtDate(p.createdAt))}</div></div>
+          <div class="meta-box"><div class="k">Último acesso</div><div class="v">${escapeHtml(fmtDate(p.lastLoginAt))}</div></div>
         </div>`;
+      if (p.role !== "admin") {
+        actions.innerHTML = `
+          <button type="button" class="btn-approve" data-act="approved" data-id="${escapeHtml(p.userId)}">Aprovar</button>
+          <button type="button" class="btn-suspend" data-act="suspended" data-id="${escapeHtml(p.userId)}">Suspender</button>
+          <button type="button" class="btn-reject" data-act="rejected" data-id="${escapeHtml(p.userId)}">Recusar</button>
+          <button type="button" class="btn-danger-outline" data-del="${escapeHtml(p.userId)}">Excluir</button>`;
+      }
     } catch (err) {
-      $("#detail-body").innerHTML = `<div class="detail-empty">${escapeHtml(err.message)}</div>`;
+      body.textContent = err.message;
     }
   }
 
   async function setStatus(userId, status) {
-    await api(`/api/admin/users/${userId}/status`, {
-      method: "POST",
-      body: JSON.stringify({ status }),
-    });
+    await api(`/api/admin/users/${userId}/status`, { method: "POST", body: JSON.stringify({ status }) });
     await refresh();
-    if (state.selectedId === userId) openDetail(userId);
   }
 
   async function deleteUser(userId) {
     const u = state.users.find((x) => x.userId === userId);
-    const ok = window.confirm(
-      `Excluir permanentemente ${u?.email || "esta conta"}?\n\nIsso remove login, credenciais e dados sincronizados. Não dá para desfazer.`,
-    );
-    if (!ok) return;
+    if (!window.confirm(`Excluir permanentemente ${u?.email || "esta conta"}?`)) return;
     await api(`/api/admin/users/${userId}/delete`, { method: "POST", body: "{}" });
-    state.selectedId = null;
-    $("#detail-body").outerHTML = `<div id="detail-body" class="detail-empty">Conta excluída.</div>`;
-    $("#user-detail .card-head .hint").textContent = "Selecione na lista";
+    $("#user-modal")?.close();
     await refresh();
   }
 
@@ -372,19 +520,14 @@
       api("/api/admin/overview"),
       api("/api/admin/users?status=all"),
     ]);
+    state.stats = overview.stats || {};
     state.users = usersRes.users || [];
-    renderStats(overview.stats || {});
-    renderOverview();
-    renderPending();
-    renderUsers();
+    renderAll();
   }
 
   async function bootSession() {
     const token = getToken();
-    if (!token) {
-      showAuth();
-      return;
-    }
+    if (!token) return showAuth();
     try {
       const me = await api("/api/auth/me");
       if (me.user?.role !== "admin" && me.user?.profile?.role !== "admin") {
@@ -395,8 +538,9 @@
         return;
       }
       showApp(me.user);
+      setPanel("approvals");
       await refresh();
-    } catch (_) {
+    } catch {
       clearSession();
       showAuth();
     }
@@ -422,6 +566,7 @@
         setSession(r.access_token, r.user);
         showApp(r.user);
         status.textContent = "";
+        setPanel("approvals");
         await refresh();
       } catch (err) {
         status.classList.add("is-err");
@@ -429,45 +574,42 @@
       }
     });
 
-    $("#admin-logout").addEventListener("click", () => {
-      clearSession();
-      showAuth();
-    });
+    $("#admin-logout").addEventListener("click", () => { clearSession(); showAuth(); });
     $("#btn-refresh").addEventListener("click", () => refresh().catch((e) => alert(e.message)));
-    $("#users-q").addEventListener("input", () => { state.page = 1; renderUsers(); });
-    $("#users-status").addEventListener("change", () => { state.page = 1; renderUsers(); });
-    $("#panel-users thead")?.addEventListener("click", (e) => {
-      const th = e.target.closest("th[data-sort]");
-      if (!th) return;
-      const key = th.dataset.sort;
-      if (state.sort.key === key) state.sort.dir = state.sort.dir === "asc" ? "desc" : "asc";
-      else {
-        state.sort.key = key;
-        state.sort.dir = "asc";
-      }
-      state.page = 1;
-      renderUsers();
-    });
-
-    $$(".rail-item").forEach((b) => b.addEventListener("click", () => {
-      setPanel(b.dataset.panel);
-      setSidebarOpen(false);
-    }));
     $("#btn-sidebar-open")?.addEventListener("click", () => setSidebarOpen(true));
     $("#btn-sidebar-close")?.addEventListener("click", () => setSidebarOpen(false));
     $("#sidebar-backdrop")?.addEventListener("click", () => setSidebarOpen(false));
 
+    $$("[data-panel]").forEach((el) => {
+      el.addEventListener("click", () => setPanel(el.dataset.panel));
+    });
+
+    ["#users-q", "#users-status", "#users-plan", "#users-period"].forEach((sel) => {
+      $(sel)?.addEventListener("input", () => { state.page = 1; renderUsersTable(); });
+      $(sel)?.addEventListener("change", () => { state.page = 1; renderUsersTable(); });
+    });
+    $("#page-size")?.addEventListener("change", () => {
+      state.pageSize = Number($("#page-size").value) || 50;
+      state.page = 1;
+      renderUsersTable();
+    });
+    $("#check-all")?.addEventListener("change", (e) => {
+      const on = e.target.checked;
+      filteredUsers().slice((state.page - 1) * state.pageSize, state.page * state.pageSize).forEach((u) => {
+        if (on) state.selected.add(u.userId); else state.selected.delete(u.userId);
+      });
+      renderUsersTable();
+    });
+    $("#btn-new-user")?.addEventListener("click", openNewUserModal);
+    $("#new-user-form")?.addEventListener("submit", createNewUser);
+    $$("[data-close-new-user]").forEach((b) => b.addEventListener("click", () => $("#new-user-modal").close()));
+    $("#btn-sync-payments")?.addEventListener("click", () => loadPayments({ sync: true }));
+    $$("[data-close-modal]").forEach((b) => b.addEventListener("click", () => $("#user-modal").close()));
+
     document.addEventListener("click", (e) => {
-      const go = e.target.closest("[data-goto-panel]");
-      if (go) {
-        e.preventDefault();
-        setPanel(go.dataset.gotoPanel);
-        return;
-      }
       const open = e.target.closest("[data-open]");
       if (open) {
         e.preventDefault();
-        setPanel("users");
         openDetail(open.dataset.open);
         return;
       }
@@ -483,10 +625,10 @@
         setStatus(act.dataset.id, act.dataset.act).catch((err) => alert(err.message));
         return;
       }
-      const row = e.target.closest("#users-tbody tr[data-id], #recent-accounts tr[data-id]");
-      if (row && !e.target.closest("button")) {
-        setPanel("users");
-        openDetail(row.dataset.id);
+      const check = e.target.closest("[data-check]");
+      if (check) {
+        const id = check.dataset.check;
+        if (check.checked) state.selected.add(id); else state.selected.delete(id);
       }
     });
   }

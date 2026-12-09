@@ -84,6 +84,7 @@ const {
   getUserDetail,
   setProfileStatus,
   deleteUserAccount,
+  createUserByAdmin,
   adminStats,
   profilePublic,
   ADMIN_EMAIL,
@@ -807,6 +808,42 @@ async function requestHandler(req, res) {
             const q = url.searchParams.get("q") || "";
             const users = await listProfiles({ status, q });
             sendJson(res, 200, { success: true, users });
+            return;
+          }
+
+          if (pathname === "/api/admin/users" && req.method === "POST") {
+            try {
+              const body = await readBody(req);
+              const created = await createUserByAdmin({
+                email: body.email,
+                password: body.password,
+                displayName: body.displayName || body.name,
+                company: body.company,
+                status: body.status || "approved",
+                notes: body.notes,
+                adminId: user.id,
+              });
+              sendJson(res, 201, { success: true, ...created });
+            } catch (err) {
+              sendJson(res, 400, { success: false, error: err.message, code: err.code || "CREATE_USER_ERROR" });
+            }
+            return;
+          }
+
+          if (pathname === "/api/admin/payments" && req.method === "GET") {
+            try {
+              const { listAdminPayments } = require("./stripeBilling");
+              const sync = url.searchParams.get("sync") !== "0";
+              const limit = Number(url.searchParams.get("limit") || 50);
+              const result = await listAdminPayments({ limit, sync });
+              sendJson(res, 200, { success: true, ...result });
+            } catch (err) {
+              sendJson(res, err.code === "STRIPE_NOT_CONFIGURED" ? 503 : 400, {
+                success: false,
+                error: err.message,
+                code: err.code || "PAYMENTS_ERROR",
+              });
+            }
             return;
           }
 

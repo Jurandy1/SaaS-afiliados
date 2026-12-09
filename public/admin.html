@@ -1,261 +1,319 @@
 <!DOCTYPE html>
-<html lang="pt-BR" class="light">
+<html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="color-scheme" content="light" />
-  <meta name="theme-color" content="#f8fafc" />
+  <meta name="theme-color" content="#111827" />
   <title>Admin · Shopylitcs</title>
   <link rel="icon" href="/assets/SHOPLUTICS.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-  <link rel="stylesheet" href="/tailwind.css" />
-  <link rel="stylesheet" href="/gemini-app.css?v=bonus-1" />
-  <link rel="stylesheet" href="/admin.css?v=shell-1" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <link rel="stylesheet" href="/admin.css?v=admin-shell-4" />
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen antialiased font-sans">
-
+<body>
   <div id="admin-auth" class="auth-gate">
-    <div class="auth-shell">
-      <div class="auth-card">
-        <div class="brand auth-brand">
-          <img class="auth-brand-logo" src="/assets/SHOPLUTICS.png" alt="Shopylitcs" width="44" height="44" />
-          <div class="brand-text">
-            <div class="brand-name">Shopylitcs</div>
-            <div class="brand-sub">admin · v.1</div>
-          </div>
-        </div>
-        <form id="admin-login" class="form">
-          <div class="auth-grid">
-            <label>Email
-              <input type="email" id="admin-email" required autocomplete="username" />
-            </label>
-            <label>Senha
-              <input type="password" id="admin-password" required autocomplete="current-password" />
-            </label>
-          </div>
-          <button type="submit" class="btn primary auth-submit">Entrar</button>
-          <div id="admin-login-status" class="form-status"></div>
-        </form>
-        <div class="auth-foot">
-          <p class="hint"><a href="/app">Voltar ao aplicativo</a></p>
+    <div class="auth-card">
+      <div class="auth-brand">
+        <img src="/assets/SHOPLUTICS.png" alt="Shopylitcs" width="44" height="44" />
+        <div>
+          <strong>Shopylitcs</strong>
+          <span>Painel Administrativo</span>
         </div>
       </div>
+      <form id="admin-login" class="auth-form">
+        <label>Email<input type="email" id="admin-email" required autocomplete="username" /></label>
+        <label>Senha<input type="password" id="admin-password" required autocomplete="current-password" /></label>
+        <button type="submit" class="btn btn-primary btn-block">Entrar</button>
+        <div id="admin-login-status" class="form-status"></div>
+      </form>
+      <a class="auth-back" href="/app">Voltar ao aplicativo</a>
     </div>
   </div>
 
-  <div id="admin-app" class="hidden flex flex-col lg:flex-row min-h-screen w-full max-w-full overflow-x-hidden">
-    <aside id="sidebar" class="sidebar-afiliado w-full lg:w-[252px] lg:max-w-[252px] bg-sidebar text-slate-400 flex flex-col justify-between shrink-0 z-30 border-r border-slate-800/50">
-      <div class="flex flex-col min-h-0 flex-1">
-        <div class="px-4 py-4 flex items-center justify-between border-b border-slate-800/50">
-          <div class="flex items-center gap-3 min-w-0">
-            <img class="w-10 h-10 rounded-xl object-cover shrink-0 shadow-lg shadow-brand-900/30" src="/assets/SHOPLUTICS.png" alt="Shopylitcs" width="40" height="40" />
-            <div class="min-w-0">
-              <h1 class="text-white font-semibold text-sm leading-tight flex items-center gap-1.5">
-                <span class="truncate">Shopylitcs</span>
-                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/10 text-brand-400 border border-white/10 shrink-0">v.1</span>
-              </h1>
-              <p class="text-[10px] text-slate-500 font-medium mt-0.5">Admin</p>
-            </div>
-          </div>
-          <button type="button" id="btn-sidebar-close" class="lg:hidden p-1.5 rounded-lg hover:bg-white/5 text-slate-400 hover:text-white shrink-0" aria-label="Fechar menu">
-            <i class="fa-solid fa-xmark text-lg"></i>
-          </button>
+  <div id="admin-app" class="admin-shell hidden">
+    <aside class="admin-sidebar" id="sidebar">
+      <div class="side-brand">
+        <img src="/assets/SHOPLUTICS.png" alt="" width="36" height="36" />
+        <div>
+          <strong>Shopylitcs <em>v1</em></strong>
+          <span>Painel Administrativo</span>
         </div>
-
-        <div class="px-4 py-3 border-b border-slate-800/50">
-          <div class="flex items-center gap-3 p-2.5 rounded-xl bg-white/[0.04] border border-slate-800/80">
-            <div class="account-avatar account-avatar--sidebar" id="admin-avatar">AD</div>
-            <div class="flex-1 min-w-0">
-              <p class="text-xs font-semibold text-slate-200 truncate" id="admin-user-label">Admin</p>
-              <p class="text-[10px] text-slate-500 truncate">Controle de acessos</p>
-            </div>
-          </div>
-        </div>
-
-        <nav class="flex-1 py-3 overflow-y-auto px-3 space-y-5">
-          <div>
-            <div class="nav-sec-title">Gestão</div>
-            <div class="space-y-1">
-              <button type="button" class="nav-item rail-item active" data-panel="overview">
-                <span class="nav-left"><i class="fa-solid fa-table-columns w-4 text-center text-slate-500"></i><span class="nav-label">Resumo</span></span>
-              </button>
-              <button type="button" class="nav-item rail-item" data-panel="pending">
-                <span class="nav-left"><i class="fa-solid fa-clock w-4 text-center text-slate-500"></i><span class="nav-label">Pendentes</span></span>
-                <span class="nav-badge" id="badge-pending">0</span>
-              </button>
-              <button type="button" class="nav-item rail-item" data-panel="users">
-                <span class="nav-left"><i class="fa-solid fa-users w-4 text-center text-slate-500"></i><span class="nav-label">Usuários</span></span>
-              </button>
-            </div>
-          </div>
-        </nav>
+        <button type="button" class="side-close lg-hide" id="btn-sidebar-close" aria-label="Fechar"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
-      <div class="p-4 border-t border-slate-800/80 space-y-3 shrink-0">
-        <a href="/app" class="block text-xs bg-white/[0.04] hover:bg-white/[0.08] text-slate-300 py-2 rounded-xl font-medium text-center border border-slate-800">
-          <i class="fa-solid fa-arrow-up-right-from-square mr-1 text-slate-500"></i> Abrir aplicativo
-        </a>
-        <button type="button" id="admin-logout" class="w-full text-xs bg-red-500/10 hover:bg-red-500/15 text-red-400 border border-red-500/20 py-2 rounded-xl font-medium text-center">
-          <i class="fa-solid fa-right-from-bracket mr-1"></i> Sair
-        </button>
+      <div class="side-user">
+        <div class="avatar" id="admin-avatar">AD</div>
+        <div>
+          <strong id="admin-user-email">admin@shopylitcs.com.br</strong>
+          <span id="admin-user-role">Administrador</span>
+        </div>
+      </div>
+
+      <nav class="side-nav">
+        <div class="nav-group">
+          <div class="nav-label">Painel</div>
+          <button type="button" class="nav-item" data-panel="overview"><i class="fa-solid fa-chart-pie"></i><span>Resumo</span></button>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">Gestão de contas</div>
+          <button type="button" class="nav-item" data-panel="users">
+            <i class="fa-solid fa-users"></i><span>Usuários</span>
+            <b class="nav-badge" id="badge-users">0</b>
+          </button>
+          <button type="button" class="nav-item is-active" data-panel="approvals">
+            <i class="fa-solid fa-user-check"></i><span>Aprovações</span>
+            <b class="nav-badge is-warn" id="badge-pending">0</b>
+          </button>
+          <button type="button" class="nav-item" data-panel="subscriptions"><i class="fa-solid fa-file-invoice-dollar"></i><span>Assinaturas</span></button>
+          <button type="button" class="nav-item" data-panel="payments"><i class="fa-solid fa-credit-card"></i><span>Pagamentos</span></button>
+          <button type="button" class="nav-item" data-panel="plans"><i class="fa-solid fa-tags"></i><span>Planos</span></button>
+          <button type="button" class="nav-item" data-panel="coupons"><i class="fa-solid fa-ticket"></i><span>Cupons</span></button>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">Sistema</div>
+          <button type="button" class="nav-item" data-panel="reports"><i class="fa-solid fa-chart-column"></i><span>Relatórios</span></button>
+          <button type="button" class="nav-item" data-panel="settings"><i class="fa-solid fa-gear"></i><span>Configurações</span></button>
+        </div>
+      </nav>
+
+      <div class="side-foot">
+        <a href="/app" class="btn btn-ghost btn-block"><i class="fa-solid fa-arrow-up-right-from-square"></i> Abrir app</a>
+        <button type="button" id="admin-logout" class="btn btn-logout btn-block"><i class="fa-solid fa-right-from-bracket"></i> Sair</button>
       </div>
     </aside>
 
-    <div id="sidebar-backdrop" class="hidden" hidden></div>
+    <div class="sidebar-backdrop hidden" id="sidebar-backdrop"></div>
 
-    <main class="flex-1 flex flex-col min-w-0 max-w-full page-main overflow-y-auto overflow-x-hidden">
-      <header class="bg-white/90 sticky top-0 z-20 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
-        <div class="flex items-center gap-3 min-w-0">
-          <button type="button" id="btn-sidebar-open" class="lg:hidden p-2 rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200" aria-label="Abrir menu">
-            <i class="fa-solid fa-bars text-lg"></i>
-          </button>
-          <div class="min-w-0">
-            <div class="flex items-center gap-2 text-xs text-slate-500">
-              <span id="panel-eyebrow">Admin</span>
-              <i class="fa-solid fa-chevron-right text-[10px]"></i>
-              <span class="text-slate-800 font-semibold truncate" id="panel-title">Resumo</span>
-            </div>
-            <p class="text-xs text-slate-500 mt-0.5 truncate" id="panel-desc">Contas, fila de aprovação e últimos acessos.</p>
+    <main class="admin-main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="icon-btn lg-hide" id="btn-sidebar-open" aria-label="Menu"><i class="fa-solid fa-bars"></i></button>
+          <div class="crumbs">
+            <span>Admin</span>
+            <i class="fa-solid fa-chevron-right"></i>
+            <strong id="crumb-current">Aprovações</strong>
           </div>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <div id="users-filters" class="filters-inline hidden">
-            <input type="search" id="users-q" class="search" placeholder="Buscar email, empresa…" />
-            <select id="users-status">
-              <option value="all">Todos</option>
-              <option value="pending">Pendentes</option>
-              <option value="approved">Aprovados</option>
-              <option value="rejected">Recusados</option>
-              <option value="suspended">Suspensos</option>
-            </select>
-          </div>
-          <button type="button" class="period-btn-refresh" id="btn-refresh" title="Atualizar">
-            <i class="fa-solid fa-rotate"></i>
-            <span class="hidden sm:inline">Atualizar</span>
-          </button>
+        <div class="topbar-right">
+          <button type="button" class="icon-btn" id="btn-refresh" title="Atualizar"><i class="fa-solid fa-rotate"></i></button>
+          <button type="button" class="icon-btn" data-panel="settings" title="Configurações"><i class="fa-solid fa-gear"></i></button>
         </div>
       </header>
 
-      <div class="p-4 sm:p-6 space-y-4 max-w-[1600px] mx-auto w-full">
-        <section id="panel-overview" class="panel-block space-y-4">
-          <div class="stat-grid" id="stat-grid"></div>
-          <div class="overview-grid">
-            <div class="surface-card overflow-hidden">
-              <div class="card-head">
-                <div>
-                  <h3>Contas recentes</h3>
-                  <span class="hint">Últimos cadastros</span>
-                </div>
-                <button type="button" class="btn ghost tiny" data-goto-panel="users">Ver todos</button>
-              </div>
-              <div class="table-wrap">
-                <table class="data-table data-table--ops">
-                  <thead>
-                    <tr>
-                      <th>Email</th>
-                      <th>Status</th>
-                      <th>Empresa</th>
-                      <th>Criado</th>
-                      <th class="num">Ações</th>
-                    </tr>
-                  </thead>
-                  <tbody id="recent-accounts"></tbody>
-                </table>
-              </div>
-            </div>
-            <div class="side-stack">
-              <div class="surface-card overflow-hidden">
-                <div class="card-head">
-                  <div>
-                    <h3>Fila de aprovação</h3>
-                    <span class="hint" id="queue-hint">0 aguardando</span>
-                  </div>
-                </div>
-                <div id="queue-box" class="queue-box"></div>
-              </div>
-              <div class="surface-card overflow-hidden">
-                <div class="card-head">
-                  <div>
-                    <h3>Últimos acessos</h3>
-                    <span class="hint">Quem entrou por último</span>
-                  </div>
-                </div>
-                <div id="logins-box" class="queue-box"></div>
-              </div>
-            </div>
-          </div>
-        </section>
+      <div class="page-head">
+        <div>
+          <h1 id="page-title">Aprovações de Contas</h1>
+          <p id="page-subtitle">Analise e aprove os novos cadastros para liberação de acesso ao sistema.</p>
+        </div>
+      </div>
 
-        <section id="panel-pending" class="panel-block hidden">
-          <div class="surface-card overflow-hidden">
-            <div class="card-head">
-              <div>
-                <h3>Fila de aprovação</h3>
-                <span class="hint">Liberar ou recusar acesso</span>
-              </div>
-            </div>
-            <div class="table-wrap">
-              <table class="data-table data-table--ops">
-                <thead>
-                  <tr>
-                    <th>Email</th>
-                    <th>Nome</th>
-                    <th>Empresa</th>
-                    <th>Criado em</th>
-                    <th class="num">Ações</th>
-                  </tr>
-                </thead>
-                <tbody id="pending-tbody"></tbody>
-              </table>
-            </div>
-            <div class="pager" id="pending-pager"></div>
-          </div>
-        </section>
+      <div class="mgmt-tabs" id="mgmt-tabs">
+        <button type="button" class="mgmt-tab is-active" data-panel="approvals"><i class="fa-solid fa-user-check"></i> Aprovações</button>
+        <button type="button" class="mgmt-tab" data-panel="subscriptions"><i class="fa-solid fa-file-invoice-dollar"></i> Assinaturas</button>
+        <button type="button" class="mgmt-tab" data-panel="payments"><i class="fa-solid fa-credit-card"></i> Pagamentos</button>
+        <button type="button" class="mgmt-tab" data-panel="plans"><i class="fa-solid fa-tags"></i> Planos</button>
+        <button type="button" class="mgmt-tab" data-panel="coupons"><i class="fa-solid fa-ticket"></i> Cupons</button>
+        <button type="button" class="mgmt-tab" data-panel="reports"><i class="fa-solid fa-chart-column"></i> Relatórios</button>
+      </div>
 
-        <section id="panel-users" class="panel-block hidden">
-          <div class="layout-split">
-            <div class="surface-card overflow-hidden min-w-0">
-              <div class="card-head">
-                <div>
-                  <h3>Contas</h3>
-                  <span class="hint" id="users-count">0</span>
-                </div>
-              </div>
-              <div class="table-wrap">
-                <table class="data-table data-table--ops">
-                  <thead>
-                    <tr>
-                      <th class="th-sort" data-sort="email">Email</th>
-                      <th class="th-sort" data-sort="displayName">Nome</th>
-                      <th class="th-sort" data-sort="company">Empresa</th>
-                      <th class="th-sort" data-sort="role">Perfil</th>
-                      <th class="th-sort" data-sort="status">Status</th>
-                      <th class="th-sort" data-sort="createdAt">Criado</th>
-                      <th class="th-sort" data-sort="lastLoginAt">Último acesso</th>
-                    </tr>
-                  </thead>
-                  <tbody id="users-tbody"></tbody>
-                </table>
-              </div>
+      <section class="kpi-row" id="kpi-row"></section>
+
+      <section class="toolbar">
+        <div class="search-wrap">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input type="search" id="users-q" placeholder="Buscar por nome, email ou ID do Stripe…" />
+        </div>
+        <select id="users-status">
+          <option value="all">Status: Todos</option>
+          <option value="pending">Aguardando aprovação</option>
+          <option value="approved">Aprovado</option>
+          <option value="suspended">Suspenso</option>
+          <option value="rejected">Recusado</option>
+        </select>
+        <select id="users-plan">
+          <option value="all">Plano: Todos</option>
+          <option value="basic">Básico</option>
+          <option value="pro">Pro</option>
+          <option value="premium">Premium</option>
+          <option value="none">Sem plano</option>
+        </select>
+        <select id="users-period">
+          <option value="all">Período: Qualquer</option>
+          <option value="7">Últimos 7 dias</option>
+          <option value="30">Últimos 30 dias</option>
+          <option value="90">Últimos 90 dias</option>
+        </select>
+        <button type="button" class="btn btn-primary" id="btn-new-user"><i class="fa-solid fa-plus"></i> Novo usuário</button>
+      </section>
+
+      <!-- Aprovações / Usuários (tabela principal) -->
+      <section id="panel-approvals" class="panel-block">
+        <div class="table-card">
+          <div class="table-scroll">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th class="col-check"><input type="checkbox" id="check-all" /></th>
+                  <th>Usuário</th>
+                  <th>E-mail</th>
+                  <th>Plano</th>
+                  <th>Status</th>
+                  <th>Cadastro</th>
+                  <th>Ações</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="users-tbody"></tbody>
+            </table>
+          </div>
+          <div class="table-foot">
+            <div class="foot-meta" id="table-meta">Exibindo 0–0 de 0 usuários</div>
+            <div class="foot-controls">
+              <label>Itens
+                <select id="page-size">
+                  <option value="10">10</option>
+                  <option value="25">25</option>
+                  <option value="50" selected>50</option>
+                  <option value="100">100</option>
+                </select>
+              </label>
               <div class="pager" id="users-pager"></div>
             </div>
-            <aside class="surface-card overflow-hidden detail" id="user-detail">
-              <div class="card-head">
-                <div>
-                  <h3>Detalhe da conta</h3>
-                  <span class="hint">Selecione na lista</span>
-                </div>
-              </div>
-              <div id="detail-body" class="detail-empty">Selecione um usuário para ver integrações e ações.</div>
-            </aside>
           </div>
-        </section>
-      </div>
+        </div>
+      </section>
+
+      <section id="panel-users" class="panel-block hidden"></section>
+
+      <section id="panel-overview" class="panel-block hidden">
+        <div class="placeholder-grid" id="overview-cards"></div>
+      </section>
+
+      <section id="panel-subscriptions" class="panel-block hidden">
+        <div class="table-card">
+          <div class="card-title">Assinaturas</div>
+          <div class="table-scroll">
+            <table class="admin-table">
+              <thead>
+                <tr><th>Usuário</th><th>Plano</th><th>Status</th><th>Cliente</th><th>Renova em</th></tr>
+              </thead>
+              <tbody id="subs-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="panel-payments" class="panel-block hidden">
+        <div class="table-card">
+          <div class="card-title" style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap">
+            <div>
+              <strong>Pagamentos</strong>
+              <div style="font-size:0.8rem;color:#6b7280;font-weight:500;margin-top:4px" id="payments-hint">Sincroniza checkouts e faturas e salva no banco</div>
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-sync-payments"><i class="fa-solid fa-rotate"></i> Sincronizar Stripe</button>
+          </div>
+          <div class="table-scroll">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Data</th>
+                  <th>Tipo</th>
+                  <th>E-mail</th>
+                  <th>Valor</th>
+                  <th>Status</th>
+                  <th>Pago</th>
+                  <th>ID do pagamento</th>
+                </tr>
+              </thead>
+              <tbody id="payments-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="panel-plans" class="panel-block hidden">
+        <div class="plans-grid" id="plans-grid"></div>
+      </section>
+
+      <section id="panel-coupons" class="panel-block hidden">
+        <div class="empty-panel">
+          <i class="fa-solid fa-ticket"></i>
+          <h3>Cupons</h3>
+          <p>Cupons promocionais do Stripe (códigos de desconto) entram nesta área na próxima etapa.</p>
+        </div>
+      </section>
+
+      <section id="panel-reports" class="panel-block hidden">
+        <div class="empty-panel">
+          <i class="fa-solid fa-chart-column"></i>
+          <h3>Relatórios</h3>
+          <p>MRR, churn e conversão de trial serão consolidados aqui com histórico.</p>
+        </div>
+      </section>
+
+      <section id="panel-settings" class="panel-block hidden">
+        <div class="empty-panel">
+          <i class="fa-solid fa-gear"></i>
+          <h3>Configurações</h3>
+          <p>Preferências do painel admin, domínio e chaves de pagamento.</p>
+          <a class="btn btn-primary" href="/app">Abrir configurações do app</a>
+        </div>
+      </section>
     </main>
   </div>
-  <script src="/admin.js?v=shell-1"></script>
+
+  <dialog id="user-modal" class="modal">
+    <form method="dialog" class="modal-card" id="user-modal-form">
+      <header>
+        <h3 id="modal-title">Detalhe da conta</h3>
+        <button type="button" class="icon-btn" data-close-modal>&times;</button>
+      </header>
+      <div id="modal-body" class="modal-body"></div>
+      <footer class="modal-actions" id="modal-actions"></footer>
+    </form>
+  </dialog>
+
+  <dialog id="new-user-modal" class="modal">
+    <form class="modal-card" id="new-user-form">
+      <header>
+        <h3>Novo usuário</h3>
+        <button type="button" class="icon-btn" data-close-new-user>&times;</button>
+      </header>
+      <div class="modal-body">
+        <p style="margin:0;color:#6b7280;font-size:0.85rem">Cria o login e o perfil da conta no banco de dados.</p>
+        <label class="field">E-mail
+          <input type="email" id="nu-email" required placeholder="cliente@email.com" />
+        </label>
+        <label class="field">Nome
+          <input type="text" id="nu-name" placeholder="Nome completo" />
+        </label>
+        <label class="field">Empresa
+          <input type="text" id="nu-company" placeholder="Opcional" />
+        </label>
+        <label class="field">Senha (opcional)
+          <input type="text" id="nu-password" placeholder="Vazio = gera senha temporária" minlength="8" />
+        </label>
+        <label class="field">Status inicial
+          <select id="nu-status">
+            <option value="approved">Aprovado (já entra no app)</option>
+            <option value="pending">Aguardando aprovação</option>
+            <option value="suspended">Suspenso</option>
+          </select>
+        </label>
+        <label class="field">Observações
+          <input type="text" id="nu-notes" placeholder="Opcional" />
+        </label>
+        <div id="nu-status-msg" class="form-status"></div>
+      </div>
+      <footer class="modal-actions">
+        <button type="button" class="btn-suspend" data-close-new-user>Cancelar</button>
+        <button type="submit" class="btn btn-primary" id="nu-submit">Criar no banco</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <script src="/admin.js?v=admin-shell-4"></script>
 </body>
 </html>

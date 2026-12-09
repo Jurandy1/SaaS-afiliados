@@ -109,6 +109,31 @@ alter table if exists user_profiles add column if not exists subscription_curren
 create index if not exists idx_user_profiles_stripe_customer on user_profiles (stripe_customer_id);
 create index if not exists idx_user_profiles_stripe_subscription on user_profiles (stripe_subscription_id);
 
+-- Cache local de pagamentos Stripe (admin → Pagamentos)
+create table if not exists billing_payments (
+  id uuid primary key default gen_random_uuid(),
+  stripe_id text not null unique,
+  kind text not null check (kind in ('checkout','invoice','charge')),
+  user_id uuid references auth.users(id) on delete set null,
+  email text,
+  customer_id text,
+  subscription_id text,
+  amount_cents integer not null default 0,
+  currency text not null default 'brl',
+  status text not null default 'unknown',
+  paid boolean not null default false,
+  description text,
+  price_id text,
+  occurred_at timestamptz,
+  raw jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists idx_billing_payments_occurred on billing_payments (occurred_at desc);
+create index if not exists idx_billing_payments_user on billing_payments (user_id);
+create index if not exists idx_billing_payments_email on billing_payments (email);
+create index if not exists idx_billing_payments_status on billing_payments (status);
+
 -- WhatsApp / WuzAPI
 create table if not exists whatsapp_instances (
   id uuid primary key default gen_random_uuid(),
