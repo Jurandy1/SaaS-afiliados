@@ -129,11 +129,11 @@ async function listCatalogOffers(params = {}) {
 
   const storeValues = [...new Set(allowed.flatMap((id) => storeColumnValues(id)))];
 
-  // Catálogo global (raspador) + o que o próprio usuário salvou pela extensão.
+  // Feed global (raspador + o que qualquer extensão gravou). O link afiliado é gerado por conta.
   let query = getSupabaseAdmin()
     .from("catalog_feed")
     .select("id,owner_user_id,store,name,price,original_price,coupon,info,cta,image_url,product_url,affiliate_url,caption,is_achadinho,source,status,created_at,updated_at,quality_score", { count: "exact" })
-    .or(`owner_user_id.is.null,owner_user_id.eq.${userId}`)
+    .is("owner_user_id", null)
     .eq("status", "active")
     .in("store", storeValues)
     .order("quality_score", { ascending: false })
@@ -178,7 +178,7 @@ async function catalogAffiliateLink(offerId) {
     .from("catalog_feed")
     .select("id,owner_user_id,product_url,affiliate_url")
     .eq("id", id)
-    .or(`owner_user_id.is.null,owner_user_id.eq.${userId}`)
+    .is("owner_user_id", null)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) throw new Error("Oferta não encontrada");

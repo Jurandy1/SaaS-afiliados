@@ -142,8 +142,7 @@ function canonicalProductUrl(value) {
   }
 }
 
-async function saveExtensionProduct(input = {}) {
-  const userId = requireUserId();
+function normalizeExtensionProduct(input = {}) {
   const product = {
     name: cleanText(input.name, 300),
     price: cleanPrice(input.price),
@@ -157,28 +156,53 @@ async function saveExtensionProduct(input = {}) {
     store: cleanText(input.store, 120),
     isAchadinho: input.isAchadinho === true || input.isAchadinho === "true",
   };
-  if (!product.name) throw new Error("Informe o título do produto");
-  if (!product.price) throw new Error("Informe um preço válido");
-  if (!product.url) throw new Error("A página do produto não foi identificada");
-  if (!product.affiliateUrl) throw new Error("Informe ou gere o link de afiliado");
-
-  const id = crypto.randomUUID();
-  const now = new Date().toISOString();
-  // Normaliza para o id das Lojas (ex.: mercado-livre → mercadolivre) — Radar filtra por loja conectada.
   try {
     const { detectStore, normalizeStoreId } = require("./affiliateStores");
     product.store = detectStore(product.url) || normalizeStoreId(product.store) || product.store;
   } catch (_) { /* mantém o store da extensão */ }
   product.isAchadinho = product.store === "shopee" && product.isAchadinho;
+  return product;
+}
+
+/** Catálogo global (Radar): título/preço/URL da loja, sem o link afiliado de quem capturou. */
+async function upsertGlobalCatalogOffer(product) {
+  if (!product?.name || !product?.url || !product?.store) return { saved: false, reason: "dados_incompletos" };
+  const { canonicalProduct, offerQualityScore } = require("./catalogIngest");
+  const canonical = canonicalProduct(product.store, product.url);
+  const productUrl = canonical?.url || product.url;
+  const dedupeKey = `${product.store}:${productUrl}`;
+  const now = new Date().toISOString();
+  const row = {
+    dedupe_key: dedupeKey,
+    store: product.store,
+    title: product.name,
+    price: Number(product.price || 0),
+    old_price: Number(product.originalPrice || 0),
+    coupon: product.coupon || "",
+    image_url: product.image || "",
+    product_url: productUrl,
+    source_text: String(product.info || "").slice(0, 4000),
+    is_achadinho: Boolean(product.isAchadinho),
+    source_label: "Extensão Shopylitcs",
+    status: "active",
+    last_seen_at: now,
+  };
+  row.quality_score = offerQualityScore(row);
+  const { error } = await getSupabaseAdmin().from("catalog_offers").upsert(row, { onConflict: "dedupe_key" });
+  if (error) throw new Error(error.message);
+  return { saved: true, dedupeKey, store: product.store };
+}
+
+/** Grava na conta (extension_products) o que a extensão puxou — atualiza se o mesmo produto já existir. */
+async function upsertUserExtensionProduct(product, input = {}, { sendMode = "save", groupIds = [] } = {}) {
+  const userId = requireUserId();
   const caption = buildMessage(product);
   const externalKey = crypto.createHash("sha256")
     .update(`${product.store}|${canonicalProductUrl(product.url)}`)
     .digest("hex");
-  const sendMode = input.sendMode === "whatsapp" ? "whatsapp" : "save";
-  const groupIds = [...new Set((Array.isArray(input.groupIds) ? input.groupIds : []).map(String).filter(Boolean))];
-  if (sendMode === "whatsapp" && !groupIds.length) throw new Error("Selecione ao menos um grupo do WhatsApp");
+  const now = new Date().toISOString();
   const record = {
-    id,
+    id: crypto.randomUUID(),
     user_id: userId,
     store: product.store,
     name: product.name,
@@ -189,7 +213,7 @@ async function saveExtensionProduct(input = {}) {
     cta: product.cta,
     image_url: product.image,
     product_url: product.url,
-    affiliate_url: product.affiliateUrl,
+    affiliate_url: product.affiliateUrl || "",
     caption,
     is_achadinho: product.isAchadinho,
     source: "extension",
@@ -203,7 +227,7 @@ async function saveExtensionProduct(input = {}) {
   };
   const db = getSupabaseAdmin();
   const { data: existing } = await db.from("extension_products")
-    .select("id")
+    .select("id,affiliate_url")
     .eq("user_id", userId)
     .eq("external_key", externalKey)
     .order("created_at", { ascending: false })
@@ -212,12 +236,48 @@ async function saveExtensionProduct(input = {}) {
   if (existing?.id) {
     record.id = existing.id;
     delete record.created_at;
+    // Captura sem link novo: preserva o afiliado já salvo.
+    if (!record.affiliate_url && existing.affiliate_url) record.affiliate_url = existing.affiliate_url;
     const { error } = await db.from("extension_products").update(record).eq("id", existing.id).eq("user_id", userId);
     if (error) throw new Error(error.message);
   } else {
     const { error } = await db.from("extension_products").insert(record);
     if (error) throw new Error(error.message);
   }
+  return { productId: record.id, caption, externalKey };
+}
+
+/** Persistência automática ao capturar (não exige clicar em Salvar). */
+async function persistCapturedProduct(input = {}) {
+  const product = normalizeExtensionProduct(input);
+  if (!product.name) throw new Error("Informe o título do produto");
+  if (!product.url) throw new Error("A página do produto não foi identificada");
+  if (!product.store) throw new Error("Loja não identificada");
+  // Preço 0 só na captura automática (página ainda carregando); no Salvar exigimos preço.
+  const global = await upsertGlobalCatalogOffer(product);
+  const user = await upsertUserExtensionProduct(product, input, { sendMode: "capture", groupIds: [] });
+  return {
+    productId: user.productId,
+    catalogSaved: Boolean(global.saved),
+    message: "Oferta gravada no banco (Radar + sua conta).",
+  };
+}
+
+async function saveExtensionProduct(input = {}) {
+  const product = normalizeExtensionProduct(input);
+  if (!product.name) throw new Error("Informe o título do produto");
+  if (!product.price) throw new Error("Informe um preço válido");
+  if (!product.url) throw new Error("A página do produto não foi identificada");
+  if (!product.affiliateUrl) throw new Error("Informe ou gere o link de afiliado");
+
+  const sendMode = input.sendMode === "whatsapp" ? "whatsapp" : "save";
+  const groupIds = [...new Set((Array.isArray(input.groupIds) ? input.groupIds : []).map(String).filter(Boolean))];
+  if (sendMode === "whatsapp" && !groupIds.length) throw new Error("Selecione ao menos um grupo do WhatsApp");
+
+  // Sempre alimenta o catálogo global para os outros usuários gerarem o link deles.
+  await upsertGlobalCatalogOffer(product);
+  const { productId, caption } = await upsertUserExtensionProduct(product, input, { sendMode, groupIds });
+  const record = { id: productId };
 
   let campaign = null;
   if (sendMode === "whatsapp") {
@@ -272,9 +332,10 @@ async function saveExtensionProduct(input = {}) {
     productId: record.id,
     campaignId: campaign?.campaignId || null,
     sent: sendMode === "whatsapp" && Boolean(campaign),
+    catalogSaved: true,
     message: sendMode === "whatsapp"
       ? "Divulgação adicionada à fila do WhatsApp"
-      : (campaign ? "Oferta salva como rascunho no WhatsApp" : "Produto salvo no Shopylitcs"),
+      : (campaign ? "Oferta salva no banco e como rascunho no WhatsApp" : "Oferta gravada no banco (Radar + sua conta)"),
   };
 }
 
@@ -282,6 +343,7 @@ module.exports = {
   getExtensionTokenStatus,
   rotateExtensionToken,
   revokeExtensionToken,
+  persistCapturedProduct,
   verifyExtensionToken,
   getExtensionData,
   saveExtensionProduct,

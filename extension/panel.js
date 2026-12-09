@@ -306,6 +306,7 @@ async function capture(attempt = 0) {
           new Promise((_, reject) => setTimeout(() => reject(new Error("Tempo esgotado ao gerar o link Shein. Clique em Gerar de novo.")), 10000)),
         ]);
         $("#affiliate-url").value = result.url;
+        currentProduct.affiliateUrl = result.url;
         status("#form-status", result.mode === "session"
           ? "Produto e link de afiliado Shein prontos."
           : "Produto capturado. Link montado com o KOC de Lojas.", "ok");
@@ -313,8 +314,39 @@ async function capture(attempt = 0) {
         status("#form-status", error.message || "Produto capturado. Faça login em m.shein.com/br/affiliate ou cadastre o KOC em Lojas.", "error");
       }
     }
+    // Grava no banco na hora (catálogo global + conta), sem depender do botão Salvar.
+    await persistCaptureToServer(currentProduct);
   } catch (error) {
     showEmpty(error?.message || "Falha ao ler a oferta. Recarregue a página e tente de novo.");
+  }
+}
+
+async function persistCaptureToServer(product) {
+  if (!product?.url || !product?.name) return;
+  try {
+    const result = await api("/extension/product-capture", {
+      method: "POST",
+      body: JSON.stringify({
+        name: product.name,
+        price: product.price || $("#price")?.value || "",
+        originalPrice: product.originalPrice || $("#original-price")?.value || "",
+        coupon: $("#coupon")?.value || "",
+        cta: $("#cta")?.value || "",
+        info: $("#info")?.value || "",
+        image: product.image || "",
+        url: product.url,
+        store: product.store || "",
+        affiliateUrl: product.affiliateUrl || $("#affiliate-url")?.value || "",
+        isAchadinho: product.store === "shopee" && $("#is-achadinho")?.checked,
+      }),
+    });
+    if (result?.productId) currentProduct = { ...product, savedId: result.productId };
+    const base = $("#form-status")?.textContent || "Produto capturado.";
+    if (!$("#form-status")?.classList?.contains("is-error")) {
+      status("#form-status", `${base} Gravado no banco.`, "ok");
+    }
+  } catch (error) {
+    console.warn("[shopylitcs] falha ao gravar captura:", error?.message || error);
   }
 }
 
@@ -470,6 +502,10 @@ async function generateAffiliate() {
     }
     if (!affiliateUrl) throw new Error("Não foi possível gerar. Confirme se a conta de afiliado está conectada e cole o link manualmente.");
     $("#affiliate-url").value = affiliateUrl;
+    if (currentProduct) {
+      currentProduct.affiliateUrl = affiliateUrl;
+      await persistCaptureToServer(currentProduct);
+    }
     status("#form-status", "Link de afiliado gerado com sucesso.", "ok");
   } catch (error) {
     status("#form-status", error.message, "error");

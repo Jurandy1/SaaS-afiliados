@@ -97,6 +97,7 @@ const {
   verifyExtensionToken,
   getExtensionData,
   saveExtensionProduct,
+  persistCapturedProduct,
 } = require("./extension");
 const { listCatalogOffers, catalogAffiliateLink, listCatalogSources, saveCatalogSource, getScraperSettings, saveScraperSettings, previewScraper } = require("./catalog");
 const { listShopeeAchadinhos } = require("./shopeeAchadinhos");
@@ -528,7 +529,7 @@ async function requestHandler(req, res) {
     }
 
     // A extensão usa um token persistente e revogável, separado da sessão curta do painel.
-    if (["/api/extension/session", "/api/extension/data", "/api/extension/product", "/api/extension/store-connect", "/api/extension/affiliate-link"].includes(pathname)) {
+    if (["/api/extension/session", "/api/extension/data", "/api/extension/product", "/api/extension/product-capture", "/api/extension/store-connect", "/api/extension/affiliate-link"].includes(pathname)) {
       const extensionUser = await verifyExtensionToken(bearer(req));
       if (!extensionUser) {
         sendJson(res, 401, { success: false, error: "Token da extensão inválido ou revogado", code: "UNAUTHORIZED" });
@@ -573,6 +574,12 @@ async function requestHandler(req, res) {
             const { buildAffiliateLink } = require("./affiliateStores");
             const result = await buildAffiliateLink(body.url || "");
             sendJson(res, 200, { success: true, ...result });
+            return;
+          }
+          if (pathname === "/api/extension/product-capture" && req.method === "POST") {
+            // Grava no banco assim que a extensão puxa o produto (Radar global + conta).
+            const body = await readBody(req);
+            sendJson(res, 200, { success: true, ...(await persistCapturedProduct(body)) });
             return;
           }
           if (pathname === "/api/extension/product" && req.method === "POST") {
