@@ -161,9 +161,23 @@ function decryptConfig(def, config = {}) {
   const out = { ...config };
   for (const f of def.fields) {
     if (!f.secret || !out[f.key]) continue;
-    try { out[f.key] = decryptSecret(out[f.key]); } catch (_) { out[f.key] = ""; }
+    const raw = String(out[f.key]);
+    try {
+      out[f.key] = decryptSecret(raw);
+    } catch (_) {
+      // Não apaga o segredo: se a chave do servidor mudou, a loja continua "conectada"
+      // no Radar (o usuário reconecta só para gerar link de novo).
+      out[f.key] = raw.startsWith(ENC_PREFIX) ? raw : "";
+    }
   }
   return out;
+}
+
+function isUsableSecret(value) {
+  const text = String(value || "").trim();
+  if (!text) return false;
+  // Valor ainda cifrado = loja foi salva, mas esta instância não consegue usar o token.
+  return !text.startsWith(ENC_PREFIX);
 }
 const MASK_PREFIX = "••••";
 
@@ -378,6 +392,11 @@ function storeColumnValues(storeId) {
 async function listConnectedStoreIds(userId = requireUserId()) {
   const stores = await listStores(userId);
   return stores.filter((s) => s.configured && s.active).map((s) => s.id);
+}
+
+/** Segredo pronto para chamar a API da loja (não é blob enc:v1). */
+function storeSecretsReady(def, config = {}) {
+  return def.fields.filter((f) => f.secret && f.required).every((f) => isUsableSecret(config[f.key]));
 }
 
 const SHORT_HOSTS = new Set(["amzn.to", "a.co", "meli.la", "a.aliexpress.com", "s.click.aliexpress.com", "magalu.com"]);
@@ -629,6 +648,9 @@ async function buildAffiliateLink(productUrl, { userId = requireUserId(), subIds
       return out ? { url: out, store, affiliated: true } : { url, store, affiliated: false, reason: "shopee_sem_link" };
     }
     if (!isConfigured(def, cfg, rows)) return { url, store, affiliated: false, reason: "loja_nao_configurada" };
+    if (!storeSecretsReady(def, cfg)) {
+      return { url, store, affiliated: false, reason: "loja_reconectar" };
+    }
     let out = null;
     if (store === "mercadolivre") out = await mercadoLivreLink(url, cfg);
     else if (store === "amazon") out = amazonLink(url, cfg);

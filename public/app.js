@@ -6012,6 +6012,7 @@
     loja_nao_configurada: "a loja ainda não está configurada em Lojas",
     integracao_desativada: "a integração dessa loja está desativada em Lojas",
     loja_desativada: "essa loja ainda não está disponível",
+    loja_reconectar: "reconecte a loja na extensão ou em Lojas (token precisa ser gerado de novo)",
     shopee_sem_link: "a Shopee não gerou o link (confira o App ID e o Secret em Lojas)",
   };
 
