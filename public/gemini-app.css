@@ -7136,11 +7136,10 @@ html.dark .ap-log-row { border-color:#1e293b; }
 .sidebar-afiliado .nav-sub-badge:empty { display:none; }
 .sidebar-afiliado .nav-sub-badge--muted { color:#cbd5e1; background:rgba(51,65,85,.8); font-weight:700; }
 
-/* No computador as abas do Backup ficam só no submenu do menu lateral; no celular continuam na tela. */
+/* No computador, Fiscal e Configurações usam o submenu lateral. O Backup mantém as abas no conteúdo principal. */
 .sidebar-afiliado .nav-sub-dot { width:7px; height:7px; margin-left:auto; border-radius:50%; background:#ef4444; flex-shrink:0; }
 .sidebar-afiliado .nav-sub-dot.hidden { display:none; }
 @media (min-width: 1024px) {
-  #backup-tabs,
   #view-fiscal .fx-tabs,
   #view-config #cfg-subnav { display:none; }
 }
@@ -7149,6 +7148,7 @@ html.dark .ap-log-row { border-color:#1e293b; }
 .sidebar-afiliado .nav-item--whatsapp.active { background:rgba(16,185,129,.16); color:#fff; }
 .sidebar-afiliado .nav-group--whatsapp .nav-sub-item.active { background:rgba(16,185,129,.22); color:#ecfdf5; }
 .sidebar-afiliado .nav-group--whatsapp .nav-sub-item.active i { color:#34d399; }
+.sidebar-afiliado .nav-group--whatsapp .nav-item--sub.active { background:rgba(16,185,129,.22); color:#ecfdf5; }
 .sidebar-afiliado .nav-pill-online { display:none; padding:2px 8px; border-radius:999px; background:#047857; color:#ecfdf5; font-size:10px; font-weight:700; line-height:1.3; }
 .sidebar-afiliado .nav-pill-online.is-on { display:inline-block; }
 

@@ -1262,6 +1262,24 @@
     if (scope === "emit") loadEmit(); else loadNotes();
   }
 
+  function setSettingsSection(section, { focus = false } = {}) {
+    const key = ["company", "tax", "cert", "api", "prefs"].includes(section) ? section : "company";
+    $$('[data-fx-settings-section]').forEach((node) => {
+      node.classList.toggle("fx-settings-section-hidden", node.dataset.fxSettingsSection !== key);
+    });
+    $$('[data-fx-anchor]').forEach((button) => {
+      const active = button.dataset.fxAnchor === `fx-sec-${key}`;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+    const form = $("#fiscal-profile-form");
+    if (form) form.dataset.activeSettingsSection = key;
+    if (focus) {
+      const target = $(`[data-fx-settings-section="${key}"]`);
+      target?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+
   // ---------- ligação ----------
   function wire() {
     if (!$("#view-fiscal")) return;
@@ -1289,8 +1307,8 @@
       if (importCsv) return exportMonth(importCsv.dataset.fxImportCsv);
       const anchor = event.target.closest("[data-fx-anchor]");
       if (anchor) {
-        $$("[data-fx-anchor]").forEach((b) => b.classList.toggle("is-active", b === anchor));
-        return $(`#${anchor.dataset.fxAnchor}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        const section = String(anchor.dataset.fxAnchor || "").replace(/^fx-sec-/, "");
+        return setSettingsSection(section, { focus: true });
       }
       if (event.target.closest("#fx-swap-file")) return $("#fiscal-file")?.click();
       if (event.target.closest("[data-fx-close]")) return event.target.closest("dialog")?.close();
@@ -1384,6 +1402,7 @@
 
     // Configurações
     const profileForm = $("#fiscal-profile-form");
+    setSettingsSection(profileForm?.dataset.activeSettingsSection || "company");
     profileForm?.addEventListener("submit", saveProfile);
     profileForm?.addEventListener("change", (event) => {
       if (event.target.name === "fxApiEnv" || event.target.id === "fiscal-cert-file" || event.target.id === "fiscal-cert-password") return;

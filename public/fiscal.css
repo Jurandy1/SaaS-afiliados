@@ -309,6 +309,9 @@ html.dark .fiscal-toolbar input,html.dark .fiscal-toolbar select,html.dark .fisc
 .fx-side button.is-active { background:#fff7ed; color:var(--fx-o2); }.fx-side button.is-active i { color:var(--fx-o); }
 .fx-settings-main { display:flex; flex-direction:column; gap:16px; min-width:0; }
 .fx-settings-main > .fx-card,.fx-sub { scroll-margin-top:90px; }
+.fx-settings-section-hidden { display:none!important; }
+.fx-settings-secondary-head { display:none; }
+.fx-settings[data-active-settings-section="company"] .fx-settings-actions-card > .fx-subgrid { display:none; }
 .fx-form { display:grid; gap:14px; }
 .fx-form-company { grid-template-columns:repeat(12,minmax(0,1fr)); }
 .fx-form-company .c-1 { grid-column:span 1; }.fx-form-company .c-2 { grid-column:span 2; }.fx-form-company .c-3 { grid-column:span 3; }

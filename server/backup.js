@@ -1321,6 +1321,65 @@ async function listarGruposCompletos(userId = requireUserId()) {
   return Promise.all(full.map((g) => enriquecerGrupoComHistorico(g, userId)));
 }
 
+async function listarGruposCompletosPaginados({ page = 1, limit = 8, search = "", groupId = "" } = {}, userId = requireUserId()) {
+  const supabase = getSupabase();
+  const safeLimit = Math.min(24, Math.max(4, Number(limit) || 8));
+  const safePage = Math.max(1, Number(page) || 1);
+  const term = String(search || "").trim().slice(0, 80);
+  const exactGroupId = String(groupId || "").trim();
+  const from = (safePage - 1) * safeLimit;
+
+  let query = supabase
+    .from("product_backup_grupos")
+    .select("*", { count: "exact" })
+    .eq("user_id", userId)
+    .order("atualizado_em", { ascending: false });
+  if (exactGroupId) query = query.eq("id", exactGroupId);
+  else if (term) query = query.ilike("nome", `%${term.replace(/[%_]/g, "")}%`);
+  const { data: rows, count, error } = await query.range(from, from + safeLimit - 1);
+  if (error) throw new Error(error.message);
+
+  const grupos = (rows || []).map(mapGrupoRow);
+  const ids = [...new Set(grupos.flatMap((g) => [g.principalItemId, ...(g.backupItemIds || [])]).filter(Boolean).map(String))];
+  const produtos = {};
+  const historico = {};
+
+  if (ids.length) {
+    const [{ data: backupRows, error: backupError }, { data: historyRows, error: historyError }] = await Promise.all([
+      supabase.from("product_backups").select("*").eq("user_id", userId).in("item_id", ids),
+      supabase.from("products").select("item_id,pedidos,comissao,faturamento").eq("user_id", userId).in("item_id", ids),
+    ]);
+    if (backupError) throw new Error(backupError.message);
+    if (historyError) throw new Error(historyError.message);
+    for (const row of backupRows || []) produtos[String(row.item_id)] = mapBackupRow(row);
+    for (const row of historyRows || []) historico[String(row.item_id)] = row;
+  }
+
+  const completos = grupos.map((grupo) => {
+    const groupProducts = {};
+    let lucro_historico = 0;
+    let gmv_historico = 0;
+    for (const id of [grupo.principalItemId, ...(grupo.backupItemIds || [])].filter(Boolean).map(String)) {
+      if (produtos[id]) groupProducts[id] = produtos[id];
+      const h = historico[id];
+      if (h) {
+        lucro_historico += Number(h.comissao || 0);
+        gmv_historico += Number(h.faturamento || 0);
+      }
+    }
+    return { ...grupo, produtos: groupProducts, lucro_historico, gmv_historico };
+  });
+
+  const total = Number(count || 0);
+  return {
+    grupos: completos,
+    page: safePage,
+    limit: safeLimit,
+    total,
+    pages: Math.max(1, Math.ceil(total / safeLimit)),
+  };
+}
+
 async function atualizarBackupsEmLote(itemIds = [], userId = requireUserId()) {
   const ids = (Array.isArray(itemIds) ? itemIds : []).map(String).filter(Boolean);
   const results = [];
@@ -1756,6 +1815,7 @@ module.exports = {
   criarGrupo,
   listarGrupos,
   listarGruposCompletos,
+  listarGruposCompletosPaginados,
   carregarGrupoComProdutos,
   adicionarBackupAoGrupo,
   removerBackupDoGrupo,

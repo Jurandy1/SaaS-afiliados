@@ -24,6 +24,15 @@
     criterio: "comissao",
     buscaGrupo: "",
     filtroNicho: "todas",
+    gruposPage: 1,
+    gruposPageSize: 8,
+    gruposPages: 1,
+    gruposTotal: 0,
+    gruposAllTotal: 0,
+    gruposLoaded: false,
+    gruposLoading: false,
+    gruposRequest: null,
+    gruposSearchTimer: null,
     refreshingGrupoId: null,
     listPreset: null,
     roboCache: {},
@@ -159,7 +168,7 @@
   }
 
   function updateTabLabels() {
-    const g = state.grupos.length;
+    const g = state.gruposAllTotal || (state.gruposLoaded ? state.gruposTotal : state.grupos.length);
     const b = state.backups.length;
     const r = (state.recompra.produtos || []).length;
     const setCount = (id, n) => {
@@ -235,9 +244,27 @@
   async function irParaProduto(itemId) {
     const id = String(itemId);
     if (state.tab !== "grupos") setTab("grupos");
-    const grupo = (state.grupos || []).find(
+    let grupo = (state.grupos || []).find(
       (g) => String(g.principalItemId) === id || (g.backupItemIds || []).map(String).includes(id)
     );
+    if (!grupo) {
+      const backup = (state.backups || []).find((item) => String(item.itemId) === id);
+      if (backup?.grupoId) {
+        const result = await api(`/api/backup/grupos?page=1&limit=4&groupId=${encodeURIComponent(backup.grupoId)}`);
+        grupo = result.grupos?.[0] || null;
+        if (grupo) {
+          state.buscaGrupo = grupo.nome || "";
+          state.grupos = [grupo];
+          state.gruposPage = 1;
+          state.gruposPages = 1;
+          state.gruposTotal = 1;
+          state.gruposLoaded = true;
+          const input = $("#backup-grupo-search");
+          if (input) input.value = state.buscaGrupo;
+          updateTabLabels();
+        }
+      }
+    }
     if (grupo && state.grupoExpandido !== grupo.docId) {
       state.grupoExpandido = grupo.docId;
       await renderGrupos();
@@ -338,8 +365,9 @@
     const foot = $("#backup-kpi-foot");
     if (foot) {
       const semReserva = grupos.filter((g) => !(g.backupItemIds || []).length).length;
-      foot.textContent = grupos.length
-        ? `${grupos.length} grupo(s) · ${grupos.filter((g) => g.principalItemId).length} com principal${semReserva ? ` · ${semReserva} sem reservas` : ""}`
+      const totalGrupos = state.gruposAllTotal || state.gruposTotal || grupos.length;
+      foot.textContent = totalGrupos
+        ? `${totalGrupos} grupo(s)${totalGrupos > grupos.length ? ` · exibindo ${grupos.length} nesta página` : ` · ${grupos.filter((g) => g.principalItemId).length} com principal`}${semReserva ? ` · ${semReserva} sem reservas nesta página` : ""}`
         : "";
     }
     const live = $("#backup-live-status");
@@ -368,11 +396,62 @@
     return state.backups;
   }
 
+  function invalidateGrupos({ firstPage = false } = {}) {
+    state.grupos = [];
+    state.gruposLoaded = false;
+    if (firstPage) state.gruposPage = 1;
+  }
+
   async function loadGrupos() {
-    const r = await api("/api/backup/grupos");
-    state.grupos = r.grupos || [];
-    updateTabLabels();
-    return state.grupos;
+    if (state.gruposRequest) return state.gruposRequest;
+    state.gruposLoading = true;
+    state.gruposRequest = (async () => {
+      const params = new URLSearchParams({
+        page: String(state.gruposPage),
+        limit: String(state.gruposPageSize),
+      });
+      if (state.buscaGrupo.trim()) params.set("search", state.buscaGrupo.trim());
+      const r = await api(`/api/backup/grupos?${params}`);
+      state.grupos = r.grupos || [];
+      state.gruposPage = Number(r.page || 1);
+      state.gruposPageSize = Number(r.limit || state.gruposPageSize);
+      state.gruposPages = Number(r.pages || 1);
+      state.gruposTotal = Number(r.total || 0);
+      if (!state.buscaGrupo.trim()) state.gruposAllTotal = state.gruposTotal;
+      state.gruposLoaded = true;
+      if (!state.grupos.length && state.gruposTotal > 0 && state.gruposPage > state.gruposPages) {
+        state.gruposPage = state.gruposPages;
+        state.gruposLoaded = false;
+        const retry = new URLSearchParams({ page: String(state.gruposPage), limit: String(state.gruposPageSize) });
+        if (state.buscaGrupo.trim()) retry.set("search", state.buscaGrupo.trim());
+        const fallback = await api(`/api/backup/grupos?${retry}`);
+        state.grupos = fallback.grupos || [];
+        state.gruposPage = Number(fallback.page || state.gruposPage);
+        state.gruposPages = Number(fallback.pages || state.gruposPages);
+        state.gruposTotal = Number(fallback.total || state.gruposTotal);
+        state.gruposLoaded = true;
+      }
+      updateTabLabels();
+      return state.grupos;
+    })();
+    try {
+      return await state.gruposRequest;
+    } finally {
+      state.gruposLoading = false;
+      state.gruposRequest = null;
+    }
+  }
+
+  function gruposPagerHtml() {
+    if (state.gruposPages <= 1) return "";
+    const page = state.gruposPage;
+    const pages = state.gruposPages;
+    const windowStart = Math.max(1, Math.min(page - 1, pages - 2));
+    const visible = Array.from({ length: Math.min(3, pages) }, (_, index) => windowStart + index);
+    return `<button type="button" data-groups-page="${page - 1}" ${page <= 1 ? "disabled" : ""} aria-label="Página anterior"><i class="fa-solid fa-chevron-left"></i><span>Anterior</span></button>
+      <div class="bk-pager-pages">${visible.map((n) => `<button type="button" data-groups-page="${n}" class="${n === page ? "is-active" : ""}" aria-current="${n === page ? "page" : "false"}">${n}</button>`).join("")}</div>
+      <span class="bk-pager-label">Página ${page} de ${pages}</span>
+      <button type="button" data-groups-page="${page + 1}" ${page >= pages ? "disabled" : ""}><span>Próxima</span><i class="fa-solid fa-chevron-right"></i></button>`;
   }
 
   function produtoCardLookup(produto, historico, jaSalvo) {
@@ -784,8 +863,10 @@
   async function renderGrupos() {
     const box = $("#backup-grupos-list");
     if (!box) return;
-    if (!state.grupos.length) {
-      box.innerHTML = `<div class="bk-empty">Carregando grupos…</div>`;
+    const pager = $("#backup-grupos-pager");
+    if (!state.gruposLoaded) {
+      box.innerHTML = `<div class="bk-groups-loading" aria-live="polite"><span>Carregando grupos…</span>${Array.from({ length: 3 }, () => '<i class="bk-group-skeleton"></i>').join("")}</div>`;
+      if (pager) pager.innerHTML = "";
       try {
         await loadGrupos();
         if (!state.backups.length) await loadBackups().catch(() => {});
@@ -797,8 +878,15 @@
     syncNichoSelect();
     const list = gruposFiltrados();
     const meta = $("#backup-grupos-meta");
-    if (meta) meta.textContent = `${list.length} grupo${list.length === 1 ? "" : "s"} · ordenados por prioridade`;
-    if (!state.grupos.length) {
+    const first = state.gruposTotal ? ((state.gruposPage - 1) * state.gruposPageSize) + 1 : 0;
+    const last = Math.min(state.gruposTotal, first + list.length - 1);
+    if (meta) meta.textContent = state.gruposTotal
+      ? `Exibindo ${first}–${last} de ${state.gruposTotal} grupos`
+      : "Nenhum grupo";
+    if (pager) pager.innerHTML = gruposPagerHtml();
+    const pageSize = $("#backup-grupos-page-size");
+    if (pageSize) pageSize.value = String(state.gruposPageSize);
+    if (!state.gruposTotal) {
       box.innerHTML = `<div class="bk-empty"><i class="fa-solid fa-bullseye"></i><div>Nenhum grupo encontrado</div><p>Crie um grupo para comparar o principal com reservas.</p></div>`;
       return;
     }
@@ -1188,7 +1276,7 @@
           body: JSON.stringify({ nome, principalItemId: res.produto.itemId }),
         });
         modal.remove();
-        state.grupos = [];
+        invalidateGrupos({ firstPage: true });
         await loadBackups();
         await renderGrupos();
         await refreshStats();
@@ -1207,7 +1295,7 @@
           }),
         });
         modal.remove();
-        state.grupos = [];
+        invalidateGrupos({ firstPage: true });
         await loadBackups();
         await renderGrupos();
         await refreshStats();
@@ -1264,7 +1352,7 @@
           body: JSON.stringify({ grupoId, itemId: res.produto.itemId }),
         });
         modal.remove();
-        state.grupos = [];
+        invalidateGrupos();
         await loadBackups();
         await renderGrupos();
         await refreshStats();
@@ -1280,7 +1368,7 @@
           body: JSON.stringify({ grupoId, itemId: $("#bk-add-item")?.value }),
         });
         modal.remove();
-        state.grupos = [];
+        invalidateGrupos();
         await loadBackups();
         await renderGrupos();
         await refreshStats();
@@ -1328,7 +1416,7 @@
           }),
         });
         modal.remove();
-        state.grupos = [];
+        invalidateGrupos();
         await renderGrupos();
         await refreshStats();
       } catch (err) {
@@ -1368,7 +1456,7 @@
         body: JSON.stringify({}),
       });
       alert(`Varredura concluída: ${r.sucesso}/${r.total} atualizados.`);
-      state.grupos = [];
+      invalidateGrupos();
       state.garimpo.data = null;
       state.recompra.data = null;
       await loadBackups();
@@ -1587,11 +1675,31 @@
 
     $("#backup-grupo-search")?.addEventListener("input", (e) => {
       state.buscaGrupo = e.target.value || "";
-      renderGrupos();
+      state.gruposPage = 1;
+      invalidateGrupos();
+      clearTimeout(state.gruposSearchTimer);
+      state.gruposSearchTimer = setTimeout(() => renderGrupos(), 280);
     });
     $("#backup-grupo-nicho")?.addEventListener("change", (e) => {
       state.filtroNicho = e.target.value || "todas";
       renderGrupos();
+    });
+    $("#backup-grupos-page-size")?.addEventListener("change", (e) => {
+      state.gruposPageSize = Number(e.target.value || 8);
+      state.gruposPage = 1;
+      state.grupoExpandido = null;
+      invalidateGrupos();
+      renderGrupos();
+    });
+    $("#backup-grupos-pager")?.addEventListener("click", (e) => {
+      const button = e.target.closest("[data-groups-page]");
+      if (!button || button.disabled) return;
+      const next = Number(button.dataset.groupsPage || 1);
+      if (next < 1 || next > state.gruposPages || next === state.gruposPage) return;
+      state.gruposPage = next;
+      state.grupoExpandido = null;
+      invalidateGrupos();
+      renderGrupos().then(() => $("#backup-tab-grupos")?.scrollIntoView({ behavior: "smooth", block: "start" }));
     });
 
     $$(".js-backup-varrer").forEach((btn) => btn.addEventListener("click", () => varrerTodas()));
@@ -1747,7 +1855,7 @@
         } else if (act === "del") {
           if (!confirm(`Remover "${btn.dataset.nome}" dos backups?`)) return;
           await api("/api/backup/delete", { method: "POST", body: JSON.stringify({ itemId: btn.dataset.id }) });
-          state.grupos = [];
+          invalidateGrupos();
           await renderListagem();
           await refreshStats();
         }
@@ -1778,7 +1886,7 @@
             method: "POST",
             body: JSON.stringify({ grupoId: btn.dataset.gid, novoPrincipalItemId: btn.dataset.id, motivo: "Tornado principal manualmente" }),
           });
-          state.grupos = [];
+          invalidateGrupos();
           await loadBackups();
           await renderGrupos();
           await refreshStats();
@@ -1811,7 +1919,7 @@
               method: "POST",
               body: JSON.stringify({ grupoId: btn.dataset.gid }),
             });
-            state.grupos = [];
+            invalidateGrupos();
             await renderGrupos();
             await refreshStats();
           } finally {
@@ -1824,7 +1932,7 @@
             method: "POST",
             body: JSON.stringify({ grupoId: btn.dataset.gid, itemId: btn.dataset.id }),
           });
-          state.grupos = [];
+          invalidateGrupos();
           await loadBackups();
           await renderGrupos();
           await refreshStats();
@@ -1856,7 +1964,7 @@
           });
           btn.textContent = "Vinculado";
           btn.disabled = true;
-          state.grupos = [];
+          invalidateGrupos();
           state.roboCache = {};
           await loadBackups();
           await renderGrupos();
@@ -1865,7 +1973,7 @@
         } else if (act === "del-group") {
           if (!confirm(`Remover o grupo "${btn.dataset.nome}"? Os produtos não serão deletados.`)) return;
           await api("/api/backup/grupos/delete", { method: "POST", body: JSON.stringify({ grupoId: btn.dataset.gid }) });
-          state.grupos = [];
+          invalidateGrupos();
           await loadBackups();
           await renderGrupos();
           await refreshStats();
@@ -1898,9 +2006,12 @@
     wire();
     const cfg = loadCfg();
     const startTab = cfg.defaultGrupos ? "grupos" : (state.tab || "grupos");
+    const gruposTask = startTab === "grupos" ? loadGrupos() : Promise.resolve([]);
+    setTab(startTab);
     try {
-      await Promise.all([loadBackups().catch(() => []), refreshStats()]);
+      await Promise.all([loadBackups().catch(() => []), gruposTask.catch(() => [])]);
     } catch (_) {}
+    await refreshStats().catch(() => {});
     setTab(startTab);
   }
 

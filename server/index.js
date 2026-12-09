@@ -52,6 +52,7 @@ const {
   buscarSimilaresDaLoja,
   criarGrupo,
   listarGruposCompletos,
+  listarGruposCompletosPaginados,
   adicionarBackupAoGrupo,
   removerBackupDoGrupo,
   trocarPrincipal,
@@ -1463,8 +1464,13 @@ async function requestHandler(req, res) {
 
         if (pathname === "/api/backup/grupos" && req.method === "GET") {
           try {
-            const grupos = await listarGruposCompletos();
-            sendJson(res, 200, { success: true, grupos });
+            const result = await listarGruposCompletosPaginados({
+              page: url.searchParams.get("page"),
+              limit: url.searchParams.get("limit"),
+              search: url.searchParams.get("search"),
+              groupId: url.searchParams.get("groupId"),
+            });
+            sendJson(res, 200, { success: true, ...result });
           } catch (err) {
             sendJson(res, 500, { success: false, error: err.message });
           }

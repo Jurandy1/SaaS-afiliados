@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="/tailwind.css" />
   <link rel="stylesheet" href="/gemini-app.css?v=menu-lateral-5" />
-  <link rel="stylesheet" href="/fiscal.css?v=6" />
+  <link rel="stylesheet" href="/fiscal.css?v=7" />
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen antialiased selection:bg-brand-500 selection:text-white font-sans transition-colors duration-200">
 
@@ -176,6 +176,14 @@
                   <span class="nav-right"><span class="nav-pill-online" id="nav-wa-online">Online</span><span class="nav-badge" id="nav-count-whatsapp"></span><i class="fa-solid fa-chevron-down nav-chevron" aria-hidden="true"></i></span>
                 </button>
                 <div class="nav-sub" id="nav-sub-whatsapp">
+                  <button type="button" class="nav-item nav-item--sub" data-view="divulgador">
+                    <span class="nav-left"><img class="nav-sub-logo" src="/assets/radar.png" alt="" /><span class="nav-label">Radar de Ofertas</span></span>
+                    <span class="nav-badge" id="nav-count-divulgador"></span>
+                  </button>
+                  <button type="button" class="nav-item nav-item--sub" data-view="achadinhos">
+                    <span class="nav-left"><img class="nav-sub-logo" src="/assets/shopee.png" alt="Shopee" /><span class="nav-label">Achadinhos Shopee</span></span>
+                    <span class="nav-badge" id="nav-count-achadinhos"></span>
+                  </button>
                   <button type="button" class="nav-sub-item" data-wa-jump="campanhas"><i class="fa-solid fa-paper-plane"></i><span>Campanhas</span></button>
                   <button type="button" class="nav-sub-item" data-wa-jump="automatico"><i class="fa-solid fa-robot"></i><span>Disparo automático</span><span class="nav-sub-badge" id="nav-count-automatico"></span></button>
                   <button type="button" class="nav-sub-item" data-wa-jump="grupos"><i class="fa-solid fa-users"></i><span>Grupos</span></button>
@@ -191,26 +199,9 @@
           <div class="nav-section">
             <div class="nav-sec-title">Produtos e ofertas</div>
             <div class="nav-list">
-              <button type="button" class="nav-item" data-view="divulgador">
-                <span class="nav-left"><img class="nav-logo is-square" src="/assets/radar.png" alt="" /><span class="nav-label">Radar de Ofertas</span></span>
-                <span class="nav-badge" id="nav-count-divulgador"></span>
+              <button type="button" class="nav-item" data-view="produtos">
+                <span class="nav-left"><img class="nav-logo is-square" src="/assets/produtos.png" alt="" /><span class="nav-label">Backup de produtos</span></span>
               </button>
-              <button type="button" class="nav-item" data-view="achadinhos">
-                <span class="nav-left"><img class="nav-logo is-square" src="/assets/shopee.png" alt="Shopee" /><span class="nav-label">Achadinhos Shopee</span></span>
-                <span class="nav-badge" id="nav-count-achadinhos"></span>
-              </button>
-              <div class="nav-group" data-nav-group="produtos">
-                <button type="button" class="nav-item" data-view="produtos" aria-expanded="false" aria-controls="nav-sub-produtos">
-                  <span class="nav-left"><img class="nav-logo is-square" src="/assets/produtos.png" alt="" /><span class="nav-label">Backup de produtos</span></span>
-                  <i class="fa-solid fa-chevron-right nav-chevron" aria-hidden="true"></i>
-                </button>
-                <div class="nav-sub" id="nav-sub-produtos">
-                  <button type="button" class="nav-sub-item" data-backup-jump="grupos"><i class="fa-solid fa-layer-group"></i><span>Grupos</span><span class="nav-sub-badge nav-sub-badge--muted" data-backup-count="grupos"></span></button>
-                  <button type="button" class="nav-sub-item" data-backup-jump="cadastrar"><i class="fa-solid fa-link"></i><span>Cadastrar link</span></button>
-                  <button type="button" class="nav-sub-item" data-backup-jump="listagem"><i class="fa-solid fa-box-archive"></i><span>Meus backups</span><span class="nav-sub-badge nav-sub-badge--muted" data-backup-count="listagem"></span></button>
-                  <button type="button" class="nav-sub-item" data-backup-jump="config"><i class="fa-solid fa-sliders"></i><span>Configurações</span></button>
-                </div>
-              </div>
             </div>
           </div>
 
@@ -1878,7 +1869,7 @@
               </nav>
 
               <div class="fx-settings-main">
-                <section class="fx-card" id="fx-sec-company">
+                <section class="fx-card" id="fx-sec-company" data-fx-settings-section="company">
                   <header class="fx-card-head"><div class="fx-head-ico"><span class="fx-ico slate"><i class="fa-regular fa-building"></i></span><div><h2>Dados da empresa</h2><p>Informações cadastrais utilizadas na emissão da NFS-e.</p></div></div></header>
                   <div class="fx-form fx-form-company">
                     <label class="fx-field c-6">Razão social *<input name="legalName" maxlength="180" /></label>
@@ -1902,10 +1893,10 @@
                   </div>
                 </section>
 
-                <section class="fx-card">
-                  <header class="fx-card-head"><div class="fx-head-ico"><span class="fx-ico slate"><i class="fa-solid fa-sliders"></i></span><div><h2>Demais configurações</h2><p>Ajustes de tributação, certificado, integração e regras de emissão.</p></div></div></header>
+                <section class="fx-card fx-settings-actions-card">
+                  <header class="fx-card-head fx-settings-secondary-head"><div class="fx-head-ico"><span class="fx-ico slate"><i class="fa-solid fa-sliders"></i></span><div><h2>Demais configurações</h2><p>Ajustes de tributação, certificado, integração e regras de emissão.</p></div></div></header>
                   <div class="fx-subgrid">
-                    <div class="fx-sub fx-sub-wide" id="fx-sec-tax">
+                    <div class="fx-sub fx-sub-wide" id="fx-sec-tax" data-fx-settings-section="tax">
                       <h3><i class="fa-solid fa-building-columns"></i> Regime e tributação</h3>
                       <div class="fx-form fx-form-2">
                         <label class="fx-field">Regime tributário *<select name="taxRegime"><option value="">Escolha o regime</option><option value="MEI">MEI</option><option value="Simples Nacional">Simples Nacional (ME/EPP)</option><option value="Lucro Presumido">Lucro Presumido</option><option value="Lucro Real">Lucro Real</option><option value="Outro não optante">Outro (não optante do Simples)</option></select></label>
@@ -1941,7 +1932,7 @@
                       </div>
                     </div>
 
-                    <div class="fx-sub" id="fx-sec-cert">
+                    <div class="fx-sub" id="fx-sec-cert" data-fx-settings-section="cert">
                       <h3><i class="fa-solid fa-award"></i> Certificado digital <span class="fx-badge" id="fx-cert-badge">Não carregado</span></h3>
                       <p class="fx-hint">Envie o PFX/P12 e a senha uma vez: ficam guardados criptografados no servidor e são usados só para consultar o município e transmitir suas notas. O arquivo e a senha nunca voltam para o navegador.</p>
                       <div class="fx-form fx-form-2">
@@ -1954,7 +1945,7 @@
                       <p class="fiscal-status" id="fiscal-cert-status"></p>
                     </div>
 
-                    <div class="fx-sub" id="fx-sec-api">
+                    <div class="fx-sub" id="fx-sec-api" data-fx-settings-section="api">
                       <h3><i class="fa-solid fa-link"></i> Integração com a NFS-e</h3>
                       <p class="fx-hint">Ambiente da API nacional (Sefin/ADN).</p>
                       <div class="fx-radios">
@@ -1965,7 +1956,7 @@
                       <p class="fiscal-status" id="fiscal-municipality-status"></p>
                     </div>
 
-                    <div class="fx-sub" id="fx-sec-prefs">
+                    <div class="fx-sub" id="fx-sec-prefs" data-fx-settings-section="prefs">
                       <h3><i class="fa-regular fa-file-lines"></i> Importação do relatório Shopee</h3>
                       <div class="fx-form fx-form-2">
                         <div class="fx-field">Formato aceito<div class="fx-checks"><span class="fx-check-static is-on">CSV (padrão Shopee)</span><span class="fx-check-static is-on">XLSX</span></div></div>
@@ -1974,7 +1965,7 @@
                       <p class="fx-hint"><i class="fa-regular fa-square-check"></i> Linhas repetidas (mesma loja e competência) são ignoradas automaticamente.</p>
                     </div>
 
-                    <div class="fx-sub">
+                    <div class="fx-sub" data-fx-settings-section="prefs">
                       <h3><i class="fa-solid fa-diagram-project"></i> Regras de agrupamento</h3>
                       <div class="fx-form fx-form-2">
                         <div class="fx-field">Tomadores nacionais (Brasil)<div class="fx-checks"><span class="fx-check-static is-on">1 nota por loja (recomendado)</span></div></div>
@@ -1983,7 +1974,7 @@
                       <p class="fx-hint">Cada loja do relatório da Shopee recebe a sua nota, no próprio e-mail. Lojas diferentes do mesmo CNPJ ou NIF não são somadas.</p>
                     </div>
 
-                    <div class="fx-sub fx-sub-wide">
+                    <div class="fx-sub fx-sub-wide" data-fx-settings-section="prefs">
                       <h3><i class="fa-solid fa-gear"></i> Preferências gerais</h3>
                       <div class="fx-form fx-form-2">
                         <label class="fx-field">Série DPS<input name="series" inputmode="numeric" maxlength="5" value="49999" /></label>
@@ -1992,7 +1983,7 @@
                       </div>
                     </div>
 
-                    <div class="fx-sub fx-sub-wide">
+                    <div class="fx-sub fx-sub-wide" data-fx-settings-section="prefs">
                       <h3><i class="fa-solid fa-earth-americas"></i> Comissões de lojas do exterior</h3>
                       <p class="fx-hint">Os itens já vêm no que vale para afiliado Shopee. A tributação do ISS decide o contador: se a loja vende para consumidores no Brasil, o resultado do serviço costuma ficar no Brasil (operação tributável), e não é exportação.</p>
                       <div class="fx-form fx-form-4">
@@ -2101,10 +2092,23 @@
             </div>
 
             <div id="backup-tab-grupos" class="bk-tab-panel space-y-4">
-              <div class="bk-section-head">
-                <span class="bk-section-meta" id="backup-grupos-meta"></span>
-              </div>
+              <section class="bk-groups-toolbar" aria-label="Filtros dos grupos">
+                <label class="bk-toolbar-search" for="backup-grupo-search">
+                  <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                  <input type="search" id="backup-grupo-search" placeholder="Buscar grupo por nome" autocomplete="off" />
+                </label>
+                <label class="bk-page-size">Por página
+                  <select id="backup-grupos-page-size" aria-label="Grupos por página">
+                    <option value="4">4</option>
+                    <option value="8" selected>8</option>
+                    <option value="12">12</option>
+                    <option value="24">24</option>
+                  </select>
+                </label>
+              </section>
+              <div class="bk-section-head"><span class="bk-section-meta" id="backup-grupos-meta"></span></div>
               <div id="backup-grupos-list" class="space-y-3"></div>
+              <nav id="backup-grupos-pager" class="bk-pager" aria-label="Paginação dos grupos"></nav>
             </div>
 
             <div id="backup-tab-cadastrar" class="bk-tab-panel hidden space-y-4">
@@ -2283,20 +2287,14 @@
           <button type="button" class="m-sheet__item m-sheet__item--wa-sub" data-m-wa-jump="automacoes"><i class="fa-solid fa-reply-all"></i><span>Automações por palavras-chave</span></button>
           <button type="button" class="m-sheet__item m-sheet__item--wa-sub" data-m-wa-jump="relatorios"><i class="fa-solid fa-chart-line"></i><span>Relatórios</span></button>
           <button type="button" class="m-sheet__item m-sheet__item--wa-sub" data-m-wa-jump="configuracoes"><i class="fa-solid fa-gear"></i><span>Conexão e configurações</span></button>
+          <button type="button" class="m-sheet__item m-sheet__item--wa-sub" data-m-view="divulgador"><img class="is-square" src="/assets/radar.png" alt="" width="20" height="20" /><span>Radar de Ofertas</span></button>
+          <button type="button" class="m-sheet__item m-sheet__item--wa-sub" data-m-view="achadinhos"><img class="is-square" src="/assets/shopee.png" alt="" width="20" height="20" /><span>Achadinhos Shopee</span></button>
         </div>
 
         <div class="m-sheet__sec">Ofertas e gestão</div>
-        <button type="button" class="m-sheet__item" data-m-view="divulgador">
-          <img class="is-square" src="/assets/radar.png" alt="" width="22" height="22" />
-          <span>Radar de Ofertas</span>
-        </button>
-        <button type="button" class="m-sheet__item" data-m-view="achadinhos">
-          <img class="is-square" src="/assets/shopee.png" alt="" width="22" height="22" />
-          <span>Achadinhos Shopee</span>
-        </button>
         <button type="button" class="m-sheet__item" data-m-view="produtos">
           <img class="is-square" src="/assets/produtos.png" alt="" width="22" height="22" />
-          <span>Backup</span>
+          <span>Backup de produtos</span>
         </button>
         <button type="button" class="m-sheet__item" data-m-view="fiscal">
           <img class="is-square" src="/assets/imposto.png" alt="" width="22" height="22" />
@@ -2405,7 +2403,7 @@
     </div>
   </div>
 
-  <script src="/fiscal.js?v=14"></script>
+  <script src="/fiscal.js?v=15"></script>
   <script src="/app.js?v=menu-lateral-2"></script>
 </body>
 </html>

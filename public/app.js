@@ -1319,7 +1319,7 @@
   }
 
   // ---------- menu lateral: grupos expansíveis (um aberto por vez) ----------
-  const NAV_SUB_ATTR = { wa: "waJump", cfg: "cfgJump", fiscal: "fiscalJump", backup: "backupJump" };
+  const NAV_SUB_ATTR = { wa: "waJump", cfg: "cfgJump", fiscal: "fiscalJump" };
 
   function setNavGroupOpen(key) {
     $$("#sidebar-nav .nav-group").forEach((g) => {
@@ -1371,20 +1371,8 @@
       $(`#view-fiscal [data-fiscal-tab="${tab}"]`)?.click();
       syncNavSub("fiscal", tab);
     }));
-    $$("#sidebar-nav .nav-sub-item[data-backup-jump]").forEach((b) => b.addEventListener("click", () => {
-      const tab = b.dataset.backupJump;
-      syncNavSub("backup", tab);
-      if (state.view === "produtos" && window.BackupUI) {
-        window.BackupUI.setTab(tab);
-        setSidebarOpen(false);
-        return;
-      }
-      state.backupStartTab = tab;
-      setView("produtos");
-    }));
     $$("#sidebar-nav .nav-sub-item[data-cfg-jump]").forEach((b) => b.addEventListener("click", () => openConfig(b.dataset.cfgJump)));
     document.addEventListener("fiscal:tab", (e) => syncNavSub("fiscal", e.detail));
-    document.addEventListener("backup:tab", (e) => syncNavSub("backup", e.detail));
   }
 
   function planLabelFromPriceId(priceId) {
