@@ -5,19 +5,21 @@ alwaysApply: true
 
 # Git — autor único (Jurandy1)
 
-Neste repositório **nunca** adicione trailers ou co-autores de ferramentas de IA.
+Regra permanente: commits e pushes deste repositório são **sempre** só de Jurandy1. Nunca cite ou co-assine ferramentas de IA.
 
 ## Obrigatório
 
 - Autor e committer: **Jurandy1** `<jujuba100054@gmail.com>`
-- Use: `git commit --author="Jurandy1 <jujuba100054@gmail.com>" -m "mensagem"`
+- Use env local do commit ou: `git -c user.name="Jurandy1" -c user.email="jujuba100054@gmail.com" commit --author="Jurandy1 <jujuba100054@gmail.com>" -m "mensagem"`
 - Mensagem de commit curta, em português, sem trailers
+- Push para `origin` (GitHub Jurandy1) quando o usuário pedir
 
 ## Proibido
 
 - `Co-authored-by: Cursor ...`
 - `Co-authored-by: Claude ...`
 - `git commit --trailer "Co-authored-by: ..."`
-- Qualquer co-autor de cursoragent, claude ou anthropic
+- Qualquer co-autor de cursoragent, claude, anthropic ou outra IA
+- Mencionar IA na mensagem de commit
 
 Os hooks do projeto removem/bloqueiam isso automaticamente. Não contorne com `--no-verify`.

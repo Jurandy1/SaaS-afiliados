@@ -226,7 +226,23 @@ html.dark .fiscal-toolbar input,html.dark .fiscal-toolbar select,html.dark .fisc
 .fx-drop > i { color:var(--fx-o); font-size:30px; }
 .fx-drop > strong { font-size:14px; }.fx-drop > span { color:var(--fx-mut); font-size:12px; }
 .fx-drop > .fx-btn { margin-top:8px; }
+.fx-drop > a.fx-btn { text-decoration:none; }
 .fx-drop > em { color:#94a3b8; font-size:11px; font-style:normal; }
+.fx-readiness { margin-top:14px; padding:12px 14px; border:1px solid #e2e8f0; border-radius:12px; background:#fff; }
+.fx-readiness strong { display:block; font-size:12px; color:#0f172a; margin-bottom:8px; }
+.fx-readiness ul { list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+.fx-readiness li { display:flex; gap:8px; align-items:flex-start; font-size:12px; color:#334155; }
+.fx-readiness li i { margin-top:2px; }
+.fx-readiness li.ok i { color:#059669; }
+.fx-readiness li.bad i { color:#b45309; }
+.fx-bulk-fix { margin-top:14px; padding:14px; border:1px solid #fed7aa; border-radius:12px; background:#fff7ed; grid-column:1/-1; }
+.fx-bulk-fix header { margin-bottom:10px; }
+.fx-bulk-fix header strong { display:block; font-size:13px; color:#9a3412; }
+.fx-bulk-fix header span { font-size:12px; color:#9a3412; opacity:.85; }
+.fx-bulk-fix-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.fx-bulk-fix-grid label { display:flex; flex-direction:column; gap:4px; font-size:11px; font-weight:700; color:#7c2d12; }
+.fx-bulk-fix-grid input,.fx-bulk-fix-grid select { border:1px solid #fdba74; border-radius:8px; padding:8px 10px; font:inherit; font-size:12px; background:#fff; }
+@media (max-width:900px) { .fx-bulk-fix-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 .fx-last-import { display:flex; flex-direction:column; gap:14px; justify-content:center; min-width:0; }
 .fx-last-row { display:flex; align-items:center; gap:12px; }
 .fx-last-row > div { min-width:0; }

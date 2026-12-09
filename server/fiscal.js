@@ -51,15 +51,28 @@ function rtcLayout(environment) {
 }
 
 const FIELD_ALIASES = {
-  name: ["razao social do vendedor", "razao social", "nome do vendedor", "nome da loja", "seller name", "shop name", "nome"],
-  document: ["cpf cnpj", "cnpj cpf", "cnpj", "cpf", "documento", "tax id", "identificacao fiscal"],
-  value: ["comissao total do vendedor", "comissao extra", "comissao do vendedor", "seller commission", "valor da nota", "valor"],
-  competence: ["mes de conclusao", "mes de competencia", "competencia", "mes"],
-  shopId: ["shop id", "id da loja", "id loja", "seller id"],
-  email: ["e mail", "email", "email do vendedor"],
-  country: ["pais do vendedor", "pais", "country", "codigo do pais"],
-  originalAddress: ["endereco do vendedor", "endereco original"],
-  zip: ["cep", "postal code"],
+  name: [
+    "razao social do vendedor", "razao social", "nome do vendedor", "nome da loja",
+    "seller legal name", "seller name", "shop name", "nome",
+  ],
+  document: [
+    "cpf cnpj", "cnpj cpf", "cnpj", "cpf", "documento", "tax id",
+    "identificacao fiscal", "foreign tax id", "seller cnpj", "seller cpf",
+  ],
+  value: [
+    "comissao total do vendedor", "comissao extra", "comissao do vendedor",
+    "taxa total da mcn", "total seller commission", "seller commission",
+    "valor da nota", "valor",
+  ],
+  competence: [
+    "mes de conclusao", "mes de competencia", "competencia", "mes",
+    "completed month", "month of completion", "completion month",
+  ],
+  shopId: ["shop id", "id da loja", "id loja", "seller id", "shopid"],
+  email: ["e mail", "email", "email do vendedor", "email de contato", "contact email"],
+  country: ["pais do vendedor", "pais", "country", "codigo do pais", "seller country"],
+  originalAddress: ["endereco do vendedor", "endereco original", "seller address"],
+  zip: ["cep", "postal code", "zip"],
   street: ["logradouro", "endereco", "address"],
   number: ["numero", "numero endereco"],
   district: ["bairro"],
@@ -288,9 +301,12 @@ function inferMapping(headers) {
     if (found.length === 1) mapping[field] = found[0];
   }
   const normalized = Object.fromEntries(headers.map((header) => [normalize(header), header]));
-  if (normalized["cnpj do vendedor"] && normalized["cpf do vendedor"] && normalized["identificacao fiscal estrangeira"]) {
+  if (
+    (normalized["cnpj do vendedor"] && normalized["cpf do vendedor"] && normalized["identificacao fiscal estrangeira"])
+    || (normalized["seller cnpj"] && normalized["seller cpf"] && normalized["foreign tax id"])
+  ) {
     mapping.document = "__shopee_documents__";
-    mapping.name = normalized["razao social do vendedor"] || normalized["nome da loja"];
+    mapping.name = normalized["razao social do vendedor"] || normalized["seller legal name"] || normalized["nome da loja"] || normalized["shop name"];
   }
   return mapping;
 }
@@ -362,8 +378,8 @@ function validateRecipient(data, cents) {
     issues.push("A data da prestação precisa ser uma data válida dentro do mês da competência.");
   }
   if (!Number.isInteger(cents) || cents <= 0) issues.push("O valor precisa ser maior que zero.");
-  if (!data.email) warnings.push("E-mail ausente; entrega automática ficará pendente.");
-  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) warnings.push("Confira o e-mail antes da entrega.");
+  // E-mail da loja é opcional: o afiliado baixa a nota no painel (não enviamos à loja por padrão).
+  if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) warnings.push("Confira o e-mail do tomador (opcional).");
   return { issues: [...new Set(issues)], warnings: [...new Set(warnings)] };
 }
 
@@ -404,11 +420,11 @@ function prepareImport(payload) {
       const normalized = Object.fromEntries(Object.entries(record.values).map(([key, value]) => [normalize(key), value]));
       const country = String(data.country || "BR").toUpperCase();
       const candidates = country === "BR" || !country
-        ? [normalized["cnpj do vendedor"], normalized["cpf do vendedor"]]
-        : [normalized["identificacao fiscal estrangeira"]];
+        ? [normalized["cnpj do vendedor"], normalized["seller cnpj"], normalized["cpf do vendedor"], normalized["seller cpf"]]
+        : [normalized["identificacao fiscal estrangeira"], normalized["foreign tax id"]];
       data.document = candidates.find(Boolean) || "";
-      data.name ||= normalized["razao social do vendedor"] || normalized["nome da loja"] || "";
-      data.shopName ||= normalized["nome da loja"] || "";
+      data.name ||= normalized["razao social do vendedor"] || normalized["seller legal name"] || normalized["nome da loja"] || normalized["shop name"] || "";
+      data.shopName ||= normalized["nome da loja"] || normalized["shop name"] || "";
     }
     data.country = ["", "BRASIL", "BRAZIL", "BRA", "1058"].includes(String(data.country).toUpperCase()) ? "BR" : String(data.country).toUpperCase();
     data.state = String(data.state || "").toUpperCase();
@@ -506,6 +522,8 @@ function publicProfile(row) {
       ok: Boolean(row.municipal_params?.ok),
       summary: row.municipal_params?.summary || null,
     } : null,
+    // Opt-in: só envia e-mail à loja se o afiliado marcar. Padrão off.
+    emailToRecipient: Boolean(row.company_address?.emailToRecipient),
     updatedAt: row.updated_at || null,
   };
 }
@@ -606,7 +624,10 @@ async function saveProfile(input, userId = requireUserId()) {
     cp_retention_pct: optionalPct(clean.cpRetentionPct),
     competence_rule: ["last_day", "per_import"].includes(clean.competenceRule) ? clean.competenceRule : "",
     foreign_defaults: foreignDefaults,
-    company_address: Object.fromEntries(COMPANY_ADDRESS_FIELDS.map((key) => [key, String(clean[key] ?? "").trim().slice(0, 120)])),
+    company_address: {
+      ...Object.fromEntries(COMPANY_ADDRESS_FIELDS.map((key) => [key, String(clean[key] ?? "").trim().slice(0, 120)])),
+      emailToRecipient: Boolean(input.emailToRecipient),
+    },
     ibscbs_status: ["pending", "not_applicable", "configured"].includes(clean.ibscbsStatus) ? clean.ibscbsStatus : "pending",
     updated_at: new Date().toISOString(),
   };
@@ -895,6 +916,7 @@ async function getState(options = {}, userId = requireUserId()) {
     productionEnabled: process.env.FISCAL_PRODUCTION_ENABLED === "1",
     restrictedEnabled: process.env.FISCAL_RESTRICTED_ENABLED === "1",
     layoutVersion: process.env.FISCAL_LAYOUT_VERSION || "1.01",
+    certificate: await certificateStatus(userId).catch(() => null).then((info) => (info ? { ...info, hasCertificate: true } : { hasCertificate: false })),
     counts,
     pagination: { page, pageSize, total, pages: Math.max(1, Math.ceil(total / pageSize)), status },
     imports: (importsResult.data || []).map((row) => ({ id: row.id, filename: row.filename, rowCount: row.row_count, duplicateRows: row.duplicate_rows, draftCount: row.draft_count, totalCents: Number(row.total_cents || 0), createdAt: row.created_at })),
@@ -940,6 +962,53 @@ async function updateDraft(id, input, userId = requireUserId()) {
   if (!data?.length) throw fiscalError("A prévia foi alterada por outro processo. Atualize a lista.", "DRAFT_CONFLICT", 409);
   await logEvent(userId, id, "draft_updated", { fields: Object.keys(changes), amountChanged: amountCents !== Number(current.amount_cents), previousStatus: current.status });
   return publicDraft(data[0]);
+}
+
+// Correção em massa: aplica o mesmo patch (ou lookup CNPJ) em várias prévias editáveis.
+async function fixBatch(input = {}, userId = requireUserId()) {
+  const ids = Array.isArray(input.ids) ? input.ids.filter((id) => /^[0-9a-f-]{36}$/i.test(String(id))).slice(0, 200) : [];
+  if (!ids.length) throw fiscalError("Selecione ao menos uma nota para corrigir.", "FIX_BATCH_EMPTY");
+  const patch = input.recipient && typeof input.recipient === "object" ? input.recipient : {};
+  const lookupCnpj = Boolean(input.lookupCnpj);
+  const results = [];
+  for (const id of ids) {
+    try {
+      const current = await getDraftInternal(id, userId);
+      if (!["pending", "ready", "approved", "rejected"].includes(current.status)) {
+        results.push({ id, status: "skipped", error: "Nota bloqueada para edição." });
+        continue;
+      }
+      const recipientPatch = { ...patch };
+      if (lookupCnpj) {
+        const doc = onlyDigits(recipientPatch.document || current.recipient?.document || "");
+        if (doc.length === 14 && validDocument(doc)) {
+          const company = await lookupCompany(doc);
+          recipientPatch.document = doc;
+          if (company.legalName) recipientPatch.name = company.legalName;
+          if (company.zip) recipientPatch.zip = company.zip;
+          if (company.street) recipientPatch.street = company.street;
+          if (company.number) recipientPatch.number = company.number;
+          if (company.complement) recipientPatch.complement = company.complement;
+          if (company.district) recipientPatch.district = company.district;
+          if (company.city) recipientPatch.city = company.city;
+          if (company.state) recipientPatch.state = company.state;
+          if (company.municipalityCode) recipientPatch.municipalityCode = company.municipalityCode;
+          recipientPatch.country = "BR";
+        } else {
+          results.push({ id, status: "skipped", error: "CNPJ inválido para busca." });
+          continue;
+        }
+      }
+      const draft = await updateDraft(id, { recipient: recipientPatch }, userId);
+      results.push({ id, status: draft.status, issues: draft.issues || [] });
+    } catch (err) {
+      results.push({ id, status: "error", error: err.message || String(err) });
+    }
+  }
+  const ready = results.filter((r) => r.status === "ready").length;
+  const pending = results.filter((r) => r.status === "pending").length;
+  await logEvent(userId, null, "batch_fixed", { total: results.length, ready, pending, lookupCnpj });
+  return { processed: results.length, ready, pending, results };
 }
 
 async function approveDraft(id, userId = requireUserId(), profile = null) {
@@ -1390,7 +1459,9 @@ function environmentGate(environment, confirmation) {
   const isProduction = environment === "production";
   if (isProduction && process.env.FISCAL_PRODUCTION_ENABLED !== "1") throw fiscalError("A emissão real ainda está bloqueada no servidor.", "FISCAL_PRODUCTION_DISABLED", 503);
   if (!isProduction && process.env.FISCAL_RESTRICTED_ENABLED !== "1") throw fiscalError("A produção restrita (homologação) está bloqueada no servidor.", "FISCAL_RESTRICTED_DISABLED", 503);
-  if (process.env.FISCAL_LAYOUT_VERSION !== "1.01") throw fiscalError("A versão fiscal configurada no servidor não foi homologada.", "FISCAL_LAYOUT_NOT_APPROVED", 503);
+  // Sem variável no Railway, assume 1.01 (mesmo default do state).
+  const layout = String(process.env.FISCAL_LAYOUT_VERSION || "1.01").trim() || "1.01";
+  if (layout !== "1.01") throw fiscalError("A versão fiscal configurada no servidor não foi homologada.", "FISCAL_LAYOUT_NOT_APPROVED", 503);
   const expected = isProduction ? "EMITIR" : "HOMOLOGAR";
   if (confirmation !== expected) throw fiscalError(`Digite ${expected} para confirmar a transmissão.`, "EMISSION_CONFIRMATION_REQUIRED");
 }
@@ -1577,13 +1648,16 @@ async function transmitDraft({ userId, profile, identity, draft, environment, re
         response_payload: { ...receipt.json, nfseXmlGZipB64: undefined }, authorized_at: new Date().toISOString(),
       });
       await logEvent(userId, draft.id, "emission_authorized", { environment, accessKey, alerts: receipt.json.alertas || null });
-      // Nota de produção autorizada: prepara o download e tenta o e-mail antes de
-      // encerrar a requisição. Em ambientes serverless, tarefas soltas podem ser
-      // interrompidas assim que a resposta HTTP é enviada.
+      // Produção: prepara XML/PDF para o afiliado baixar no painel. E-mail à loja
+      // só se emailToRecipient estiver ligado (opt-in; padrão off).
       if (isProduction && saved) {
-        try { await deliverInvoiceEmail({ userId, profile, draft: saved }); }
-        catch (err) {
-          await logEvent(userId, draft.id, "email_failed", { error: String(err.message || err).slice(0, 300) }).catch(() => {});
+        try { await prepareInvoiceDownload({ userId, profile, draft: saved }); }
+        catch (_) { /* download fica disponível depois via danfse/xml */ }
+        if (profile?.emailToRecipient === true) {
+          try { await deliverInvoiceEmail({ userId, profile, draft: saved }); }
+          catch (err) {
+            await logEvent(userId, draft.id, "email_failed", { error: String(err.message || err).slice(0, 300) }).catch(() => {});
+          }
         }
       }
       return saved ? publicDraft(saved) : publicDraft(await getDraftInternal(draft.id, userId));
@@ -2091,6 +2165,50 @@ async function reopenHomologated(id, userId = requireUserId()) {
   return publicDraft(saved);
 }
 
+// Remove a prévia/nota do painel. Não cancela na Receita: notas autorizadas em
+// produção precisam ser canceladas antes. Homologadas (teste) podem ser apagadas.
+const DELETABLE_DRAFT_STATUSES = ["pending", "ready", "approved", "rejected", "uncertain", "cancelled", "homologated"];
+
+async function deleteDraft(id, userId = requireUserId()) {
+  const current = await getDraftInternal(id, userId);
+  if (current.status === "authorized") {
+    throw fiscalError("Nota autorizada em produção: cancele na Receita antes de excluir do painel.", "DELETE_REQUIRES_CANCEL", 409);
+  }
+  if (["submitting", "homologating"].includes(current.status)) {
+    throw fiscalError("Aguarde a transmissão terminar (ou concilie) antes de excluir.", "INVALID_STATUS", 409);
+  }
+  if (!DELETABLE_DRAFT_STATUSES.includes(current.status)) {
+    throw fiscalError("Esta nota não pode ser excluída neste estado.", "INVALID_STATUS", 409);
+  }
+  const { error } = await getSupabaseAdmin().from("fiscal_drafts").delete().eq("user_id", userId).eq("id", id).eq("status", current.status);
+  if (error) throw error;
+  await logEvent(userId, null, "draft_deleted", {
+    draftId: id,
+    status: current.status,
+    competence: current.competence,
+    amountCents: current.amount_cents,
+    document: current.recipient_document || current.recipient?.document || "",
+  });
+  return { id, deleted: true };
+}
+
+async function deleteBatch(input = {}, userId = requireUserId()) {
+  const ids = Array.isArray(input.ids) ? input.ids.filter((id) => /^[0-9a-f-]{36}$/i.test(String(id))).slice(0, 200) : [];
+  if (!ids.length) throw fiscalError("Selecione ao menos uma nota para excluir.", "DELETE_BATCH_EMPTY");
+  const results = [];
+  for (const id of ids) {
+    try {
+      await deleteDraft(id, userId);
+      results.push({ id, status: "deleted" });
+    } catch (err) {
+      results.push({ id, status: "error", error: err.message || String(err), code: err.code });
+    }
+  }
+  const deleted = results.filter((row) => row.status === "deleted").length;
+  await logEvent(userId, null, "batch_deleted", { total: results.length, deleted });
+  return { processed: results.length, deleted, results };
+}
+
 async function draftEvents(id, userId = requireUserId()) {
   const { data, error } = await getSupabaseAdmin().from("fiscal_events").select("action,details,created_at").eq("user_id", userId).eq("draft_id", id).order("created_at", { ascending: false }).limit(100);
   if (error) throw error;
@@ -2317,8 +2435,16 @@ async function handleFiscalRoute({ pathname, req, res, readBody, sendJson, sendT
       sendJson(res, 200, { success: true, ...(await approveBatch(await readBody(req))) });
       return true;
     }
+    if (pathname === "/api/fiscal/drafts/fix-batch" && req.method === "POST") {
+      sendJson(res, 200, { success: true, ...(await fixBatch(await readBody(req))) });
+      return true;
+    }
     if (pathname === "/api/fiscal/drafts/emit-batch" && req.method === "POST") {
       sendJson(res, 200, { success: true, ...(await emitBatch(await readBody(req))) });
+      return true;
+    }
+    if (pathname === "/api/fiscal/drafts/delete-batch" && req.method === "POST") {
+      sendJson(res, 200, { success: true, ...(await deleteBatch(await readBody(req))) });
       return true;
     }
     if (pathname === "/api/fiscal/export" && req.method === "GET") {
@@ -2329,6 +2455,10 @@ async function handleFiscalRoute({ pathname, req, res, readBody, sendJson, sendT
     const draftMatch = pathname.match(/^\/api\/fiscal\/drafts\/([0-9a-f-]{36})(?:\/(approve|preview-xml|emit|xml|cancel-xml|reconcile|danfse|cancel|reopen|events|send-email))?$/i);
     if (draftMatch) {
       const [, id, action] = draftMatch;
+      if (!action && req.method === "DELETE") {
+        sendJson(res, 200, { success: true, ...(await deleteDraft(id)) });
+        return true;
+      }
       if (!action && req.method === "POST") {
         sendJson(res, 200, { success: true, draft: await updateDraft(id, await readBody(req)) });
         return true;

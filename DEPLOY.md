@@ -41,12 +41,15 @@ Opcionais: `VAPID_*` (push), `CLAUDE_API_KEY` (fallback), Pinterest.
 
 | Variável | Uso |
 |---|---|
-| `FISCAL_PRODUCTION_ENABLED` | Use `0` até concluir homologação e revisão fiscal |
-| `FISCAL_LAYOUT_VERSION` | Leiaute autorizado pelo conector; atualmente `1.01` |
-| `FISCAL_RESTRICTED_ENABLED` | `1` libera a produção restrita (testes na Sefin Nacional com certificado real) |
+| `FISCAL_RESTRICTED_ENABLED` | `1` = testes na Sefin (produção restrita). Use `1` até homologar |
+| `FISCAL_LAYOUT_VERSION` | `1.01` (default no código se ausente) |
+| `FISCAL_PRODUCTION_ENABLED` | `0` até homologar; `1` libera emissão real |
+| `FISCAL_CERT_ENCRYPTION_KEY` | Opcional (≥16). Sem ela usa `WHATSAPP_TOKEN_ENCRYPTION_KEY` / `WUZAPI_ADMIN_TOKEN` |
 | `FISCAL_ICP_ROOTS_PEM` | Opcional: ACs ICP-Brasil (PEM ou caminho). Vazio usa `certs/icp-brasil.pem`, o pacote oficial do ITI |
 | `FISCAL_XSD_PATH` | Opcional: zip do pacote XSD oficial; sem ele o servidor baixa do gov.br |
 | `FISCAL_PARAMS_SERVICE` / `FISCAL_PARAMS_PREFIX` | Opcional: caminho da consulta de parâmetros municipais, se o padrão não responder |
+
+Emissão: o afiliado importa o Relatório Mensal da Shopee, corrige pendências, emite o lote e **baixa** XML/PDF/ZIP no painel. E-mail automático à loja fica desligado por padrão (opt-in em Configurações).
 
 Rode `npm run setup:db` para criar `fiscal_profiles`, `fiscal_imports`,
 `fiscal_drafts` e `fiscal_events` (auditoria). Não habilite produção apenas por ter configurado as variáveis:

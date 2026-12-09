@@ -53,9 +53,14 @@
     email_sent: ["fa-envelope", "green", "Nota enviada por e-mail"],
     email_failed: ["fa-envelope", "red", "Falha no envio de e-mail"],
     reopened: ["fa-arrow-rotate-left", "slate", "Nota reaberta"],
+    draft_deleted: ["fa-trash-can", "red", "Nota excluída"],
+    batch_deleted: ["fa-trash-can", "red", "Notas excluídas em massa"],
     municipality_checked: ["fa-building-columns", "blue", "Município consultado"],
     package_exported: ["fa-layer-group", "violet", "Pacote para contabilidade gerado"],
   };
+
+  const DELETABLE_STATUSES = ["pending", "ready", "approved", "rejected", "uncertain", "cancelled", "homologated"];
+  const canDeleteDraft = (draft) => DELETABLE_STATUSES.includes(draft?.status);
 
   // ---------- rede ----------
   async function renewSession() {
@@ -377,6 +382,11 @@
     const button = $("#fx-emit-selected-btn");
     button.innerHTML = `<i class="fa-regular fa-paper-plane"></i> Emitir selecionadas (${int(count)})`;
     button.disabled = !count || !$("#fx-confirm-check").checked;
+    const deletable = state.emit.all
+      ? drafts.some(canDeleteDraft)
+      : drafts.some((d) => state.emit.selected.has(d.id) && canDeleteDraft(d));
+    const delBtn = $("#fx-emit-delete");
+    if (delBtn) delBtn.disabled = !count || !deletable;
     renderSteps();
   }
 
@@ -406,10 +416,25 @@
     renderLastImport();
     renderEnv();
     renderEmitSelection();
+    renderBulkFixPanel();
+  }
+
+  function isDemoOpsAccount() {
+    try {
+      const user = JSON.parse(localStorage.getItem("metricly_user") || "{}");
+      const email = String(user.email || "").trim().toLowerCase();
+      const role = String(user.role || user.profile?.role || "").toLowerCase();
+      if (role === "admin" || role === "demo") return true;
+      if (email === "teste@gmail.com") return true;
+      return false;
+    } catch {
+      return false;
+    }
   }
 
   function renderEnv() {
     const base = state.base || {};
+    const ops = isDemoOpsAccount();
     const toggle = $("#fx-env-toggle");
     if (!toggle) return;
     toggle.disabled = !base.productionEnabled;
@@ -418,12 +443,100 @@
     const prod = state.env === "production";
     $("#fx-env").classList.toggle("is-prod", prod);
     $("#fx-env-title").textContent = prod ? "Produção" : "Ambiente de testes";
-    $("#fx-env-sub").textContent = prod ? "Emissão real na Receita" : (base.productionEnabled ? "Produção restrita da Receita" : "Emissão real bloqueada no servidor");
-    $("#fx-env").title = base.productionEnabled ? "" : "A emissão real ainda está bloqueada no servidor (FISCAL_PRODUCTION_ENABLED).";
+    let sub = "Produção restrita da Receita";
+    if (prod) sub = "Emissão real na Receita";
+    else if (ops && !base.restrictedEnabled) sub = "Teste desligado no servidor (FISCAL_RESTRICTED_ENABLED)";
+    else if (ops && !base.productionEnabled) sub = "Teste ativo · produção real bloqueada no servidor";
+    else if (!base.productionEnabled) sub = "Ambiente de testes";
+    $("#fx-env-sub").textContent = sub;
+    $("#fx-env").title = ops
+      ? [
+        base.restrictedEnabled ? "" : "Ligue FISCAL_RESTRICTED_ENABLED=1 no Railway para homologar.",
+        base.productionEnabled ? "" : "FISCAL_PRODUCTION_ENABLED=0: emissão real bloqueada até você liberar.",
+      ].filter(Boolean).join(" ")
+      : "";
     $("#fx-confirm").classList.toggle("is-prod", prod);
     $("#fx-confirm-title").textContent = prod ? "A transmissão em produção exige confirmação explícita" : "Transmissão de teste na produção restrita";
-    $("#fx-confirm-text").textContent = prod ? "Antes de emitir, confira os dados e a competência selecionada. As notas têm validade jurídica." : "As notas de teste não têm validade jurídica. Use para conferir o processo antes da emissão real.";
+    $("#fx-confirm-text").textContent = prod
+      ? "Antes de emitir, confira os dados. As notas têm validade jurídica. Depois baixe XML/PDF/ZIP no painel."
+      : "Notas de teste sem validade jurídica. Use para conferir o processo. Você baixa os arquivos no painel.";
     $$('input[name="fxApiEnv"]').forEach((radio) => { radio.checked = radio.value === state.env; radio.disabled = radio.value === "production" && !base.productionEnabled; });
+    renderReadiness();
+    renderBulkFixPanel();
+  }
+
+  function renderReadiness() {
+    const box = $("#fx-readiness");
+    if (!box) return;
+    const base = state.base || {};
+    const profile = base.profile || {};
+    const ops = isDemoOpsAccount();
+    const items = [];
+    const ok = (label) => items.push({ ok: true, label });
+    const bad = (label) => items.push({ ok: false, label });
+    if (ops) {
+      if (base.restrictedEnabled) ok("Homologação liberada no servidor");
+      else bad("Homologação desligada (FISCAL_RESTRICTED_ENABLED)");
+    }
+    if ((base.profileIssues || []).length === 0 && profile.cnpj) ok("Cadastro do afiliado completo");
+    else bad(`Cadastro incompleto${(base.profileIssues || [])[0] ? `: ${base.profileIssues[0]}` : ""}`);
+    if (base.certificate?.hasCertificate) ok("Certificado A1 salvo");
+    else bad("Envie o certificado A1 em Configurações");
+    if (state.env === "production") {
+      (base.productionIssues || []).forEach((issue) => bad(issue));
+      if (!(base.productionIssues || []).length) ok("Pronto para emissão real");
+      if (ops && !base.productionEnabled) bad("Produção real bloqueada no servidor (FISCAL_PRODUCTION_ENABLED)");
+      else if (!ops && !base.productionEnabled) bad("Emissão real ainda não liberada");
+    }
+    box.hidden = false;
+    box.innerHTML = `<strong>Checklist antes de emitir</strong><ul>${items.map((item) =>
+      `<li class="${item.ok ? "ok" : "bad"}"><i class="fa-solid ${item.ok ? "fa-circle-check" : "fa-circle-exclamation"}"></i>${escapeHtml(item.label)}</li>`
+    ).join("")}</ul>`;
+  }
+
+  function renderBulkFixPanel() {
+    const panel = $("#fx-bulk-fix");
+    if (!panel) return;
+    const status = state.emit?.filters?.status || $("#fx-emit-status")?.value || "";
+    const show = status === "pending" || [...(state.emit?.selected || [])].length > 0;
+    panel.classList.toggle("hidden", !show && status !== "pending");
+  }
+
+  async function fixSelected({ lookupCnpj = false } = {}) {
+    const status = $("#fx-fix-status");
+    try {
+      const ids = state.emit.all ? await allEmitIds() : [...state.emit.selected];
+      if (!ids.length) throw new Error("Selecione as notas com pendência.");
+      const recipient = {};
+      const country = $("#fx-fix-country")?.value || "";
+      const stateUf = String($("#fx-fix-state")?.value || "").trim().toUpperCase();
+      const zip = String($("#fx-fix-zip")?.value || "").replace(/\D/g, "");
+      const city = String($("#fx-fix-city")?.value || "").trim();
+      const district = String($("#fx-fix-district")?.value || "").trim();
+      const street = String($("#fx-fix-street")?.value || "").trim();
+      const number = String($("#fx-fix-number")?.value || "").trim();
+      const ibge = String($("#fx-fix-ibge")?.value || "").replace(/\D/g, "");
+      if (country) recipient.country = country;
+      if (stateUf) recipient.state = stateUf;
+      if (zip) recipient.zip = zip;
+      if (city) recipient.city = city;
+      if (district) recipient.district = district;
+      if (street) recipient.street = street;
+      if (number) recipient.number = number;
+      if (ibge) recipient.municipalityCode = ibge;
+      if (!lookupCnpj && !Object.keys(recipient).length) throw new Error("Preencha ao menos um campo ou use a busca por CNPJ.");
+      setStatus(status, lookupCnpj ? "Buscando CNPJ e corrigindo lote…" : "Aplicando correção em massa…");
+      const result = await api("/api/fiscal/drafts/fix-batch", {
+        method: "POST",
+        body: JSON.stringify({ ids, recipient, lookupCnpj }),
+      });
+      state.emit.selected.clear();
+      state.emit.all = false;
+      setStatus(status, `${result.ready || 0} prontas, ${result.pending || 0} ainda com pendência, ${result.processed || 0} processadas.`, result.ready ? "ok" : "error");
+      await load(true);
+    } catch (err) {
+      setStatus(status, err.message, "error");
+    }
   }
 
   async function allEmitIds() {
@@ -472,7 +585,8 @@
         if (errors.some((e) => ["FISCAL_UNCERTAIN", "DPS_PRECHECK_INCONCLUSIVE", "DPS_PRECHECK_FAILED", "DPS_NUMBER_CONFLICT"].includes(e.code))) break;
       }
       state.emit.selected.clear(); state.emit.all = false; $("#fx-confirm-check").checked = false;
-      setStatus(status, `${ok} nota${ok === 1 ? "" : "s"} transmitida${ok === 1 ? "" : "s"}${failed.length ? `, ${failed.length} com erro (${failed[0].error})` : ""}${skipped.length ? `. ${skipped.length} ficaram de fora: ${skipped[0].reason}` : "."}`, failed.length || (skipped.length && !ok) ? "error" : "ok");
+      const packHint = ok ? " Baixe XML/PDF/ZIP em Notas fiscais ou Relatórios." : "";
+      setStatus(status, `${ok} nota${ok === 1 ? "" : "s"} transmitida${ok === 1 ? "" : "s"}${failed.length ? `, ${failed.length} com erro (${failed[0].error})` : ""}${skipped.length ? `. ${skipped.length} ficaram de fora: ${skipped[0].reason}` : "."}${packHint}`, failed.length || (skipped.length && !ok) ? "error" : "ok");
     } catch (err) { setStatus(status, err.message, "error"); }
     await load(true);
   }
@@ -529,6 +643,8 @@
     const selected = selectedNotes();
     $("#fx-notes-cancel").disabled = !selected.some((d) => d.status === "authorized" || d.status === "homologated");
     $("#fx-notes-download").disabled = !selected.some((d) => ["authorized", "homologated", "cancelled"].includes(d.status));
+    const delBtn = $("#fx-notes-delete");
+    if (delBtn) delBtn.disabled = !selected.some(canDeleteDraft);
   }
 
   const selectedNotes = () => (state.notes.data?.drafts || []).filter((d) => state.notes.selected.has(d.id));
@@ -900,6 +1016,7 @@
     const raw = Object.fromEntries(new FormData(form));
     delete raw.fxApiEnv;
     raw.accountantConfirmed = form.elements.accountantConfirmed.checked;
+    raw.emailToRecipient = Boolean(form.elements.emailToRecipient?.checked);
     setStatus($("#fiscal-profile-status"), "Salvando…");
     try {
       const result = await api("/api/fiscal/profile", { method: "POST", body: JSON.stringify(raw) });
@@ -1091,6 +1208,7 @@
     if (["homologated", "rejected"].includes(draft.status)) add("reopen", "fa-arrow-rotate-left", "Voltar para aprovada");
     add("events", "fa-clock-rotate-left", "Histórico");
     if (["authorized", "homologated"].includes(draft.status)) add("cancel", "fa-ban", "Cancelar nota", true);
+    if (canDeleteDraft(draft)) add("delete", "fa-trash-can", "Excluir do painel", true);
     return items.join("");
   }
 
@@ -1187,6 +1305,14 @@
         return load(true);
       }
       if (action === "reopen") { await api(`/api/fiscal/drafts/${id}/reopen`, { method: "POST", body: "{}" }); return load(true); }
+      if (action === "delete") {
+        const draft = findDraft(id);
+        const label = draft?.recipient?.name || draft?.recipient?.shopName || "esta nota";
+        if (!window.confirm(`Excluir ${label} do painel? Isso não cancela nada na Receita.`)) return;
+        await api(`/api/fiscal/drafts/${id}`, { method: "DELETE" });
+        setStatus(status, "Nota excluída do painel.", "ok");
+        return load(true);
+      }
       if (action === "xml") return download(`/api/fiscal/drafts/${id}/xml`, `NFSe-${id}.xml`);
       if (action === "cancel-xml") return download(`/api/fiscal/drafts/${id}/cancel-xml`, `Cancelamento-${id}.xml`);
       if (action === "send-email") {
@@ -1201,7 +1327,45 @@
       }
     } catch (err) {
       setStatus(status, err.message, "error");
-      if (["emit", "reconcile", "cancel"].includes(action)) await load(true);
+      if (["emit", "reconcile", "cancel", "delete"].includes(action)) await load(true);
+    }
+  }
+
+  async function deleteSelected(from) {
+    const status = from === "notes" ? $("#fx-notes-status") : $("#fiscal-notes-status");
+    try {
+      let ids = [];
+      if (from === "notes") {
+        ids = selectedNotes().filter(canDeleteDraft).map((d) => d.id);
+      } else {
+        const drafts = state.emit.data?.drafts || [];
+        if (state.emit.all) {
+          ids = await allEmitIds();
+        } else {
+          ids = [...state.emit.selected];
+        }
+        const byId = new Map(drafts.map((d) => [d.id, d]));
+        ids = ids.filter((id) => {
+          const draft = byId.get(id) || findDraft(id);
+          return !draft || canDeleteDraft(draft);
+        });
+      }
+      if (!ids.length) throw new Error("Selecione notas que possam ser excluídas (autorizadas em produção precisam ser canceladas antes).");
+      if (!window.confirm(`Excluir ${ids.length} nota${ids.length === 1 ? "" : "s"} do painel? Isso não cancela nada na Receita.`)) return;
+      setStatus(status, `Excluindo ${ids.length} nota${ids.length === 1 ? "" : "s"}…`);
+      let deleted = 0;
+      const failed = [];
+      for (let i = 0; i < ids.length; i += 200) {
+        const result = await api("/api/fiscal/drafts/delete-batch", { method: "POST", body: JSON.stringify({ ids: ids.slice(i, i + 200) }) });
+        deleted += Number(result.deleted || 0);
+        failed.push(...(result.results || []).filter((row) => row.status === "error"));
+      }
+      if (from === "notes") state.notes.selected.clear();
+      else { state.emit.selected.clear(); state.emit.all = false; }
+      setStatus(status, `${deleted} nota${deleted === 1 ? "" : "s"} excluída${deleted === 1 ? "" : "s"}${failed.length ? `, ${failed.length} com erro (${failed[0].error})` : "."}`, failed.length && !deleted ? "error" : "ok");
+      await load(true);
+    } catch (err) {
+      setStatus(status, err.message, "error");
     }
   }
 
@@ -1373,8 +1537,11 @@
     $("#fx-emit-all-foot")?.addEventListener("change", (event) => { if (event.target.checked) { state.emit.all = true; renderEmit(); } else { state.emit.all = false; state.emit.selected.clear(); renderEmit(); } });
     $("#fx-emit-mark-all")?.addEventListener("click", () => { state.emit.all = true; renderEmit(); });
     $("#fx-emit-unmark")?.addEventListener("click", () => { state.emit.all = false; state.emit.selected.clear(); renderEmit(); });
+    $("#fx-emit-delete")?.addEventListener("click", () => deleteSelected("emit"));
     $("#fx-confirm-check")?.addEventListener("change", renderEmitSelection);
     $("#fx-emit-selected-btn")?.addEventListener("click", emitSelected);
+    $("#fx-fix-apply")?.addEventListener("click", () => fixSelected({ lookupCnpj: false }));
+    $("#fx-fix-cnpj")?.addEventListener("click", () => fixSelected({ lookupCnpj: true }));
 
     // Notas
     $("#fx-notes-filter")?.addEventListener("click", applyNotesFilters);
@@ -1393,6 +1560,7 @@
     $("#fx-notes-all")?.addEventListener("change", (event) => notesPage(event.target.checked));
     $("#fx-notes-all-foot")?.addEventListener("change", (event) => notesPage(event.target.checked));
     $("#fx-notes-cancel")?.addEventListener("click", cancelSelected);
+    $("#fx-notes-delete")?.addEventListener("click", () => deleteSelected("notes"));
     $("#fx-notes-download")?.addEventListener("click", downloadSelected);
 
     // Relatórios

@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="/tailwind.css" />
   <link rel="stylesheet" href="/gemini-app.css?v=menu-lateral-5" />
-  <link rel="stylesheet" href="/fiscal.css?v=7" />
+  <link rel="stylesheet" href="/fiscal.css?v=8" />
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen antialiased selection:bg-brand-500 selection:text-white font-sans transition-colors duration-200">
 
@@ -1711,10 +1711,30 @@
               <div class="fx-drop" id="fiscal-dropzone">
                 <input type="file" id="fiscal-file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
                 <i class="fa-solid fa-cloud-arrow-up"></i>
-                <strong>Importar relatório da Shopee</strong>
-                <span>Envie o CSV do relatório de comissões de afiliado.</span>
+                <strong>Importar relatório mensal da Shopee</strong>
+                <span>Baixe o CSV original no portal do afiliado (não edite no Excel) e envie aqui.</span>
+                <a class="fx-btn" href="https://affiliate.shopee.com.br/report/monthly_report" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-arrow-up-right-from-square"></i> Abrir Relatório Mensal</a>
                 <button type="button" class="fx-btn primary" id="fiscal-pick-file"><i class="fa-solid fa-upload"></i> Selecionar arquivo</button>
                 <em id="fiscal-file-name">Formatos aceitos: CSV ou XLSX (máx. 25 MB)</em>
+              </div>
+              <div class="fx-readiness" id="fx-readiness" hidden></div>
+              <div class="fx-bulk-fix hidden" id="fx-bulk-fix">
+                <header><strong>Corrigir selecionadas</strong><span>Ajuste em massa as lojas com pendência antes de emitir.</span></header>
+                <div class="fx-bulk-fix-grid">
+                  <label>País<select id="fx-fix-country"><option value="">— manter —</option><option value="BR">Brasil</option></select></label>
+                  <label>UF<input id="fx-fix-state" maxlength="2" placeholder="SP" /></label>
+                  <label>CEP<input id="fx-fix-zip" maxlength="9" placeholder="00000-000" /></label>
+                  <label>Cidade<input id="fx-fix-city" maxlength="80" /></label>
+                  <label>Bairro<input id="fx-fix-district" maxlength="80" /></label>
+                  <label>Logradouro<input id="fx-fix-street" maxlength="120" /></label>
+                  <label>Número<input id="fx-fix-number" maxlength="20" /></label>
+                  <label>Cód. IBGE<input id="fx-fix-ibge" maxlength="7" placeholder="7 dígitos" /></label>
+                </div>
+                <div class="fx-actions">
+                  <button type="button" class="fx-btn" id="fx-fix-apply"><i class="fa-solid fa-pen"></i> Aplicar nos selecionados</button>
+                  <button type="button" class="fx-btn primary" id="fx-fix-cnpj"><i class="fa-solid fa-magnifying-glass"></i> Buscar endereço pelo CNPJ (lote)</button>
+                </div>
+                <p class="fiscal-status" id="fx-fix-status"></p>
               </div>
               <div class="fx-last-import" id="fx-last-import">
                 <p class="fx-muted">Nenhum relatório importado ainda.</p>
@@ -1756,7 +1776,7 @@
               </div>
               <div class="fx-empty hidden" id="fx-emit-empty"><strong>Nenhuma nota para emitir</strong><span>Importe o relatório da Shopee ou mude os filtros.</span></div>
               <footer class="fx-table-foot">
-                <div class="fx-selection"><label class="fx-check"><input type="checkbox" id="fx-emit-all-foot" /><span id="fx-emit-selected">0 selecionadas</span></label><button type="button" class="fx-btn sm" id="fx-emit-mark-all"><i class="fa-regular fa-square-check"></i> Marcar todas</button><button type="button" class="fx-btn sm" id="fx-emit-unmark"><i class="fa-regular fa-circle-xmark"></i> Desmarcar</button></div>
+                <div class="fx-selection"><label class="fx-check"><input type="checkbox" id="fx-emit-all-foot" /><span id="fx-emit-selected">0 selecionadas</span></label><button type="button" class="fx-btn sm" id="fx-emit-mark-all"><i class="fa-regular fa-square-check"></i> Marcar todas</button><button type="button" class="fx-btn sm" id="fx-emit-unmark"><i class="fa-regular fa-circle-xmark"></i> Desmarcar</button><button type="button" class="fx-btn sm danger" id="fx-emit-delete" disabled><i class="fa-regular fa-trash-can"></i> Excluir selecionadas</button></div>
                 <span class="fx-range" id="fx-emit-range"></span>
                 <label class="fx-per-page">Itens por página<select id="fx-emit-size"><option>25</option><option selected>50</option><option>100</option></select></label>
                 <div class="fx-pages" id="fx-emit-pages"></div>
@@ -1811,7 +1831,7 @@
               </div>
               <div class="fx-empty hidden" id="fiscal-notes-empty"><strong>Nenhuma nota fiscal</strong><span>As notas aparecem aqui depois da importação do relatório.</span></div>
               <footer class="fx-table-foot">
-                <div class="fx-selection"><label class="fx-check"><input type="checkbox" id="fx-notes-all-foot" /><span id="fx-notes-selected">0 selecionadas</span></label><button type="button" class="fx-btn sm" id="fx-notes-cancel" disabled><i class="fa-regular fa-trash-can"></i> Cancelar notas</button><button type="button" class="fx-btn sm" id="fx-notes-download" disabled><i class="fa-solid fa-download"></i> Baixar selecionadas</button></div>
+                <div class="fx-selection"><label class="fx-check"><input type="checkbox" id="fx-notes-all-foot" /><span id="fx-notes-selected">0 selecionadas</span></label><button type="button" class="fx-btn sm" id="fx-notes-cancel" disabled><i class="fa-solid fa-ban"></i> Cancelar notas</button><button type="button" class="fx-btn sm danger" id="fx-notes-delete" disabled><i class="fa-regular fa-trash-can"></i> Excluir selecionadas</button><button type="button" class="fx-btn sm" id="fx-notes-download" disabled><i class="fa-solid fa-download"></i> Baixar selecionadas</button></div>
                 <span class="fx-range" id="fx-notes-range"></span>
                 <label class="fx-per-page">Itens por página<select id="fx-notes-size"><option>25</option><option selected>50</option><option>100</option></select></label>
                 <div class="fx-pages" id="fx-notes-pages"></div>
@@ -1971,14 +1991,15 @@
                         <div class="fx-field">Tomadores nacionais (Brasil)<div class="fx-checks"><span class="fx-check-static is-on">1 nota por loja (recomendado)</span></div></div>
                         <div class="fx-field">Tomadores estrangeiros (exterior)<div class="fx-checks"><span class="fx-check-static is-on">1 nota por loja (recomendado)</span></div></div>
                       </div>
-                      <p class="fx-hint">Cada loja do relatório da Shopee recebe a sua nota, no próprio e-mail. Lojas diferentes do mesmo CNPJ ou NIF não são somadas.</p>
+                      <p class="fx-hint">Cada loja do relatório gera a sua nota. Você baixa XML/PDF/ZIP no painel. Lojas diferentes do mesmo CNPJ ou NIF não são somadas.</p>
                     </div>
 
                     <div class="fx-sub fx-sub-wide" data-fx-settings-section="prefs">
                       <h3><i class="fa-solid fa-gear"></i> Preferências gerais</h3>
                       <div class="fx-form fx-form-2">
                         <label class="fx-field">Série DPS<input name="series" inputmode="numeric" maxlength="5" value="49999" /></label>
-                        <div class="fx-field">Automático<div class="fx-checks"><span class="fx-check-static is-on">Validar dados obrigatórios antes da emissão</span><span class="fx-check-static is-on">Enviar a nota por e-mail à loja quando autorizada</span><span class="fx-check-static is-on">Lotes de até 20 notas por envio</span></div></div>
+                        <div class="fx-field">Automático<div class="fx-checks"><span class="fx-check-static is-on">Validar dados obrigatórios antes da emissão</span><span class="fx-check-static is-on">Lotes de até 20 notas por envio</span><span class="fx-check-static is-on">Download no painel para o afiliado</span></div></div>
+                        <label class="fx-check c-full"><input type="checkbox" name="emailToRecipient" /><span>Enviar a nota por e-mail à loja quando autorizada (opcional; padrão desligado)</span></label>
                         <label class="fx-field c-full">Descrição do serviço<textarea name="descriptionTemplate" rows="2" maxlength="1000">Serviços de divulgação de produtos como afiliado Shopee, referentes a {mes}/{ano}.</textarea></label>
                       </div>
                     </div>
@@ -2403,7 +2424,7 @@
     </div>
   </div>
 
-  <script src="/fiscal.js?v=15"></script>
+  <script src="/fiscal.js?v=18"></script>
   <script src="/app.js?v=menu-lateral-2"></script>
 </body>
 </html>
