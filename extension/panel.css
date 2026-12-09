@@ -25,7 +25,8 @@ button { cursor: pointer; }
 .brandbar div { display: grid; gap: 1px; flex: 1; }
 .brandbar strong { letter-spacing: -.02em; }
 .brandbar span { color: var(--muted); font-size: 11px; }
-.icon-button { width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); }
+.logout-button { border: 1px solid var(--line); border-radius: 10px; padding: 7px 11px; color: var(--muted); background: var(--surface); font-size: 11px; font-weight: 700; }
+.logout-button:hover { color: var(--danger); border-color: rgba(251,113,133,.35); background: rgba(251,113,133,.08); }
 main { padding: 16px; }
 
 .login-card { margin-top: 28px; padding: 22px; border: 1px solid var(--line); border-radius: 22px; background: linear-gradient(145deg, rgba(21,29,52,.98), rgba(10,15,30,.98)); box-shadow: 0 22px 60px rgba(0,0,0,.28); }
