@@ -6261,7 +6261,7 @@
 
   // ---------- Disparo automático ----------
   const autoPost = { data: null, groups: [], search: "", previewTimer: null };
-  const AP_STORES = [["", "Todas as ofertas"], ["ach", "Só achadinhos Shopee"], ["shopee", "Só Shopee"], ["mercadolivre", "Só Mercado Livre"], ["amazon", "Só Amazon"], ["aliexpress", "Só AliExpress"], ["shein", "Só Shein"]];
+  const AP_STORES = [["", "Radar + Achadinhos Shopee"], ["ach", "Só achadinhos Shopee"], ["shopee", "Radar Shopee + Achadinhos"], ["mercadolivre", "Só Mercado Livre"], ["amazon", "Só Amazon"], ["aliexpress", "Só AliExpress"], ["shein", "Só Shein"]];
   const AP_REASONS = {
     loja_nao_configurada: "loja não configurada em Lojas",
     integracao_desativada: "integração desativada em Lojas",
@@ -6399,7 +6399,7 @@
       });
       fillAutoPost(data);
       status.className = "form-status is-ok";
-      status.textContent = data.settings.enabled ? "Salvo. O robô vai postar as ofertas novas nos grupos marcados." : "Salvo. O disparo automático está desligado.";
+      status.textContent = data.settings.enabled ? "Salvo. O robô vai divulgar ofertas do Radar e Achadinhos Shopee nos grupos compatíveis." : "Salvo. O disparo automático está desligado.";
     } catch (err) {
       status.className = "form-status is-err";
       status.textContent = err.message || "Não foi possível salvar.";

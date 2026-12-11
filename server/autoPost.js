@@ -1,7 +1,7 @@
 "use strict";
 
-// Disparo automático: a cada intervalo, dentro do horário escolhido, pega a próxima oferta nova do
-// catálogo global, gera o link com o afiliado do cliente e cria um disparo para os grupos dele.
+// Disparo automático: envia ofertas do Radar e Achadinhos Shopee aos grupos compatíveis,
+// gerando links com as configurações de afiliado de cada cliente.
 
 const { getSupabase } = require("./supabase");
 const { requireUserId, runWithUser } = require("./auth");
@@ -278,7 +278,9 @@ async function runUser(settings) {
   const userId = settings.user_id;
   const { data: allRules } = await db.from("auto_post_groups").select("*").eq("user_id", userId).eq("active", true);
   if (!allRules?.length) return { skipped: "sem_grupos" };
-  const achRules = allRules.filter((r) => r.only_achadinhos);
+  // Achadinhos também vão para grupos gerais e grupos Shopee. Grupos limitados a outras lojas
+  // ficam fora; a opção "Só achadinhos Shopee" continua excluindo as ofertas do Radar.
+  const achRules = allRules.filter((r) => r.only_achadinhos || !r.stores?.length || r.stores.includes("shopee"));
   const rules = allRules.filter((r) => !r.only_achadinhos);
   const achResult = achRules.length ? await postAchadinho(settings, achRules) : null;
   if (!rules.length) {
