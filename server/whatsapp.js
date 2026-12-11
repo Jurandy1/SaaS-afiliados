@@ -1090,7 +1090,11 @@ async function processNextJob() {
       .lte("next_attempt_at", new Date().toISOString())
       .order("next_attempt_at", { ascending: true })
       .limit(20);
-    if (error || !queue?.length) return;
+    if (error) {
+      console.warn("[whatsapp worker] falha ao consultar fila:", error.message || error);
+      return;
+    }
+    if (!queue?.length) return;
     // Só pega envios de instâncias cujo token este serviço consegue abrir. Outro serviço ligado ao
     // mesmo banco com outra chave (ex.: ambiente local) não pode consumir as tentativas do envio real.
     const ids = [...new Set(queue.map((j) => j.instance_id))];
@@ -1158,7 +1162,11 @@ async function processNextJob() {
 }
 
 function startWhatsAppWorker() {
-  if (workerTimer || !process.env.WUZAPI_BASE_URL || process.env.VERCEL) return;
+  if (workerTimer || process.env.VERCEL) return;
+  if (!process.env.WUZAPI_BASE_URL) {
+    console.warn("[whatsapp] worker de disparos não iniciado: configure WUZAPI_BASE_URL no serviço SaaS do Railway");
+    return;
+  }
   const recoverBefore = new Date(Date.now() - 10 * 60_000).toISOString();
   getSupabase().from("whatsapp_send_jobs").update({
     status: "pending",

@@ -6702,7 +6702,7 @@
 
   // ---------- Navegação ----------
   const WA_TAB_LABELS = {
-    campanhas: "Campanhas",
+    campanhas: "Disparo manual",
     automatico: "Disparo automático",
     grupos: "Grupos",
     conversas: "Conversas",

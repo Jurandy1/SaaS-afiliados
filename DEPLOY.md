@@ -124,8 +124,11 @@ WHATSAPP_SEND_INTERVAL_MS=15000
 
 O deploy do SaaS executa a criação idempotente das tabelas no Supabase. O afiliado
 então abre **Disparos WhatsApp**, conecta o número por QR Code e sincroniza os grupos.
-O worker do serviço Node processa a fila persistente; mantenha ao menos uma réplica
-sempre ativa e não rode o módulo em Vercel serverless.
+O worker do serviço Node processa a fila persistente e o disparo automático; mantenha
+ao menos uma réplica sempre ativa e configure `WUZAPI_BASE_URL` no serviço SaaS. No log
+de inicialização, confirme `[whatsapp] worker de disparos iniciado` e
+`[disparo automático] robô iniciado`. Se o disparo automático não for desejado nesse
+serviço, defina `AUTO_POST_WORKER=0`.
 
 **Persistência da sessão:** depois do QR, as chaves do "aparelho conectado" ficam no
 PostgreSQL do WuzAPI, e ele reconecta sozinho após restart/deploy. Se esse banco for

@@ -355,7 +355,11 @@ async function tick(now = new Date()) {
   if (running) return;
   running = true;
   try {
-    const { data: list } = await getSupabase().from("auto_post_settings").select("*").eq("enabled", true);
+    const { data: list, error } = await getSupabase().from("auto_post_settings").select("*").eq("enabled", true);
+    if (error) {
+      console.warn("[disparo automático] falha ao carregar configurações:", error.message || error);
+      return;
+    }
     for (const settings of list || []) {
       if (!insideWindow(settings, now)) continue;
       const last = settings.last_run_at ? new Date(settings.last_run_at).getTime() : 0;
@@ -373,11 +377,13 @@ async function tick(now = new Date()) {
 }
 
 let timer = null;
-// Só roda no servidor de produção (ou com AUTO_POST_WORKER=1): o preview local usa o mesmo banco.
+// O worker roda no processo persistente que tem acesso ao WuzAPI.
 function startAutoPostWorker() {
-  if (timer || process.env.AUTO_POST_WORKER === "0" || !process.env.WUZAPI_BASE_URL) return;
-  const onRailway = process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_ENVIRONMENT_NAME || process.env.RAILWAY_PROJECT_ID;
-  if (!onRailway && process.env.AUTO_POST_WORKER !== "1") return;
+  if (timer || process.env.AUTO_POST_WORKER === "0") return;
+  if (!process.env.WUZAPI_BASE_URL) {
+    console.warn("[disparo automático] robô não iniciado: configure WUZAPI_BASE_URL no serviço SaaS do Railway");
+    return;
+  }
   timer = setInterval(() => tick().catch(() => {}), TICK_MS);
   timer.unref?.();
   console.log("[disparo automático] robô iniciado");
