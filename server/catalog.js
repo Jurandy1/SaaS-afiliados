@@ -159,8 +159,8 @@ async function listCatalogOffers(params = {}) {
 
   const connectedStores = await listConnectedStoreIds(userId);
   const storeFilter = normalizeStoreId(params.store);
-  // Feed global compartilhado: todos veem as mesmas ofertas das lojas liberadas.
-  // O link de afiliado continua pessoal (só fica "pronto" se a loja estiver conectada).
+  // Ofertas compartilhadas + produtos da lista ML importada para esta conta.
+  // Links de afiliado são montados com as configurações desta conta.
   let allowed = [...ENABLED_STORES];
   if (storeFilter) allowed = allowed.filter((id) => id === storeFilter);
 
@@ -186,7 +186,7 @@ async function listCatalogOffers(params = {}) {
   let query = getSupabaseAdmin()
     .from("catalog_feed")
     .select("id,owner_user_id,store,name,price,original_price,coupon,info,cta,image_url,product_url,affiliate_url,caption,is_achadinho,source,status,created_at,updated_at,quality_score")
-    .is("owner_user_id", null)
+    .or(`owner_user_id.is.null,and(owner_user_id.eq.${userId},source.eq.mercadolivre_list)`)
     .eq("status", "active")
     .in("store", storeValues)
     .order("quality_score", { ascending: false })
@@ -232,7 +232,7 @@ async function catalogAffiliateLink(offerId) {
     .from("catalog_feed")
     .select("id,owner_user_id,product_url,affiliate_url")
     .eq("id", id)
-    .is("owner_user_id", null)
+    .or(`owner_user_id.is.null,and(owner_user_id.eq.${userId},source.eq.mercadolivre_list)`)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) throw new Error("Oferta não encontrada");

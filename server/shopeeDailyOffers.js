@@ -214,16 +214,32 @@ async function collectForAdmin(user, runDate = brtDateKey()) {
 async function runDailyShopeeOfferCollection() {
   if (activeRun) return activeRun;
   activeRun = (async () => {
-    const user = await listCollectorUser();
-    if (!user) {
-      console.warn("[shopeeOffers] nenhum administrador com API Shopee configurada; coleta ignorada");
-      return { skipped: true, reason: "admin_credentials_missing" };
+    const outcomes = { shopee: null, mercadoLivre: null };
+    try {
+      const user = await listCollectorUser();
+      if (!user) {
+        console.warn("[shopeeOffers] nenhum administrador com API Shopee configurada; coleta ignorada");
+        outcomes.shopee = { skipped: true, reason: "admin_credentials_missing" };
+      } else {
+        const runDate = brtDateKey();
+        const result = await runWithUser({ id: user.id, email: user.email }, () => collectForAdmin(user, runDate));
+        if (result.skipped) console.log(`[shopeeOffers] ${runDate}: já executado (${result.saved}/${TARGET} novos)`);
+        else console.log(`[shopeeOffers] ${runDate}: ${result.saved_count}/${TARGET} novos; ${result.eligible_count} elegíveis; ${result.raw_count} lidos${result.error ? `; parcial: ${result.error}` : ""}`);
+        outcomes.shopee = result;
+      }
+    } catch (err) {
+      outcomes.shopee = { ok: false, error: String(err.message || err) };
+      console.warn("[shopeeOffers] coleta falhou:", err.message || err);
     }
-    const runDate = brtDateKey();
-    const result = await runWithUser({ id: user.id, email: user.email }, () => collectForAdmin(user, runDate));
-    if (result.skipped) console.log(`[shopeeOffers] ${runDate}: já executado (${result.saved}/${TARGET} novos)`);
-    else console.log(`[shopeeOffers] ${runDate}: ${result.saved_count}/${TARGET} novos; ${result.eligible_count} elegíveis; ${result.raw_count} lidos${result.error ? `; parcial: ${result.error}` : ""}`);
-    return result;
+
+    try {
+      const { syncConfiguredMercadoLivreLists } = require("./mercadoLivreList");
+      outcomes.mercadoLivre = await syncConfiguredMercadoLivreLists();
+    } catch (err) {
+      outcomes.mercadoLivre = { ok: false, error: String(err.message || err) };
+      console.warn("[mercadoLivreList] sincronização diária falhou:", err.message || err);
+    }
+    return outcomes;
   })().finally(() => { activeRun = null; });
   return activeRun;
 }

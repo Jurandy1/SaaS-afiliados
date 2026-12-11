@@ -292,11 +292,33 @@ async function postRadarOffer(settings, rules) {
   const db = getSupabase();
   const userId = settings.user_id;
   const since = settings.cursor_at || new Date(Date.now() - FIRST_LOOKBACK_MS).toISOString();
-  const { data: offers, error } = await db.from("catalog_offers")
-    .select("*").eq("status", "active").gt("last_seen_at", since)
-    .order("quality_score", { ascending: false })
-    .order("last_seen_at", { ascending: false }).limit(MAX_TRIES_PER_TICK * 4);
+  const [{ data: sharedOffers, error }, { data: listProducts, error: listError }] = await Promise.all([
+    db.from("catalog_offers").select("*").eq("status", "active").gt("last_seen_at", since)
+      .order("quality_score", { ascending: false }).order("last_seen_at", { ascending: false })
+      .limit(MAX_TRIES_PER_TICK * 4),
+    db.from("extension_products").select("id,store,name,price,original_price,coupon,info,image_url,product_url,status,created_at,updated_at")
+      .eq("user_id", userId).eq("source", "mercadolivre_list").eq("status", "active")
+      .gt("updated_at", since).order("updated_at", { ascending: false }).limit(MAX_TRIES_PER_TICK * 4),
+  ]);
   if (error) throw new Error(error.message);
+  if (listError) throw new Error(listError.message);
+
+  const importedOffers = (listProducts || []).map((row) => {
+    const price = Number(row.price || 0);
+    const old = Number(row.original_price || 0);
+    return {
+      id: row.id, store: row.store, title: row.name, price,
+      old_price: old > price ? old : 0, coupon: row.coupon || "", free_shipping: false,
+      payment_option: "", image_url: row.image_url || "", product_url: row.product_url,
+      affiliate_url: "", source: "mercadolivre_list", status: row.status,
+      created_at: row.created_at, updated_at: row.updated_at, last_seen_at: row.updated_at,
+      quality_score: (old > price ? Math.round((1 - price / old) * 100) : 0) + (row.image_url ? 4 : 0),
+    };
+  });
+  const offers = [...(sharedOffers || []), ...importedOffers]
+    .sort((a, b) => Number(b.quality_score || 0) - Number(a.quality_score || 0)
+      || String(b.last_seen_at || "").localeCompare(String(a.last_seen_at || "")))
+    .slice(0, MAX_TRIES_PER_TICK * 4);
 
   const { buildAffiliateLink, shopeeCouponLink } = require("./affiliateStores");
   const { createCampaign } = require("./whatsapp");
