@@ -102,6 +102,7 @@ const {
 } = require("./extension");
 const { listCatalogOffers, catalogAffiliateLink, listCatalogSources, saveCatalogSource, getScraperSettings, saveScraperSettings, previewScraper } = require("./catalog");
 const { listShopeeAchadinhos } = require("./shopeeAchadinhos");
+const { startDailyShopeeOfferCollection } = require("./shopeeDailyOffers");
 const { getAutoPost, saveAutoPost, previewAutoPost, startAutoPostWorker } = require("./autoPost");
 const { listStores, saveStore, clearStore } = require("./affiliateStores");
 const {
@@ -1751,6 +1752,7 @@ if (!process.env.VERCEL) {
     console.log(`  Auth: login/registro por conta`);
     console.log(`  Cada usuário: Shopee + Meta + dados isolados\n`);
     startLocalAutoSync();
+    startDailyShopeeOfferCollection();
     startWhatsAppWorker();
     startAutoPostWorker();
     // ── FIM TESTE TEMPORÁRIO ──

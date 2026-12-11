@@ -505,6 +505,22 @@ update catalog_offers
 create index if not exists idx_catalog_offers_quality on catalog_offers (status, quality_score desc, last_seen_at desc);
 alter table catalog_offers enable row level security;
 
+-- Acompanha a tentativa diária de descobrir ofertas Shopee novas para o catálogo.
+create table if not exists shopee_offer_collection_runs (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  run_date date not null,
+  status text not null default 'running',
+  target_count integer not null default 200,
+  raw_count integer not null default 0,
+  eligible_count integer not null default 0,
+  saved_count integer not null default 0,
+  error text not null default '',
+  started_at timestamptz not null default now(),
+  finished_at timestamptz,
+  primary key (user_id, run_date)
+);
+alter table shopee_offer_collection_runs enable row level security;
+
 -- Feed do Radar/Achadinhos: catálogo global + o que cada usuário salvou pela extensão.
 create or replace view catalog_feed with (security_invoker = true) as
   select id, null::uuid as owner_user_id, store, title as name, price, old_price as original_price, coupon,
