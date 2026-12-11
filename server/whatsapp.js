@@ -5,7 +5,8 @@ const { getSupabase } = require("./supabase");
 const { requireUserId } = require("./auth");
 const { fetchWithTimeout } = require("./httpUtil");
 
-const DEFAULT_SEND_INTERVAL_MS = 15_000;
+const DEFAULT_SEND_INTERVAL_MS = 30_000;
+const MIN_SEND_INTERVAL_MS = 30_000;
 const WORKER_TICK_MS = 2_500;
 const MAX_ATTEMPTS = 3;
 // Eventos de conexão precisam chegar ao webhook para o status não ficar parado
@@ -545,7 +546,7 @@ async function createCampaign(input = {}) {
     updated_at: now,
   });
   if (campaignError) throw new Error(campaignError.message);
-  const interval = Math.max(5_000, Number(process.env.WHATSAPP_SEND_INTERVAL_MS || DEFAULT_SEND_INTERVAL_MS));
+  const interval = Math.max(MIN_SEND_INTERVAL_MS, Number(process.env.WHATSAPP_SEND_INTERVAL_MS || DEFAULT_SEND_INTERVAL_MS));
   const targets = groups.map((group) => ({
     id: crypto.randomUUID(),
     campaign_id: campaignId,
@@ -1104,6 +1105,16 @@ async function processNextJob() {
     }).map((row) => row.id));
     const job = queue.find((j) => usable.has(j.instance_id));
     if (!job) return;
+    const interval = Math.max(MIN_SEND_INTERVAL_MS, Number(process.env.WHATSAPP_SEND_INTERVAL_MS || DEFAULT_SEND_INTERVAL_MS));
+    const { data: lastSent, error: lastSentError } = await supabase.from("whatsapp_send_jobs").select("sent_at")
+      .eq("instance_id", job.instance_id).eq("status", "sent").not("sent_at", "is", null)
+      .order("sent_at", { ascending: false }).limit(1).maybeSingle();
+    if (lastSentError) {
+      console.warn("[whatsapp worker] falha ao conferir intervalo de envio:", lastSentError.message || lastSentError);
+      return;
+    }
+    const nextAllowedAt = lastSent?.sent_at ? new Date(lastSent.sent_at).getTime() + interval : 0;
+    if (Date.now() < nextAllowedAt) return;
     const { data: claimed } = await supabase.from("whatsapp_send_jobs").update({
       status: "processing",
       attempt_count: Number(job.attempt_count || 0) + 1,

@@ -119,7 +119,7 @@ WUZAPI_ADMIN_TOKEN=<o mesmo token administrativo do WuzAPI>
 WHATSAPP_TOKEN_ENCRYPTION_KEY=<chave exclusiva para criptografar tokens no Supabase>
 WUZAPI_WEBHOOK_HMAC_KEY=<o mesmo WUZAPI_GLOBAL_HMAC_KEY do WuzAPI>
 WUZAPI_WEBHOOK_URL=https://SEU-DOMINIO/api/webhooks/wuzapi
-WHATSAPP_SEND_INTERVAL_MS=15000
+WHATSAPP_SEND_INTERVAL_MS=30000
 ```
 
 O deploy do SaaS executa a criação idempotente das tabelas no Supabase. O afiliado

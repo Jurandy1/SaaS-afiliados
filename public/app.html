@@ -822,7 +822,7 @@
                       <label class="store-field"><span>Começa às</span><input type="time" id="ap-turn-on" value="08:00" /></label>
                       <label class="store-field"><span>Para às</span><input type="time" id="ap-turn-off" value="23:00" /></label>
                     </div>
-                    <p class="ap-hint">Horário de Brasília. O Radar considera ofertas novas desde que você ligou (e das 2 horas anteriores); Achadinhos vêm da sua API Shopee. O Radar evita repetir no mesmo dia e cada achadinho fica até 7 dias sem repetir.</p>
+                    <p class="ap-hint">Horário de Brasília. O robô só inicia outra oferta depois que termina a fila anterior. Envia para um grupo por vez, com intervalo mínimo de 30 segundos. O Radar considera ofertas novas desde que você ligou (e das 2 horas anteriores); Achadinhos vêm da sua API Shopee. O Radar evita repetir no mesmo dia e cada achadinho fica até 7 dias sem repetir.</p>
                   </section>
 
                   <section class="ap-card">
@@ -1005,7 +1005,7 @@
                   <section class="wa-settings-box">
                     <h3><i class="fa-solid fa-shield-halved"></i> Envio e segurança</h3>
                     <ul class="wa-settings-notes">
-                      <li>Os grupos de cada campanha são processados em fila, com intervalo entre os envios.</li>
+                      <li>Os grupos de cada campanha são processados em fila, com intervalo mínimo de 30 segundos entre os envios.</li>
                       <li>Entregas e leituras só contam quando o WhatsApp confirma o recebimento.</li>
                       <li>Respostas automáticas só em conversas individuais, no máximo uma por contato no intervalo de cada automação.</li>
                       <li>Ações de grupo (renomear, descrição, link de convite) dependem de você ser administrador.</li>
@@ -1123,7 +1123,7 @@
                   <label class="wa-icon-input"><i class="fa-regular fa-calendar"></i><input type="date" id="wa-campaign-date" aria-label="Data do envio" /></label>
                   <label class="wa-icon-input"><i class="fa-regular fa-clock"></i><input type="time" id="wa-campaign-time" aria-label="Hora do envio" /></label>
                 </div>
-                <p class="wa-hint">Os grupos são processados em fila, com intervalo entre os envios.</p>
+                <p class="wa-hint">Os grupos são processados um por vez, com intervalo mínimo de 30 segundos entre os envios.</p>
 
                 <div class="form-status" id="wa-campaign-status"></div>
                 <button type="submit" class="wa-btn wa-btn--primary wa-btn--block" id="btn-wa-send"><i class="fa-solid fa-paper-plane"></i> <span>Salvar e agendar campanha</span></button>

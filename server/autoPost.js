@@ -273,21 +273,22 @@ async function postAchadinho(settings, achRules) {
   }
 }
 
-async function runUser(settings) {
+async function hasAutomaticCampaignInFlight(db, userId) {
+  const { data: recent, error } = await db.from("auto_post_log").select("campaign_id")
+    .eq("user_id", userId).not("campaign_id", "is", null)
+    .order("created_at", { ascending: false }).limit(50);
+  if (error) throw new Error(error.message);
+  const campaignIds = [...new Set((recent || []).map((row) => row.campaign_id).filter(Boolean))];
+  if (!campaignIds.length) return false;
+  const { data: jobs, error: jobError } = await db.from("whatsapp_send_jobs").select("id")
+    .eq("user_id", userId).in("campaign_id", campaignIds).in("status", ["pending", "processing"]).limit(1);
+  if (jobError) throw new Error(jobError.message);
+  return Boolean(jobs?.length);
+}
+
+async function postRadarOffer(settings, rules) {
   const db = getSupabase();
   const userId = settings.user_id;
-  const { data: allRules } = await db.from("auto_post_groups").select("*").eq("user_id", userId).eq("active", true);
-  if (!allRules?.length) return { skipped: "sem_grupos" };
-  // Achadinhos também vão para grupos gerais e grupos Shopee. Grupos limitados a outras lojas
-  // ficam fora; a opção "Só achadinhos Shopee" continua excluindo as ofertas do Radar.
-  const achRules = allRules.filter((r) => r.only_achadinhos || !r.stores?.length || r.stores.includes("shopee"));
-  const rules = allRules.filter((r) => !r.only_achadinhos);
-  const achResult = achRules.length ? await postAchadinho(settings, achRules) : null;
-  if (!rules.length) {
-    await db.from("auto_post_settings").update({ last_run_at: new Date().toISOString(), last_error: achResult?.error || "" }).eq("user_id", userId);
-    return achResult;
-  }
-
   const since = settings.cursor_at || new Date(Date.now() - FIRST_LOOKBACK_MS).toISOString();
   const { data: offers, error } = await db.from("catalog_offers")
     .select("*").eq("status", "active").gt("last_seen_at", since)
@@ -344,12 +345,52 @@ async function runUser(settings) {
     }
     break;
   }
+  return { ...result, cursor };
+}
+
+async function runUser(settings) {
+  const db = getSupabase();
+  const userId = settings.user_id;
+  const { data: allRules, error: rulesError } = await db.from("auto_post_groups").select("*").eq("user_id", userId).eq("active", true);
+  if (rulesError) throw new Error(rulesError.message);
+  if (!allRules?.length) return { skipped: "sem_grupos" };
+  if (await hasAutomaticCampaignInFlight(db, userId)) return { skipped: "fila_em_andamento" };
+
+  // Achadinhos também vão para grupos gerais e grupos Shopee. Grupos limitados a outras lojas
+  // ficam fora; a opção "Só achadinhos Shopee" continua excluindo as ofertas do Radar.
+  const achRules = allRules.filter((r) => r.only_achadinhos || !r.stores?.length || r.stores.includes("shopee"));
+  const radarRules = allRules.filter((r) => !r.only_achadinhos);
+  const [{ data: latestLog, error: logError }, { data: current, error: settingError }] = await Promise.all([
+    db.from("auto_post_log").select("external_id").eq("user_id", userId).eq("status", "sent")
+      .order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    db.from("auto_post_settings").select("cursor_at").eq("user_id", userId).maybeSingle(),
+  ]);
+  if (logError) throw new Error(logError.message);
+  if (settingError) throw new Error(settingError.message);
+
+  // Alternate sources when both have offers; if the preferred source is empty, use the other.
+  const preferAchadinhos = !latestLog || !latestLog.external_id;
+  const sources = preferAchadinhos
+    ? [() => achRules.length ? postAchadinho(settings, achRules) : { skipped: "sem_grupos_achadinhos" },
+      () => radarRules.length ? postRadarOffer(settings, radarRules) : { skipped: "sem_grupos_radar" }]
+    : [() => radarRules.length ? postRadarOffer(settings, radarRules) : { skipped: "sem_grupos_radar" },
+      () => achRules.length ? postAchadinho(settings, achRules) : { skipped: "sem_grupos_achadinhos" }];
+
+  let cursor = current?.cursor_at || settings.cursor_at || new Date(Date.now() - FIRST_LOOKBACK_MS).toISOString();
+  let result = { skipped: "sem_ofertas_novas" };
+  for (const source of sources) {
+    const attempted = await source();
+    if (attempted.cursor) cursor = attempted.cursor;
+    if (attempted.sent) { result = attempted; break; }
+    if (attempted.error) result = attempted;
+  }
+
   await db.from("auto_post_settings").update({
     cursor_at: cursor,
     last_run_at: new Date().toISOString(),
-    last_error: result.error || achResult?.error || "",
+    last_error: result.error || "",
   }).eq("user_id", userId);
-  return achResult?.sent && !result.sent ? achResult : result;
+  return result;
 }
 
 let running = false;
