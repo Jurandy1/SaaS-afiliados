@@ -113,12 +113,15 @@ async function collectForAdmin(user, runDate = brtDateKey()) {
     .select("status, saved_count, raw_count")
     .eq("user_id", user.id).eq("run_date", runDate).maybeSingle();
   if (priorError) throw new Error(priorError.message);
-  if (prior?.status === "done") return { skipped: true, saved: Number(prior.saved_count || 0), raw: Number(prior.raw_count || 0) };
+  const priorSaved = Number(prior?.saved_count || 0);
+  if (prior?.status === "done" || priorSaved >= TARGET) {
+    return { skipped: true, saved: priorSaved, raw: Number(prior.raw_count || 0) };
+  }
 
   const startedAt = new Date().toISOString();
   const { error: startError } = await db.from("shopee_offer_collection_runs").upsert({
     user_id: user.id, run_date: runDate, status: "running", target_count: TARGET,
-    raw_count: 0, eligible_count: 0, saved_count: 0, error: "", started_at: startedAt,
+    raw_count: Number(prior?.raw_count || 0), eligible_count: Number(prior?.eligible_count || 0), saved_count: priorSaved, error: "", started_at: startedAt,
     finished_at: null,
   }, { onConflict: "user_id,run_date" });
   if (startError) throw new Error(startError.message);
@@ -178,7 +181,7 @@ async function collectForAdmin(user, runDate = brtDateKey()) {
       if (error) throw new Error(error.message);
       for (const row of data || []) existing.add(row.dedupe_key);
     }
-    const freshRows = rows.filter((r) => !existing.has(r.dedupe_key)).slice(0, TARGET);
+    const freshRows = rows.filter((r) => !existing.has(r.dedupe_key)).slice(0, Math.max(0, TARGET - priorSaved));
     // Save only first-time discoveries. Existing products remain untouched and won't
     // be counted again as "new" tomorrow.
     for (let i = 0; i < freshRows.length; i += 100) {
@@ -187,8 +190,12 @@ async function collectForAdmin(user, runDate = brtDateKey()) {
     }
     const finishedAt = new Date().toISOString();
     const run = {
-      user_id: user.id, run_date: runDate, status: state.failures.length ? "partial" : "done", target_count: TARGET,
-      raw_count: state.raw, eligible_count: ordered.length, saved_count: freshRows.length,
+      user_id: user.id, run_date: runDate,
+      status: priorSaved + freshRows.length >= TARGET || !state.failures.length ? "done" : "partial",
+      target_count: TARGET,
+      raw_count: Number(prior?.raw_count || 0) + state.raw,
+      eligible_count: Number(prior?.eligible_count || 0) + ordered.length,
+      saved_count: priorSaved + freshRows.length,
       error: state.failures.join(" | ").slice(0, 1000), started_at: startedAt, finished_at: finishedAt,
     };
     const { error } = await db.from("shopee_offer_collection_runs").upsert(run, { onConflict: "user_id,run_date" });
