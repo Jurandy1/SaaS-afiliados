@@ -833,11 +833,11 @@
 
                   <section class="ap-card ap-card--wide">
                     <h2><i class="fa-solid fa-pen-to-square"></i> Texto de disparo</h2>
-                    <p class="ap-hint">Clique numa variável para inserir. Se a oferta não tiver aquele dado (ex.: sem cupom), a linha inteira some.</p>
+                    <p class="ap-hint">O texto serve para todas as lojas: linhas sem dados somem. {link_cupons} só aparece na Shopee; confira a prévia trocando a loja.</p>
                     <div id="ap-vars" class="ap-vars"></div>
                     <div class="ap-editor">
                       <textarea id="ap-template" rows="14" spellcheck="false"></textarea>
-                      <div class="ap-preview"><span>Prévia</span><pre id="ap-preview"></pre></div>
+                      <div class="ap-preview"><span>Prévia por loja</span><select id="ap-preview-store" class="ap-preview-store" aria-label="Loja da prévia"><option value="shopee">Shopee</option><option value="mercadolivre">Mercado Livre</option><option value="amazon">Amazon</option><option value="aliexpress">AliExpress</option><option value="magalu">Magalu</option><option value="shein">Shein</option></select><pre id="ap-preview"></pre></div>
                     </div>
                     <button type="button" class="ap-link-btn" id="ap-template-reset"><i class="fa-solid fa-rotate-left"></i> Voltar ao texto padrão</button>
                   </section>

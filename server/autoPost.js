@@ -201,16 +201,18 @@ async function saveAutoPost(input = {}, userId = requireUserId()) {
 }
 
 function previewAutoPost(input = {}) {
+  const store = Object.hasOwn(STORE_NAMES, String(input.store || "")) ? String(input.store) : "shopee";
   const sample = {
     title: "Kit 3 Refletores LED 200W Branco Frio IP67",
-    store: "mercadolivre",
+    store,
     price: 60,
     old_price: 157,
-    coupon: "PROMO10",
+    coupon: "",
     free_shipping: true,
     payment_option: "em 5x",
   };
-  return { text: renderTemplate(input.template, offerVariables(sample, "https://meli.la/seu-link", "")) };
+  const couponUrl = store === "shopee" ? "https://shopee.com.br/m/cupom-de-desconto" : "";
+  return { text: renderTemplate(input.template, offerVariables(sample, "https://seu-link-de-afiliado", couponUrl)), store };
 }
 
 // ---------- Robô ----------

@@ -6336,7 +6336,7 @@
     clearTimeout(autoPost.previewTimer);
     autoPost.previewTimer = setTimeout(async () => {
       try {
-        const r = await api("/api/auto-post/preview", { method: "POST", body: JSON.stringify({ template: $("#ap-template").value }) });
+        const r = await api("/api/auto-post/preview", { method: "POST", body: JSON.stringify({ template: $("#ap-template").value, store: $("#ap-preview-store").value }) });
         $("#ap-preview").textContent = r.text || "";
       } catch (_) { /* prévia é opcional */ }
     }, 300);
@@ -6411,6 +6411,7 @@
 
   function wireAutoPostUi() {
     $("#ap-save")?.addEventListener("click", saveAutoPostView);
+    $("#ap-preview-store")?.addEventListener("change", scheduleAutoPostPreview);
     $("#ap-enabled")?.addEventListener("change", renderAutoPostState);
     $("#ap-template")?.addEventListener("input", scheduleAutoPostPreview);
     $("#ap-group-search")?.addEventListener("input", (event) => { autoPost.search = event.target.value.trim(); renderAutoPostGroups(); });
