@@ -421,6 +421,11 @@ async function runUser(settings) {
 }
 
 let running = false;
+// Quantos afiliados o robô processa ao mesmo tempo em cada rodada de 60s. Cada um já é isolado
+// por usuário (runWithUser/AsyncLocalStorage), então rodar em paralelo é seguro; o limite existe
+// só pra não disparar WuzAPI/Supabase com tudo de uma vez.
+const TICK_CONCURRENCY = Math.max(1, Number(process.env.AUTO_POST_CONCURRENCY || 5));
+
 async function tick(now = new Date()) {
   if (running) return;
   running = true;
@@ -430,18 +435,27 @@ async function tick(now = new Date()) {
       console.warn("[disparo automático] falha ao carregar configurações:", error.message || error);
       return;
     }
-    for (const settings of list || []) {
-      if (!insideWindow(settings, now)) continue;
+    const due = (list || []).filter((settings) => {
+      if (!insideWindow(settings, now)) return false;
       const last = settings.last_run_at ? new Date(settings.last_run_at).getTime() : 0;
-      if (now.getTime() - last < settings.interval_minutes * 60_000 - 5_000) continue;
-      try {
-        const out = await runUser(settings);
-        if (out.sent) console.log("[disparo automático] postou:", String(out.title).slice(0, 60), "em", out.groups, "grupo(s)");
-      } catch (err) {
-        console.warn("[disparo automático]", err.message || err);
-        void logWhatsAppError({ userId: settings.user_id, error: err, source: "whatsapp.auto_post.worker", context: { phase: "tick" } });
+      return now.getTime() - last >= settings.interval_minutes * 60_000 - 5_000;
+    });
+
+    let cursor = 0;
+    async function worker() {
+      while (cursor < due.length) {
+        const settings = due[cursor++];
+        try {
+          const out = await runUser(settings);
+          if (out.sent) console.log("[disparo automático] postou:", String(out.title).slice(0, 60), "em", out.groups, "grupo(s)");
+        } catch (err) {
+          console.warn("[disparo automático]", err.message || err);
+          void logWhatsAppError({ userId: settings.user_id, error: err, source: "whatsapp.auto_post.worker", context: { phase: "tick" } });
+        }
       }
     }
+    const workers = Array.from({ length: Math.min(TICK_CONCURRENCY, due.length) }, worker);
+    await Promise.all(workers);
   } finally {
     running = false;
   }
