@@ -1310,6 +1310,47 @@
   // Shared by BackupUI and other modules loaded before/after app.js
   window.api = api;
 
+  // ---------- roteamento: cada menu/submenu tem seu próprio link (#navKey ou #navKey/subTab) ----------
+  // Permite recarregar a página, voltar/avançar no navegador e compartilhar o link de uma tela específica.
+  const ROUTE_SUBTABS = {
+    whatsapp: () => state.whatsapp.tab || "campanhas",
+    config: () => state.cfgTab || "conexoes",
+  };
+  let restoringRoute = false;
+  let lastRouteNavKey = null;
+
+  function currentRouteHash() {
+    const navKey = state.navKey || "dashboard";
+    const sub = ROUTE_SUBTABS[state.view]?.();
+    return sub ? `#${navKey}/${sub}` : `#${navKey}`;
+  }
+
+  function syncRouteHash() {
+    const target = currentRouteHash();
+    const navKeyPart = target.slice(1).split("/")[0];
+    if (target === location.hash) { lastRouteNavKey = navKeyPart; return; }
+    if (restoringRoute || lastRouteNavKey === navKeyPart) history.replaceState(null, "", target);
+    else history.pushState(null, "", target);
+    lastRouteNavKey = navKeyPart;
+  }
+
+  function applyRouteFromHash() {
+    const raw = (location.hash || "").replace(/^#/, "");
+    if (!raw) return;
+    const [navKey, sub] = raw.split("/");
+    if (!navKey) return;
+    restoringRoute = true;
+    try {
+      setView(navKey);
+      if (sub && state.view === "whatsapp") setWhatsAppTab(sub);
+      else if (sub && state.view === "config") setCfgTab(sub);
+    } finally {
+      restoringRoute = false;
+    }
+  }
+
+  window.addEventListener("popstate", applyRouteFromHash);
+
   function setCfgTab(tab) {
     const allowed = ["conexoes", "impostos", "metas", "assinatura", "indefinidos"];
     const key = allowed.includes(tab) ? tab : "conexoes";
@@ -1323,6 +1364,7 @@
     if (key === "indefinidos") renderIndefinidos();
     if (key === "assinatura") paintBillingPanel();
     syncNavSub("cfg", key);
+    syncRouteHash();
   }
 
   // ---------- menu lateral: grupos expansíveis (um aberto por vez) ----------
@@ -1497,6 +1539,7 @@
     }
     if (view === "fiscal") window.FiscalModule?.load();
     if (isData) loadDataView(view);
+    syncRouteHash();
   }
 
   function syncDashHeading() {
@@ -6756,6 +6799,7 @@
       renderWhatsAppSettings();
       loadWhatsAppEvents();
     }
+    syncRouteHash();
   }
 
   // Avisos da página (fora da janela de conexão), somem sozinhos.
@@ -9491,6 +9535,8 @@
       if (status) status.textContent = "";
       showApp(user);
       await bootApp();
+      if (location.hash) applyRouteFromHash();
+      else syncRouteHash();
       startAutoSyncPoller();
     } catch (e) {
       if (e?.code === "ABORTED") return;
