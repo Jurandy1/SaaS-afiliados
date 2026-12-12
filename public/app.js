@@ -6002,13 +6002,16 @@
     state.catalog.loading = true;
     const requestSeq = ++state.catalog.requestSeq;
     const requestMode = nextMode;
+    const requestedPage = Math.max(1, Number(options.page ?? state.catalog.page) || 1);
     const refresh = $("#catalog-refresh");
     if (refresh) refresh.disabled = true;
+    if ($("#catalog-prev")) $("#catalog-prev").disabled = true;
+    if ($("#catalog-next")) $("#catalog-next").disabled = true;
     if (!options.silent) $("#catalog-status").textContent = "Atualizando ofertas…";
     try {
       const qs = new URLSearchParams({
         search: state.catalog.search,
-        page: String(state.catalog.page),
+        page: String(requestedPage),
         limit: String(state.catalog.limit),
         achadinhos: ach ? "1" : "0",
       });
@@ -6040,6 +6043,9 @@
           : "Radar vazio por enquanto. O raspador e a extensão alimentam o feed para todos.";
       renderCatalog();
     } catch (err) {
+      if (requestSeq !== state.catalog.requestSeq) return;
+      if (options.page) state.catalog.page = Math.max(1, Number(options.previousPage) || 1);
+      renderCatalog();
       $("#catalog-status").className = "catalog-status is-error";
       $("#catalog-status").textContent = err.message || "Não foi possível carregar o catálogo.";
     } finally {
@@ -6052,7 +6058,7 @@
       // Mantém Radar e Achadinhos sempre atualizados enquanto a tela estiver aberta
       // (o cache do servidor decide se busca dados novos ou reaproveita os recentes).
       state.catalog.refreshTimer = setInterval(() => {
-        if (state.view === "catalogo") loadCatalogView(state.catalog.mode, { silent: true, force: true });
+        if (state.view === "catalogo" && !state.catalog.loading) loadCatalogView(state.catalog.mode, { silent: true });
       }, 60000);
     }
   }
@@ -6601,13 +6607,13 @@
     });
     $("#catalog-prev")?.addEventListener("click", () => {
       if (state.catalog.page <= 1) return;
-      state.catalog.page -= 1;
-      loadCatalogView(state.catalog.mode, { force: true });
+      const previousPage = state.catalog.page;
+      loadCatalogView(state.catalog.mode, { force: true, page: previousPage - 1, previousPage });
     });
     $("#catalog-next")?.addEventListener("click", () => {
       if (state.catalog.page >= state.catalog.totalPages) return;
-      state.catalog.page += 1;
-      loadCatalogView(state.catalog.mode, { force: true });
+      const previousPage = state.catalog.page;
+      loadCatalogView(state.catalog.mode, { force: true, page: previousPage + 1, previousPage });
     });
     try {
       const saved = Number(localStorage.getItem("catalog_page_size"));

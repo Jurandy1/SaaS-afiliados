@@ -3,7 +3,7 @@
 // Achadinhos Shopee: vêm direto da API de afiliados da Shopee, com as credenciais do próprio usuário.
 // Nada é raspado de grupo: são produtos baratos, bem avaliados, que vendem bastante e estão com desconto.
 
-const { requireUserId } = require("./auth");
+const { requireUserId, getSupabaseAdmin } = require("./auth");
 const { shopeeGraphql } = require("./shopee");
 
 const CATEGORIES = [
@@ -26,6 +26,7 @@ const MIN_SALES = 30;
 const CACHE_MS = 30 * 60_000;
 const SORT_MOST_SOLD = 2;
 const cache = new Map();
+let sharedProductsCache = { at: 0, rows: [] };
 
 const NODES = `itemId shopId productName productLink offerLink price priceMin priceMax
   commissionRate sales imageUrl ratingStar shopName priceDiscountRate`;
@@ -82,6 +83,48 @@ async function loadAchadinhos(userId, categoryId, search) {
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.offers;
 
+  // O coletor diário alimenta o catálogo global. Reaproveita os dados do produto
+  // para todos; somente o link afiliado é resolvido por usuário mais abaixo.
+  let sharedRows = sharedProductsCache.rows;
+  if (!sharedRows.length || Date.now() - sharedProductsCache.at >= CACHE_MS) {
+    const { data, error } = await getSupabaseAdmin().from("catalog_offers")
+      .select("id,store,title,price,old_price,image_url,product_url,source_text,status,quality_score,last_seen_at")
+      .eq("store", "shopee").eq("is_achadinho", true).eq("status", "active")
+      .order("quality_score", { ascending: false }).order("last_seen_at", { ascending: false }).limit(1000);
+    if (error) throw new Error(error.message);
+    sharedRows = data || [];
+    sharedProductsCache = { at: Date.now(), rows: sharedRows };
+  }
+  if (sharedRows.length) {
+    const terms = keyword.toLocaleLowerCase("pt-BR").split(/\s+/).filter(Boolean);
+    const offers = sharedRows.filter((row) => {
+      const title = String(row.title || "").toLocaleLowerCase("pt-BR");
+      return !terms.length || terms.every((term) => title.includes(term));
+    })
+      .map((row) => {
+        let meta = {};
+        try { meta = JSON.parse(row.source_text || "{}"); } catch (_) { /* metadados opcionais */ }
+        const price = Number(row.price || 0);
+        const oldPrice = Number(row.old_price || 0);
+        return {
+          id: row.id, store: "shopee", title: row.title || "", price, oldPrice,
+          discountPct: oldPrice > price && oldPrice > 0 ? Math.round((1 - price / oldPrice) * 100) : 0,
+          coupon: row.coupon || "", info: "", cta: "", imageUrl: row.image_url || "",
+          productUrl: row.product_url || "", affiliateUrl: "", caption: "",
+          sales: Number(meta.sales || 0), rating: round2(meta.rating),
+          commissionPct: round2(Number(meta.commissionRate || 0) * (Number(meta.commissionRate || 0) <= 1 ? 100 : 1)),
+          shopName: String(meta.shopName || ""), isAchadinho: true, source: "shopee_api",
+          isGlobal: true, status: row.status || "active", createdAt: row.last_seen_at || null,
+          _catalogRow: row,
+        };
+      })
+      .filter((offer) => offer.title && offer.price > 0 && offer.rating >= MIN_RATING && offer.sales >= MIN_SALES)
+      .sort((a, b) => (b.discountPct > 0) - (a.discountPct > 0) || b.sales - a.sales);
+    cache.set(key, { at: Date.now(), offers });
+    return offers;
+  }
+
+  // Bootstrap: antes da primeira coleta diária, ainda busca diretamente na Shopee.
   // As duas páginas em paralelo; a Shopee às vezes devolve "System Error" em uma delas.
   const pages = await Promise.allSettled([fetchPage(keyword, 1), fetchPage(keyword, 2)]);
   const nodes = pages.flatMap((p) => (p.status === "fulfilled" ? p.value.nodes || [] : []));
@@ -126,8 +169,16 @@ async function listShopeeAchadinhos(params = {}) {
   const page = Math.min(totalPages, Math.max(1, Number(params.page) || 1));
   const { shopeeCouponLink } = require("./affiliateStores");
   const couponUrl = total ? await shopeeCouponLink(userId).catch(() => "") : "";
+  const pageOffers = offers.slice((page - 1) * limit, page * limit);
+  const { resolveAffiliateForRow } = require("./catalog");
+  await Promise.all(pageOffers.map(async (offer) => {
+    if (!offer._catalogRow) return;
+    const link = await resolveAffiliateForRow({ ...offer._catalogRow, updated_at: offer._catalogRow.last_seen_at }, userId);
+    offer.affiliateUrl = link.affiliated ? link.url : "";
+    delete offer._catalogRow;
+  }));
   return {
-    offers: offers.slice((page - 1) * limit, page * limit),
+    offers: pageOffers,
     total,
     page,
     limit,

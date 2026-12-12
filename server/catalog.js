@@ -387,6 +387,7 @@ module.exports = {
   saveScraperSettings,
   previewScraper,
   clearAffiliateLinkCache,
+  resolveAffiliateForRow,
   offerTitleKey,
   isBetterOffer,
   pickBestOffersByTitle,
