@@ -121,7 +121,7 @@ async function getAutoPost(userId = requireUserId()) {
     db.from("auto_post_settings").select("*").eq("user_id", userId).maybeSingle(),
     db.from("whatsapp_groups").select("id,name,participants_count,active").eq("user_id", userId).order("name", { ascending: true }).limit(1000),
     db.from("auto_post_groups").select("*").eq("user_id", userId),
-    db.from("auto_post_log").select("title,store,link,groups_count,status,reason,created_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(30),
+    db.from("auto_post_log").select("title,store,link,groups_count,status,reason,created_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(5),
     db.from("whatsapp_instances").select("status").eq("user_id", userId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   if (error) throw new Error(error.message);

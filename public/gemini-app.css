@@ -7079,7 +7079,11 @@ html.dark .scraper-fields label, html.dark .scraper-test textarea { border-color
 .ap-preview-store { justify-self:start; max-width:180px; padding:6px 9px; border:1px solid #bbf7d0; border-radius:9px; color:#0f172a; background:#fff; font-size:11px; }
 .ap-preview pre { margin:0; color:#0f172a; font:12px/1.55 system-ui,sans-serif; white-space:pre-wrap; word-break:break-word; }
 .ap-link-btn { justify-self:start; border:0; color:#4f46e5; background:none; font-size:12px; font-weight:700; }
-.ap-save-bar { display:flex; align-items:center; justify-content:flex-end; gap:12px; }
+.ap-save-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 18px; border:1px solid #e2e8f0; border-radius:14px; background:#fff; box-shadow:0 8px 24px rgba(15,23,42,.08); }
+.ap-save-bar .form-status { flex:1; min-width:0; }
+.ap-save-bar .store-btn--primary { flex:0 0 auto; min-height:46px; padding:0 24px; border-radius:12px; font-size:13px; box-shadow:0 10px 24px rgba(15,23,42,.16); transition:transform .15s ease,box-shadow .15s ease,background .15s ease; }
+.ap-save-bar .store-btn--primary:hover:not(:disabled) { transform:translateY(-1px); box-shadow:0 14px 28px rgba(15,23,42,.22); }
+.ap-save-bar .store-btn--primary:active:not(:disabled) { transform:translateY(0); }
 .ap-log { display:grid; gap:6px; }
 .ap-log-row { display:flex; align-items:center; gap:10px; padding:9px 12px; border:1px solid #f1f5f9; border-radius:11px; font-size:12px; }
 .ap-log-row strong { flex:1; overflow:hidden; color:#0f172a; text-overflow:ellipsis; white-space:nowrap; }
@@ -7093,6 +7097,7 @@ html.dark .scraper-fields label, html.dark .scraper-test textarea { border-color
 html.dark .ap-card, html.dark .ap-main-toggle { border-color:#334155; background:#0f172a; }
 html.dark .ap-card h2, html.dark .ap-head h1, html.dark .ap-group-check strong, html.dark .ap-log-row strong { color:#e2e8f0; }
 html.dark .ap-editor textarea, html.dark .ap-groups select { border-color:#334155; color:#e2e8f0; background:#020617; }
+html.dark .ap-save-bar { border-color:#334155; background:#0f172a; }
 html.dark .ap-preview { background:rgba(4,120,87,.18); }
 html.dark .ap-preview pre { color:#e2e8f0; }
 html.dark .ap-preview-store { border-color:#334155; color:#e2e8f0; background:#020617; }
