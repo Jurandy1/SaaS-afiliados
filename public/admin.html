@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-  <link rel="stylesheet" href="/admin.css?v=admin-shell-4" />
+  <link rel="stylesheet" href="/admin.css?v=admin-shell-5" />
 </head>
 <body>
   <div id="admin-auth" class="auth-gate">
@@ -74,6 +74,7 @@
         <div class="nav-group">
           <div class="nav-label">Sistema</div>
           <button type="button" class="nav-item" data-panel="reports"><i class="fa-solid fa-chart-column"></i><span>Relatórios</span></button>
+          <button type="button" class="nav-item" data-panel="whatsapp-errors"><i class="fa-brands fa-whatsapp"></i><span>Erros WhatsApp</span><b class="nav-badge" id="badge-whatsapp-errors">0</b></button>
           <button type="button" class="nav-item" data-panel="settings"><i class="fa-solid fa-gear"></i><span>Configurações</span></button>
         </div>
       </nav>
@@ -253,6 +254,25 @@
         </div>
       </section>
 
+      <section id="panel-whatsapp-errors" class="panel-block hidden">
+        <div class="table-card wa-errors-card">
+          <div class="wa-errors-head">
+            <div>
+              <strong><i class="fa-brands fa-whatsapp"></i> Incidentes da Central de WhatsApp</strong>
+              <p>Até 10 ocorrências recentes de qualquer afiliado. O código identifica a categoria; o ID WAX identifica esta ocorrência específica.</p>
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-refresh-wa-errors"><i class="fa-solid fa-rotate"></i> Atualizar</button>
+          </div>
+          <div id="wa-errors-status" class="wa-errors-status" aria-live="polite"></div>
+          <div class="table-scroll">
+            <table class="admin-table wa-errors-table">
+              <thead><tr><th>Quando</th><th>Nível</th><th>Afiliado</th><th>ID da ocorrência</th><th>Categoria</th><th>Origem</th><th>Erro e contexto</th><th>Como investigar</th></tr></thead>
+              <tbody id="wa-errors-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <section id="panel-settings" class="panel-block hidden">
         <div class="empty-panel">
           <i class="fa-solid fa-gear"></i>
@@ -314,6 +334,6 @@
     </form>
   </dialog>
 
-  <script src="/admin.js?v=admin-shell-4"></script>
+  <script src="/admin.js?v=admin-shell-5"></script>
 </body>
 </html>

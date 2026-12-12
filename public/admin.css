@@ -531,6 +531,39 @@ code { font-size: 0.9em; background: var(--gray-soft); padding: 2px 6px; border-
 }
 .nu-temp code { background: #fff; }
 
+.wa-errors-card { overflow: hidden; }
+.wa-errors-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.wa-errors-head strong { display: block; font-size: 0.98rem; }
+.wa-errors-head strong i { color: #16a34a; margin-right: 7px; }
+.wa-errors-head p { margin: 6px 0 0; color: var(--muted); font-size: 0.8rem; line-height: 1.5; }
+.wa-errors-status { padding: 10px 18px 0; color: var(--muted); font-size: 0.78rem; }
+.wa-errors-table { min-width: 1240px; }
+.wa-errors-table td { vertical-align: top; white-space: normal; }
+.wa-errors-table td:nth-child(2) { min-width: 90px; }
+.wa-errors-table td:nth-child(3) { min-width: 190px; }
+.wa-errors-table td:nth-child(4) { min-width: 170px; }
+.wa-errors-table td:nth-child(5) { min-width: 190px; }
+.wa-errors-table td:nth-child(6) { min-width: 160px; }
+.wa-errors-table td:nth-child(7) { min-width: 240px; max-width: 360px; word-break: break-word; }
+.wa-errors-table td:nth-child(8) { min-width: 260px; max-width: 360px; }
+.wa-error-severity { display: inline-flex; border-radius: 999px; padding: 4px 8px; font-size: 0.68rem; font-weight: 800; white-space: nowrap; }
+.wa-error-severity.is-error, .wa-error-severity.is-critical { color: #991b1b; background: #fee2e2; }
+.wa-error-severity.is-warning { color: #92400e; background: #fef3c7; }
+.wa-error-occurrence { color: #5b21b6; background: #f3e8ff; font-weight: 800; }
+.wa-errors-table td code { font-size: 0.72rem; overflow-wrap: anywhere; }
+.wa-error-label, .wa-error-context { display: block; margin-top: 5px; color: var(--muted); line-height: 1.45; }
+.wa-error-label { font-size: 0.73rem; }
+.wa-error-context { font-size: 0.7rem; }
+.wa-error-action { display: block; color: #374151; font-size: 0.77rem; line-height: 1.5; }
+.wa-errors-empty { padding: 24px !important; color: var(--muted); text-align: center; }
+
 .sidebar-backdrop {
   position: fixed;
   inset: 0;

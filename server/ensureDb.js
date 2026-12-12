@@ -232,6 +232,22 @@ create table if not exists whatsapp_webhook_events (
   received_at timestamptz not null default now()
 );
 create index if not exists idx_whatsapp_events_instance on whatsapp_webhook_events(instance_id, received_at desc);
+-- Registro central de incidentes da Central de WhatsApp, consultado apenas pela API administrativa.
+create table if not exists whatsapp_error_logs (
+  id uuid primary key default gen_random_uuid(),
+  error_id text not null unique,
+  error_code text not null,
+  area text not null default 'Central de WhatsApp',
+  source text not null default 'whatsapp',
+  severity text not null default 'error',
+  user_id uuid references auth.users(id) on delete set null,
+  message text not null default '',
+  context jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_whatsapp_error_logs_recent on whatsapp_error_logs(created_at desc);
+create index if not exists idx_whatsapp_error_logs_user on whatsapp_error_logs(user_id, created_at desc);
+alter table whatsapp_error_logs enable row level security;
 alter table whatsapp_instances enable row level security;
 alter table whatsapp_groups enable row level security;
 alter table whatsapp_campaigns enable row level security;

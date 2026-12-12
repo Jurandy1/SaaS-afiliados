@@ -105,6 +105,7 @@ const { listShopeeAchadinhos } = require("./shopeeAchadinhos");
 const { startDailyShopeeOfferCollection } = require("./shopeeDailyOffers");
 const { getAutoPost, saveAutoPost, previewAutoPost, startAutoPostWorker } = require("./autoPost");
 const { listStores, saveStore, clearStore } = require("./affiliateStores");
+const { logWhatsAppError, listWhatsAppErrorLogs } = require("./whatsappErrorLog");
 const {
   connectInstance: connectWhatsApp,
   getInstanceStatus: getWhatsAppStatus,
@@ -804,6 +805,16 @@ async function requestHandler(req, res) {
             return;
           }
 
+          if (pathname === "/api/admin/whatsapp-errors" && req.method === "GET") {
+            try {
+              const errors = await listWhatsAppErrorLogs(url.searchParams.get("limit") || 10);
+              sendJson(res, 200, { success: true, errors, limit: 10 });
+            } catch (err) {
+              sendJson(res, 500, { success: false, error: err.message, code: "WHATSAPP_ERROR_LOGS_READ" });
+            }
+            return;
+          }
+
           if (pathname === "/api/admin/users" && req.method === "GET") {
             const status = url.searchParams.get("status") || "all";
             const q = url.searchParams.get("q") || "";
@@ -1012,10 +1023,23 @@ async function requestHandler(req, res) {
             }
             sendJson(res, 404, { success: false, error: "Rota WhatsApp não encontrada" });
           } catch (err) {
+            const incident = await logWhatsAppError({
+              userId: user?.id || null,
+              error: err,
+              source: pathname,
+              context: { method: req.method, route: pathname, phase: "api" },
+              severity: err.status >= 500 ? "error" : "warning",
+            });
             const status = err.code === "WUZAPI_NOT_CONFIGURED" ? 503
               : err.code === "WUZAPI_AUTH_ERROR" ? 502
                 : 400;
-            sendJson(res, status, { success: false, error: err.message, code: err.code || "WHATSAPP_ERROR" });
+            sendJson(res, status, {
+              success: false,
+              error: err.message,
+              code: err.code || "WHATSAPP_ERROR",
+              incidentId: incident.error_id,
+              errorCategory: incident.error_code,
+            });
           }
           return;
         }

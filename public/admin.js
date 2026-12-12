@@ -19,6 +19,7 @@
     plans: ["Planos", "Planos comerciais ativos no Stripe."],
     coupons: ["Cupons", "Códigos promocionais e descontos."],
     reports: ["Relatórios", "Indicadores de crescimento e churn."],
+    "whatsapp-errors": ["Erros WhatsApp", "Incidentes recentes da Central de WhatsApp por afiliado, origem e código de diagnóstico."],
     settings: ["Configurações", "Preferências do painel administrativo."],
   };
 
@@ -31,6 +32,8 @@
     page: 1,
     pageSize: 50,
     selected: new Set(),
+    whatsappErrors: [],
+    whatsappErrorsMessage: "",
   };
 
   function getToken() { return localStorage.getItem(TOKEN_KEY) || ""; }
@@ -194,6 +197,10 @@
     $("#kpi-row").classList.toggle("hidden", !["approvals", "users", "overview", "subscriptions"].includes(name));
     $(".toolbar")?.classList.toggle("hidden", !["approvals", "users"].includes(name));
     renderAll();
+    if (name === "whatsapp-errors") refreshWhatsAppErrors().catch((err) => {
+      state.whatsappErrorsMessage = err.message || "Não foi possível carregar os erros.";
+      renderWhatsAppErrors();
+    });
     setSidebarOpen(false);
   }
 
@@ -464,6 +471,47 @@
     if (state.panel === "plans") renderPlans();
     if (state.panel === "overview") renderOverview();
     if (state.panel === "payments") loadPayments({ sync: false });
+    if (state.panel === "whatsapp-errors") renderWhatsAppErrors();
+  }
+
+  function renderWhatsAppErrors() {
+    const tbody = $("#wa-errors-tbody");
+    const status = $("#wa-errors-status");
+    if (!tbody || !status) return;
+    $("#badge-whatsapp-errors").textContent = String(state.whatsappErrors.length || 0);
+    if (state.whatsappErrorsMessage) {
+      status.textContent = state.whatsappErrorsMessage;
+      tbody.innerHTML = "";
+      return;
+    }
+    status.textContent = state.whatsappErrors.length
+      ? `Mostrando ${state.whatsappErrors.length} ocorrência(s) mais recentes.`
+      : "Nenhum erro da Central de WhatsApp registrado ainda.";
+    tbody.innerHTML = state.whatsappErrors.length ? state.whatsappErrors.map((row) => {
+      const context = Object.entries(row.context || {}).map(([key, value]) => `${key}: ${value}`).join(" · ");
+      const person = row.userName ? `${row.userName} · ${row.userEmail}` : row.userEmail;
+      const severity = ["critical", "error", "warning"].includes(row.severity) ? row.severity : "error";
+      const severityLabel = severity === "warning" ? "Atenção" : severity === "critical" ? "Crítico" : "Erro";
+      return `<tr>
+        <td data-label="Quando">${escapeHtml(fmtDate(row.created_at))}</td>
+        <td data-label="Nível"><span class="wa-error-severity is-${severity}">${severityLabel}</span></td>
+        <td data-label="Afiliado">${escapeHtml(person || "Conta do sistema")}</td>
+        <td data-label="ID da ocorrência"><code class="wa-error-occurrence">${escapeHtml(row.error_id)}</code></td>
+        <td data-label="Categoria"><strong>${escapeHtml(row.error_code)}</strong><small class="wa-error-label">${escapeHtml(row.label)}</small></td>
+        <td data-label="Origem"><code>${escapeHtml(row.source)}</code></td>
+        <td data-label="Erro e contexto"><span>${escapeHtml(row.message)}</span>${context ? `<small class="wa-error-context">${escapeHtml(context)}</small>` : ""}</td>
+        <td data-label="Como investigar"><span class="wa-error-action">${escapeHtml(row.action)}</span></td>
+      </tr>`;
+    }).join("") : `<tr><td colspan="8" class="wa-errors-empty">Ainda não há incidentes registrados. Os erros novos da Central de WhatsApp aparecem aqui com origem e identificador.</td></tr>`;
+  }
+
+  async function refreshWhatsAppErrors() {
+    state.whatsappErrorsMessage = "Carregando incidentes…";
+    renderWhatsAppErrors();
+    const result = await api("/api/admin/whatsapp-errors?limit=10");
+    state.whatsappErrors = result.errors || [];
+    state.whatsappErrorsMessage = "";
+    renderWhatsAppErrors();
   }
 
   async function openDetail(userId) {
@@ -575,7 +623,11 @@
     });
 
     $("#admin-logout").addEventListener("click", () => { clearSession(); showAuth(); });
-    $("#btn-refresh").addEventListener("click", () => refresh().catch((e) => alert(e.message)));
+    $("#btn-refresh").addEventListener("click", () => (state.panel === "whatsapp-errors" ? refreshWhatsAppErrors() : refresh()).catch((e) => alert(e.message)));
+    $("#btn-refresh-wa-errors")?.addEventListener("click", () => refreshWhatsAppErrors().catch((e) => {
+      state.whatsappErrorsMessage = e.message || "Não foi possível carregar os erros.";
+      renderWhatsAppErrors();
+    }));
     $("#btn-sidebar-open")?.addEventListener("click", () => setSidebarOpen(true));
     $("#btn-sidebar-close")?.addEventListener("click", () => setSidebarOpen(false));
     $("#sidebar-backdrop")?.addEventListener("click", () => setSidebarOpen(false));

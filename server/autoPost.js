@@ -5,6 +5,7 @@
 
 const { getSupabase } = require("./supabase");
 const { requireUserId, runWithUser } = require("./auth");
+const { logWhatsAppError } = require("./whatsappErrorLog");
 
 const TICK_MS = 60_000;
 const MAX_TRIES_PER_TICK = 5;
@@ -271,6 +272,7 @@ async function postAchadinho(settings, achRules) {
     return { sent: true, title: offer.title, groups: achRules.length };
   } catch (err) {
     await logPost(userId, logRow, { status: "error", external_id: offer.id, reason: String(err.message || err).slice(0, 300) });
+    void logWhatsAppError({ userId, error: err, source: "whatsapp.auto_post.achadinhos", context: { phase: "create_campaign", attemptCount: 1 } });
     return { error: err.message };
   }
 }
@@ -361,6 +363,7 @@ async function postRadarOffer(settings, rules) {
       result = { sent: true, title: offer.title, groups: targets.length };
     } catch (err) {
       await logPost(userId, offer, { status: "error", reason: String(err.message || err).slice(0, 300) });
+      void logWhatsAppError({ userId, error: err, source: "whatsapp.auto_post.radar", context: { phase: "create_campaign" } });
       // WhatsApp desconectado: não avança o cursor, tenta a mesma oferta na próxima vez.
       if (/Conecte o WhatsApp/i.test(err.message || "")) {
         cursor = since;
@@ -436,6 +439,7 @@ async function tick(now = new Date()) {
         if (out.sent) console.log("[disparo automático] postou:", String(out.title).slice(0, 60), "em", out.groups, "grupo(s)");
       } catch (err) {
         console.warn("[disparo automático]", err.message || err);
+        void logWhatsAppError({ userId: settings.user_id, error: err, source: "whatsapp.auto_post.worker", context: { phase: "tick" } });
       }
     }
   } finally {

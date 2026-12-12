@@ -1298,8 +1298,11 @@
       rejectUnauthorized(tokenUsed, json.error || "Faça login");
     }
     if (!res.ok || json.success === false) {
-      const err = new Error(json.error || `HTTP ${res.status}`);
+      const incidentSuffix = json.incidentId ? ` · ID ${json.incidentId}` : "";
+      const err = new Error(`${json.error || `HTTP ${res.status}`}${incidentSuffix}`);
       err.code = json.code;
+      err.incidentId = json.incidentId || "";
+      err.errorCategory = json.errorCategory || "";
       throw err;
     }
     return json;

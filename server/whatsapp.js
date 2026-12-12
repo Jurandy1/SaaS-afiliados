@@ -2,6 +2,7 @@
 
 const crypto = require("crypto");
 const { getSupabase } = require("./supabase");
+const { logWhatsAppError } = require("./whatsappErrorLog");
 const { requireUserId } = require("./auth");
 const { fetchWithTimeout } = require("./httpUtil");
 
@@ -283,6 +284,7 @@ async function getInstanceStatus() {
     const updated = await refreshInstanceStatus(row);
     return { configured: true, instance: publicInstance(updated) };
   } catch (err) {
+    void logWhatsAppError({ userId, error: err, source: "whatsapp.instance.status", context: { phase: "refresh_status" }, severity: "warning" });
     return { configured: true, instance: publicInstance({ ...row, last_error: err.message }), warning: err.message };
   }
 }
@@ -1077,6 +1079,7 @@ async function sendCampaignMessage(token, phone, campaign) {
 
 let workerBusy = false;
 let workerTimer = null;
+let staleMonitorTimer = null;
 
 async function processNextJob() {
   if (workerBusy || !process.env.WUZAPI_BASE_URL) return;
@@ -1093,6 +1096,7 @@ async function processNextJob() {
       .limit(20);
     if (error) {
       console.warn("[whatsapp worker] falha ao consultar fila:", error.message || error);
+      void logWhatsAppError({ error, source: "whatsapp.queue.read", context: { phase: "read_due_jobs" } });
       return;
     }
     if (!queue?.length) return;
@@ -1111,6 +1115,7 @@ async function processNextJob() {
       .order("sent_at", { ascending: false }).limit(1).maybeSingle();
     if (lastSentError) {
       console.warn("[whatsapp worker] falha ao conferir intervalo de envio:", lastSentError.message || lastSentError);
+      void logWhatsAppError({ userId: job.user_id, error: lastSentError, source: "whatsapp.queue.database", context: { phase: "read_last_sent", jobId: job.id, campaignId: job.campaign_id } });
       return;
     }
     const nextAllowedAt = lastSent?.sent_at ? new Date(lastSent.sent_at).getTime() + interval : 0;
@@ -1128,6 +1133,7 @@ async function processNextJob() {
       supabase.from("whatsapp_campaign_targets").select("group_jid").eq("id", job.target_id).single(),
     ]);
     if (!instance || !campaign || !target) throw new Error("Dados do disparo incompletos");
+    activeJob.group_name = target.group_name || "";
     if (instance.status !== "connected") {
       // O status salvo pode estar velho: confirma no WuzAPI antes de falhar o envio.
       const live = await refreshInstanceStatus(instance).catch(() => instance);
@@ -1151,17 +1157,33 @@ async function processNextJob() {
     await refreshCampaign(job.campaign_id);
   } catch (err) {
     console.warn("[whatsapp worker]", err.message || err);
+    void logWhatsAppError({
+      userId: activeJob?.user_id || null,
+      error: err,
+      source: "whatsapp.worker.send",
+      context: {
+        phase: activeJob ? "send_campaign_message" : "claim_or_load_job",
+        jobId: activeJob?.id,
+        campaignId: activeJob?.campaign_id,
+        instanceId: activeJob?.instance_id,
+        groupName: activeJob?.group_name,
+        attemptCount: activeJob?.attempt_count,
+      },
+    });
     try {
       const supabase = getSupabase();
       if (activeJob) {
         // Sem sessão não adianta tentar de novo: só um novo QR resolve.
         const retry = err.code !== "WHATSAPP_LOGGED_OUT" && Number(activeJob.attempt_count || 0) < MAX_ATTEMPTS;
-        await supabase.from("whatsapp_send_jobs").update({
+        const { error: jobUpdateError } = await supabase.from("whatsapp_send_jobs").update({
           status: retry ? "pending" : "failed",
           last_error: String(err.message || err).slice(0, 1000),
           next_attempt_at: retry ? new Date(Date.now() + 60_000 * Number(activeJob.attempt_count || 1)).toISOString() : new Date().toISOString(),
           updated_at: new Date().toISOString(),
         }).eq("id", activeJob.id).eq("status", "processing");
+        if (jobUpdateError) {
+          void logWhatsAppError({ userId: activeJob.user_id, error: jobUpdateError, source: "whatsapp.queue.database", context: { phase: "update_failed_send", jobId: activeJob.id, campaignId: activeJob.campaign_id, attemptCount: activeJob.attempt_count } });
+        }
         await refreshCampaign(activeJob.campaign_id);
       }
     } catch (updateErr) {
@@ -1172,6 +1194,41 @@ async function processNextJob() {
   }
 }
 
+async function monitorStaleProcessingJobs() {
+  const db = getSupabase();
+  const cutoff = new Date(Date.now() - 10 * 60_000).toISOString();
+  const { data, error } = await db.from("whatsapp_send_jobs")
+    .select("id,user_id,campaign_id,target_id,attempt_count,last_error,updated_at")
+    .eq("status", "processing").lt("updated_at", cutoff).limit(200);
+  if (error) {
+    await logWhatsAppError({ error, source: "whatsapp.queue.database", context: { phase: "monitor_stale_jobs" } });
+    return;
+  }
+  const targetIds = [...new Set((data || []).map((job) => job.target_id).filter(Boolean))];
+  let targetsById = new Map();
+  if (targetIds.length) {
+    const { data: targets, error: targetError } = await db.from("whatsapp_campaign_targets")
+      .select("id,group_name").in("id", targetIds);
+    if (targetError) await logWhatsAppError({ error: targetError, source: "whatsapp.queue.database", context: { phase: "load_stale_job_targets" } });
+    targetsById = new Map((targets || []).map((target) => [target.id, target.group_name]));
+  }
+  for (const job of data || []) {
+    if (String(job.last_error || "").includes("[WA_STUCK_LOGGED:")) continue;
+    const incident = await logWhatsAppError({
+      userId: job.user_id,
+      error: Object.assign(new Error("O envio está em processamento há mais de 10 minutos."), { code: "WA_QUEUE_STALE" }),
+      source: "whatsapp.queue.watchdog",
+      context: { phase: "processing_timeout", jobId: job.id, campaignId: job.campaign_id, groupName: targetsById.get(job.target_id), attemptCount: job.attempt_count },
+      severity: "error",
+    });
+    const note = `[WA_STUCK_LOGGED:${incident.error_id}]`;
+    const oldError = String(job.last_error || "").trim();
+    await db.from("whatsapp_send_jobs").update({
+      last_error: `${note}${oldError ? ` ${oldError}` : ""}`.slice(0, 1000),
+    }).eq("id", job.id).eq("status", "processing").eq("updated_at", job.updated_at);
+  }
+}
+
 function startWhatsAppWorker() {
   if (workerTimer || process.env.VERCEL) return;
   if (!process.env.WUZAPI_BASE_URL) {
@@ -1179,14 +1236,41 @@ function startWhatsAppWorker() {
     return;
   }
   const recoverBefore = new Date(Date.now() - 10 * 60_000).toISOString();
-  getSupabase().from("whatsapp_send_jobs").update({
-    status: "pending",
-    last_error: "Job retomado após reinício do serviço",
-    next_attempt_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  }).eq("status", "processing").lt("updated_at", recoverBefore).then(() => {}).catch(() => {});
+  getSupabase().from("whatsapp_send_jobs")
+    .select("id,user_id,campaign_id,attempt_count,updated_at")
+    .eq("status", "processing").lt("updated_at", recoverBefore).limit(500)
+    .then(async ({ data, error }) => {
+      if (error) {
+        await logWhatsAppError({ error, source: "whatsapp.queue.database", context: { phase: "find_stale_jobs" } });
+        return;
+      }
+      for (const job of data || []) {
+        const now = new Date().toISOString();
+        await logWhatsAppError({
+          userId: job.user_id,
+          error: Object.assign(new Error("Um envio permaneceu em processamento por mais de 10 minutos e foi retomado após reinício do serviço."), { code: "WA_QUEUE_STALE" }),
+          source: "whatsapp.queue.recovery",
+          context: { phase: "startup_recovery", jobId: job.id, campaignId: job.campaign_id, attemptCount: job.attempt_count },
+          severity: "warning",
+        });
+        const { error: updateError } = await getSupabase().from("whatsapp_send_jobs").update({
+          status: "pending",
+          last_error: "Job retomado após reinício do serviço",
+          next_attempt_at: now,
+          updated_at: now,
+        }).eq("id", job.id).eq("status", "processing").eq("updated_at", job.updated_at);
+        if (updateError) await logWhatsAppError({ userId: job.user_id, error: updateError, source: "whatsapp.queue.database", context: { phase: "recover_stale_job", jobId: job.id, campaignId: job.campaign_id } });
+      }
+    }).catch((error) => logWhatsAppError({ error, source: "whatsapp.queue.database", context: { phase: "startup_recovery" } }));
   workerTimer = setInterval(() => processNextJob().catch(() => {}), WORKER_TICK_MS);
   workerTimer.unref?.();
+  if (!staleMonitorTimer) {
+    staleMonitorTimer = setInterval(() => monitorStaleProcessingJobs().catch((error) => {
+      logWhatsAppError({ error, source: "whatsapp.queue.database", context: { phase: "monitor_stale_jobs" } });
+    }), 60_000);
+    staleMonitorTimer.unref?.();
+    monitorStaleProcessingJobs().catch((error) => logWhatsAppError({ error, source: "whatsapp.queue.database", context: { phase: "monitor_stale_jobs" } }));
+  }
   console.log("[whatsapp] worker de disparos iniciado");
 }
 
@@ -1302,7 +1386,10 @@ function ingestCatalogFromWebhook(instance, payload) {
   const { ingestCatalogMessage } = require("./catalogIngest");
   ingestCatalogMessage(instance, payload, { downloadImage: (image) => downloadMessageImage(instance.id, image) })
     .then((result) => { if (result?.saved) console.log("[catálogo] oferta salva:", result.store, String(result.title).slice(0, 60)); })
-    .catch((err) => console.warn("[catálogo]", err.message || err));
+    .catch((err) => {
+      console.warn("[catálogo]", err.message || err);
+      void logWhatsAppError({ userId: instance.user_id, error: err, source: "whatsapp.webhook.catalog_ingest", context: { phase: "ingest_group_message" } });
+    });
 }
 
 async function handleWebhook(rawBody, headers = {}) {
@@ -1341,9 +1428,11 @@ async function handleWebhook(rawBody, headers = {}) {
   }
   if (instance) await applyConnectionEvent(instance.id, eventType, payload).catch((err) => {
     console.warn("[whatsapp webhook status]", err.message || err);
+    void logWhatsAppError({ userId: instance.user_id, error: err, source: "whatsapp.webhook.connection", context: { phase: "apply_connection_event", status: eventType } });
   });
   if (instance && eventType === "ReadReceipt") await applyReceipt(instance.id, payload).catch((err) => {
     console.warn("[whatsapp webhook receipt]", err.message || err);
+    void logWhatsAppError({ userId: instance.user_id, error: err, source: "whatsapp.webhook.receipt", context: { phase: "apply_read_receipt" } });
   });
   if (instance && eventType === "Message") {
     // Grupos marcados pelo admin alimentam o catálogo global (não trava o webhook).
@@ -1352,6 +1441,7 @@ async function handleWebhook(rawBody, headers = {}) {
     }
     await runAutomations(instance, payload).catch((err) => {
       console.warn("[whatsapp automação]", err.message || err);
+      void logWhatsAppError({ userId: instance.user_id, error: err, source: "whatsapp.webhook.automation", context: { phase: "run_automation" } });
     });
     const chat = String(payload.event?.Info?.Chat || "");
     if (chat.endsWith("@g.us")) {
