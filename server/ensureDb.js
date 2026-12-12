@@ -535,6 +535,7 @@ create table if not exists shopee_offer_collection_runs (
   finished_at timestamptz,
   primary key (user_id, run_date)
 );
+alter table if exists shopee_offer_collection_runs add column if not exists refreshed_count integer not null default 0;
 alter table shopee_offer_collection_runs enable row level security;
 
 -- Feed do Radar/Achadinhos: catálogo global + o que cada usuário salvou pela extensão.

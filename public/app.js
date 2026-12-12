@@ -6006,8 +6006,10 @@
       }
     }
     if (!state.catalog.refreshTimer) {
+      // Mantém Radar e Achadinhos sempre atualizados enquanto a tela estiver aberta
+      // (o cache do servidor decide se busca dados novos ou reaproveita os recentes).
       state.catalog.refreshTimer = setInterval(() => {
-        if (state.view === "catalogo" && state.catalog.mode !== "achadinhos") loadCatalogView(state.catalog.mode, { silent: true, force: true });
+        if (state.view === "catalogo") loadCatalogView(state.catalog.mode, { silent: true, force: true });
       }, 60000);
     }
   }

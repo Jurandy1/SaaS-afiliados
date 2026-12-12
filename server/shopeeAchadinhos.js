@@ -21,7 +21,6 @@ const CATEGORIES = [
   { id: "ferramentas", label: "Ferramentas", keyword: "ferramentas" },
 ];
 
-const MAX_PRICE = 150;
 const MIN_RATING = 4.5;
 const MIN_SALES = 30;
 const CACHE_MS = 30 * 60_000;
@@ -98,7 +97,8 @@ async function loadAchadinhos(userId, categoryId, search) {
     seen.add(o.id);
     return true;
   });
-  const good = all.filter((o) => o.price <= MAX_PRICE && (!o.rating || o.rating >= MIN_RATING) && o.sales >= MIN_SALES);
+  // Sem nota (produto sem avaliação ainda) nunca passa: "sempre" acima de 4.5 é regra, sem exceção.
+  const good = all.filter((o) => o.rating >= MIN_RATING && o.sales >= MIN_SALES);
   const withDiscount = good.filter((o) => o.discountPct > 0);
   // Com desconto primeiro; se a busca trouxer poucos, mostra também os baratos que vendem bem.
   const offers = withDiscount.length >= 12 ? withDiscount : [...withDiscount, ...good.filter((o) => !o.discountPct)];

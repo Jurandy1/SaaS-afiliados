@@ -294,6 +294,12 @@ async function saveStore(storeId, input = {}, userId = requireUserId()) {
     delete next.memberId;
     delete next.at;
   }
+  if (def.id === "shopee" && next.couponLink && !isShopeeCouponLink(next.couponLink)) {
+    throw new Error(
+      "O link da página de cupons precisa ser um link da Shopee (shopee.com.br, shope.ee ou s.shopee.com.br). "
+      + "Gere em affiliate.shopee.com.br/offer/custom_link e cole aqui o resultado, não o endereço da própria ferramenta.",
+    );
+  }
   const active = input.active === undefined ? true : Boolean(input.active);
 
   let shopeeResult = null;
@@ -554,25 +560,33 @@ async function aliexpressLink(url, cfg) {
 // pelo link do afiliado. Usa o que ele colou em Lojas ou gera uma vez pela API e guarda.
 const SHOPEE_COUPON_PAGE = "https://shopee.com.br/m/cupom-de-desconto";
 
+// Só aceita domínio real da Shopee: evita enviar ao cliente um link "nada a ver"
+// (ex.: alguém colou por engano o endereço da própria ferramenta de geração de link
+// da Shopee — affiliate.shopee.com.br/offer/custom_link — em vez do link que ela gera).
+function isShopeeCouponLink(url) {
+  const host = hostOf(url);
+  if (!host) return false;
+  return host === "shopee.com.br" || host === "shope.ee" || host === "s.shopee.com.br" || host.endsWith(".shopee.com.br");
+}
+
 async function shopeeCouponLink(userId = requireUserId()) {
   const db = getSupabase();
   const { data: row } = await db.from("affiliate_stores").select("config,active").eq("user_id", userId).eq("store", "shopee").maybeSingle();
   if (row && row.active === false) return "";
   const saved = String(row?.config?.couponLink || "").trim();
-  if (saved) return saved;
+  if (saved && isShopeeCouponLink(saved)) return saved;
   try {
     const { generateAffiliateShortLink } = require("./backup");
     const out = await generateAffiliateShortLink(SHOPEE_COUPON_PAGE);
     const link = out?.shortLink || out?.longLink || "";
-    if (link) {
-      await db.from("affiliate_stores").upsert({
-        user_id: userId,
-        store: "shopee",
-        config: { ...(row?.config || {}), couponLink: link },
-        active: row ? row.active : true,
-        updated_at: new Date().toISOString(),
-      }, { onConflict: "user_id,store" });
-    }
+    if (!link || !isShopeeCouponLink(link)) return "";
+    await db.from("affiliate_stores").upsert({
+      user_id: userId,
+      store: "shopee",
+      config: { ...(row?.config || {}), couponLink: link },
+      active: row ? row.active : true,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "user_id,store" });
     return link;
   } catch (err) {
     console.warn("[shopee cupons]", err.message || err);
@@ -680,5 +694,5 @@ module.exports = {
   expandShortLink,
   normalizeMlToken,
   ENABLED_STORES,
-  _test: { mercadoLivreLink, encryptSecret, decryptSecret, amazonLink, magaluLink, awinLink, insiderLink, maskValue, isMasked },
+  _test: { mercadoLivreLink, encryptSecret, decryptSecret, amazonLink, magaluLink, awinLink, insiderLink, maskValue, isMasked, isShopeeCouponLink },
 };

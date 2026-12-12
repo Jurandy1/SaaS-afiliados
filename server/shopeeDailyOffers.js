@@ -6,14 +6,15 @@ const { getSupabaseAdmin, runWithUser } = require("./auth");
 const { shopeeGraphql } = require("./shopee");
 const { CATEGORIES } = require("./shopeeAchadinhos");
 
-const TARGET = Math.max(1, Number(process.env.SHOPEE_DAILY_OFFERS_TARGET || 200));
+const TARGET = Math.max(1, Number(process.env.SHOPEE_DAILY_OFFERS_TARGET || 500));
 const PAGE_SIZE = 50;
-const MAX_PAGES_PER_KEYWORD = 2;
+// Profundidade de busca por categoria/dia: sem o teto de preço, dá pra cavar mais fundo
+// pra alcançar a meta diária sem pesar na API (é só listagem, não tem o delay do relatório).
+const MAX_PAGES_PER_KEYWORD = Math.max(1, Number(process.env.SHOPEE_DAILY_OFFERS_MAX_PAGES || 4));
 const SCHEDULE_HOUR = Math.min(23, Math.max(0, Number(process.env.SHOPEE_DAILY_OFFERS_HOUR_BRT || 4)));
 const SCHEDULE_MINUTE = Math.min(59, Math.max(0, Number(process.env.SHOPEE_DAILY_OFFERS_MINUTE_BRT || 15)));
 const BOOT_DELAY_MS = Math.max(10_000, Number(process.env.SHOPEE_DAILY_OFFERS_BOOT_DELAY_MS || 60_000));
 const MIN_SALES = Math.max(0, Number(process.env.SHOPEE_DAILY_OFFERS_MIN_SALES || 30));
-const MAX_PRICE = Math.max(1, Number(process.env.SHOPEE_DAILY_OFFERS_MAX_PRICE || 150));
 const MIN_RATING = Math.max(0, Number(process.env.SHOPEE_DAILY_OFFERS_MIN_RATING || 4.5));
 
 const FIELDS = `itemId shopId productName productLink offerLink price priceMin priceMax
@@ -63,10 +64,11 @@ function eligible(node) {
   const price = Number(node.priceMin || node.price || 0);
   const rating = Number(node.ratingStar || 0);
   const sales = Number(node.sales || 0);
+  // Sem nota (produto sem avaliação ainda) nunca passa: "sempre" acima de 4.5 é regra, sem exceção.
   return Boolean(node.itemId && node.shopId && String(node.productName || "").trim())
-    && price > 0 && price <= MAX_PRICE
+    && price > 0
     && sales >= MIN_SALES
-    && (!rating || rating >= MIN_RATING);
+    && rating >= MIN_RATING;
 }
 
 function catalogRow(node) {
@@ -182,10 +184,16 @@ async function collectForAdmin(user, runDate = brtDateKey()) {
       for (const row of data || []) existing.add(row.dedupe_key);
     }
     const freshRows = rows.filter((r) => !existing.has(r.dedupe_key)).slice(0, Math.max(0, TARGET - priorSaved));
-    // Save only first-time discoveries. Existing products remain untouched and won't
-    // be counted again as "new" tomorrow.
+    // New discoveries count toward the daily target (keeps the budget on fetching novas).
     for (let i = 0; i < freshRows.length; i += 100) {
       const { error } = await db.from("catalog_offers").upsert(freshRows.slice(i, i + 100), { onConflict: "dedupe_key", ignoreDuplicates: true });
+      if (error) throw new Error(error.message);
+    }
+    // Produtos já conhecidos também passaram por esta varredura: atualiza preço, desconto,
+    // vendas e imagem sem custo extra de API, para a oferta não ficar desatualizada no Radar.
+    const refreshRows = rows.filter((r) => existing.has(r.dedupe_key));
+    for (let i = 0; i < refreshRows.length; i += 100) {
+      const { error } = await db.from("catalog_offers").upsert(refreshRows.slice(i, i + 100), { onConflict: "dedupe_key" });
       if (error) throw new Error(error.message);
     }
     const finishedAt = new Date().toISOString();
@@ -196,6 +204,7 @@ async function collectForAdmin(user, runDate = brtDateKey()) {
       raw_count: Number(prior?.raw_count || 0) + state.raw,
       eligible_count: Number(prior?.eligible_count || 0) + ordered.length,
       saved_count: priorSaved + freshRows.length,
+      refreshed_count: refreshRows.length,
       error: state.failures.join(" | ").slice(0, 1000), started_at: startedAt, finished_at: finishedAt,
     };
     const { error } = await db.from("shopee_offer_collection_runs").upsert(run, { onConflict: "user_id,run_date" });
@@ -224,7 +233,7 @@ async function runDailyShopeeOfferCollection() {
         const runDate = brtDateKey();
         const result = await runWithUser({ id: user.id, email: user.email }, () => collectForAdmin(user, runDate));
         if (result.skipped) console.log(`[shopeeOffers] ${runDate}: já executado (${result.saved}/${TARGET} novos)`);
-        else console.log(`[shopeeOffers] ${runDate}: ${result.saved_count}/${TARGET} novos; ${result.eligible_count} elegíveis; ${result.raw_count} lidos${result.error ? `; parcial: ${result.error}` : ""}`);
+        else console.log(`[shopeeOffers] ${runDate}: ${result.saved_count}/${TARGET} novos; ${result.refreshed_count || 0} atualizados; ${result.eligible_count} elegíveis; ${result.raw_count} lidos${result.error ? `; parcial: ${result.error}` : ""}`);
         outcomes.shopee = result;
       }
     } catch (err) {
